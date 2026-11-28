@@ -74,3 +74,36 @@ func TestIsENSv2SeparatesRevertsFromFailures(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, v2)
 }
+
+// slowBackend answers eth_call after delay, or when ctx is done.
+type slowBackend struct {
+	fakeBackend
+	delay time.Duration
+}
+
+func (s *slowBackend) CallContract(ctx context.Context, _ ethereum.CallMsg, _ *big.Int) ([]byte, error) {
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(s.delay):
+		return nil, errors.New("node unavailable")
+	}
+}
+
+// TestGracePeriodHonoursCallerDeadline checks that a caller with a short
+// deadline is not held behind another caller's slow read.
+func TestGracePeriodHonoursCallerDeadline(t *testing.T) {
+	backend := &slowBackend{delay: 2 * time.Second}
+	c, err := ens.NewClient(context.Background(), backend, ens.WithChainID(ens.ChainIDMainnet))
+	require.NoError(t, err)
+
+	go func() { _, _ = c.GracePeriodForTest(context.Background()) }()
+	time.Sleep(50 * time.Millisecond) // let the slow read start
+
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, err = c.GracePeriodForTest(ctx)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.Less(t, time.Since(start), time.Second)
+}

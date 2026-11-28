@@ -168,12 +168,15 @@ func (r *Registrar) uint64View(ctx context.Context, data []byte, unpack func([]b
 }
 
 // Constants reads the registrar parameters and caches them after the first
-// complete read. A failed read is not cached: the next call retries.
+// complete read. A failed read is not cached: the next call retries. The
+// lock only guards the cached value, never the RPCs, so concurrent callers
+// each honour their own context.
 func (r *Registrar) Constants(ctx context.Context) (Constants, error) {
 	r.constMu.Lock()
-	defer r.constMu.Unlock()
-	if r.consts != nil {
-		return *r.consts, nil
+	cached := r.consts
+	r.constMu.Unlock()
+	if cached != nil {
+		return *cached, nil
 	}
 	var constErr error
 	var c Constants
@@ -213,7 +216,9 @@ func (r *Registrar) Constants(ctx context.Context) (Constants, error) {
 	if constErr != nil {
 		return Constants{}, constErr
 	}
+	r.constMu.Lock()
 	r.consts = &c
+	r.constMu.Unlock()
 	return c, nil
 }
 
