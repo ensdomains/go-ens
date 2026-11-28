@@ -28,6 +28,7 @@ import (
 // user registry, change roles and observe the token id regenerate, and
 // transfer the name.
 func TestSimulatedEndToEnd(t *testing.T) {
+	defer v2.SetCommitmentPollingForTest(5*time.Millisecond, 50*time.Millisecond)()
 	chain := simchain.New(t)
 	ctx := context.Background()
 	c := v2.NewClient(chain.ENS)

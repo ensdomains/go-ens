@@ -358,11 +358,43 @@ func (r *Registrar) CommitmentWindow(ctx context.Context, commitment common.Hash
 	return at.Add(c.MinCommitmentAge), at.Add(c.MaxCommitmentAge), nil
 }
 
+// Commitment visibility. On a load-balanced RPC the node that answers a read
+// can be a block or two behind the one that returned the commit receipt, so a
+// commitment that exists can read as missing for a few seconds.
+var (
+	commitmentPollInterval = 2 * time.Second
+	// commitmentVisibilityTimeout bounds how long WaitForCommitment waits
+	// for a missing commitment to appear.
+	commitmentVisibilityTimeout = time.Minute
+	// registerVisibilityRetries is how many extra reads Register makes
+	// before reporting ErrNoCommitment.
+	registerVisibilityRetries = 2
+)
+
+// commitmentWindow reads the commitment window, re-reading up to retries
+// more times (commitmentPollInterval apart) while the commitment is missing.
+func (r *Registrar) commitmentWindow(ctx context.Context, commitment common.Hash, retries int) (time.Time, time.Time, error) {
+	for attempt := 0; ; attempt++ {
+		from, to, err := r.CommitmentWindow(ctx, commitment)
+		if err != nil || !from.IsZero() || attempt >= retries {
+			return from, to, err
+		}
+		select {
+		case <-ctx.Done():
+			return time.Time{}, time.Time{}, ctx.Err()
+		case <-time.After(commitmentPollInterval):
+		}
+	}
+}
+
 // WaitForCommitment blocks until the commitment is old enough to register
-// against, polling the chain's head timestamp. It returns ErrNoCommitment
-// if none exists and ErrCommitmentExpired once the window has passed.
+// against, polling the chain's head timestamp. A commitment that is not
+// visible yet (RPC lag after the commit receipt) is polled for up to a
+// minute before WaitForCommitment returns ErrNoCommitment; it returns
+// ErrCommitmentExpired once the window has passed.
 func (r *Registrar) WaitForCommitment(ctx context.Context, commitment common.Hash) error {
-	from, to, err := r.CommitmentWindow(ctx, commitment)
+	retries := int(commitmentVisibilityTimeout / commitmentPollInterval)
+	from, to, err := r.commitmentWindow(ctx, commitment, retries)
 	if err != nil {
 		return err
 	}
@@ -441,7 +473,9 @@ func (r *Registrar) BuildRegister(p RegistrationParams) (ens.Call, error) {
 }
 
 // Register completes a registration. Before sending it checks, and returns
-// typed errors for, a zero owner, a short duration, the commitment window,
+// typed errors for, a zero owner, a short duration, the commitment window
+// (a missing commitment is re-read twice, two seconds apart, to ride out
+// RPC lag),
 // availability, an ETH value on opts, and the ERC-20 allowance and balance
 // of opts.From. It never approves on the caller's behalf: see
 // Client.ApprovePayment.
@@ -466,7 +500,7 @@ func (r *Registrar) Register(ctx context.Context, opts *bind.TransactOpts, p Reg
 	if err != nil {
 		return nil, err
 	}
-	from, to, err := r.CommitmentWindow(ctx, h)
+	from, to, err := r.commitmentWindow(ctx, h, registerVisibilityRetries)
 	if err != nil {
 		return nil, err
 	}
