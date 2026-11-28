@@ -11,7 +11,8 @@ linters:
     - depguard
     - dupl
     - err113
-    - exhaustruct
+    - exhaustruct # deprecated in golangci-lint v2.15, still enabled by default: all
+    - exhaustruct_v5 # its replacement
     - forbidigo
     - forcetypeassert
     - funcorder
