@@ -260,6 +260,18 @@ func TestSimulatedEndToEnd(t *testing.T) {
 	// step remains and it fails because the subname exists.
 	_, err = c.PlanCreateSubname(ctx, alice.Address, v2.SubnameParams{Name: "sub.example.eth", Owner: chain.Bob.Address})
 	require.ErrorIs(t, err, v2.ErrSubnameExists)
+	// Overwrite only touches the fields that are set: an unchanged resolver
+	// is skipped and the subregistry is left alone (not cleared).
+	over, err := c.PlanCreateSubname(ctx, alice.Address, v2.SubnameParams{Name: "sub.example.eth", Owner: chain.Bob.Address, Resolver: resolverAddr, Overwrite: true})
+	require.NoError(t, err)
+	require.Len(t, over.Steps, 1)
+	require.Equal(t, v2.StepSetResolver, over.Steps[0].Name)
+	require.True(t, over.Steps[0].Skipped)
+	other := common.HexToAddress("0x000000000000000000000000000000000000bEEF")
+	over, err = c.PlanCreateSubname(ctx, alice.Address, v2.SubnameParams{Name: "sub.example.eth", Owner: chain.Bob.Address, Resolver: other, Overwrite: true})
+	require.NoError(t, err)
+	require.Len(t, over.Pending(), 1)
+	require.Equal(t, v2.StepSetResolver, over.Pending()[0].Name)
 	plan2, err := c.PlanCreateSubname(ctx, alice.Address, v2.SubnameParams{Name: "other.example.eth", Owner: chain.Bob.Address})
 	require.NoError(t, err)
 	require.Equal(t, []string{v2.StepRegister}, stepNames(plan2))
