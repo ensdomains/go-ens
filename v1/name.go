@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"strings"
 	"time"
 
 	ens "github.com/ensdomains/go-ens/v5"
@@ -45,7 +46,9 @@ type Name struct {
 }
 
 // NewName creates an ENS name structure bound to the v1 registrar and
-// controller. It does not create the name on-chain.
+// controller. It does not create the name on-chain. name must be a
+// second-level name ("example.eth"); anything else returns
+// ErrNotSecondLevel.
 //
 // Deprecated: v1 registration and renewal stop working once the ENS DAO
 // disables the v1 controllers (migration phase 3). Use the v2 package for
@@ -53,6 +56,9 @@ type Name struct {
 func NewName(backend bind.ContractBackend, name string) (*Name, error) {
 	name, err := ens.NormaliseDomain(name)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkSecondLevel(name, ""); err != nil {
 		return nil, err
 	}
 	domain := ens.Domain(name)
@@ -322,4 +328,23 @@ func (n *Name) SetAddress(coinType uint64, address []byte, opts *bind.TransactOp
 		return nil, err
 	}
 	return resolver.SetMultiAddress(opts, coinType, address)
+}
+
+// ErrNotSecondLevel is returned when a v1 Name is asked for a name that is
+// not a second-level name such as "example.eth". Registrar operations on a
+// deeper name would act on the wrong token: "foo.bar.eth" has label "foo"
+// but its registrar token is "bar".
+var ErrNotSecondLevel = errors.New("not a second-level name")
+
+// checkSecondLevel requires name to be "<label>.<tld>", and the TLD to be
+// tld when tld is not empty.
+func checkSecondLevel(name, tld string) error {
+	i := strings.IndexByte(name, '.')
+	if i <= 0 || strings.Count(name, ".") != 1 || i == len(name)-1 {
+		return fmt.Errorf("%q: %w", name, ErrNotSecondLevel)
+	}
+	if tld != "" && name[i+1:] != tld {
+		return fmt.Errorf("%q: %w under .%s", name, ErrNotSecondLevel, tld)
+	}
+	return nil
 }

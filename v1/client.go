@@ -94,12 +94,16 @@ func (c *Client) PublicResolver(name string) (*Resolver, error) {
 	return NewResolverAt(c.ens.Backend(), name, c.cfg.V1.PublicResolver)
 }
 
-// Name binds a .eth name to the v1 registrar and controller.
+// Name binds a second-level .eth name ("example.eth") to the v1 registrar
+// and controller. Any other name returns ErrNotSecondLevel.
 //
 // Deprecated: see NewName.
 func (c *Client) Name(name string) (*Name, error) {
 	name, err := ens.NormaliseDomain(name)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkSecondLevel(name, "eth"); err != nil {
 		return nil, err
 	}
 	label, err := ens.DomainPart(name, 1)
