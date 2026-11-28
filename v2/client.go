@@ -114,14 +114,22 @@ func (c *Client) RegistrationOpen(ctx context.Context) (bool, error) {
 
 // view runs an eth_call and decodes reverts into v2 typed errors.
 func (c *Client) view(ctx context.Context, to common.Address, data []byte) ([]byte, error) {
-	if to == (common.Address{}) {
-		return nil, ens.ErrNotConfigured
-	}
-	out, err := c.ens.Backend().CallContract(ctx, ethereum.CallMsg{To: &to, Data: data}, nil)
+	out, err := c.viewRaw(ctx, to, data)
 	if err != nil {
 		return nil, DecodeRevert(err)
 	}
 	return out, nil
+}
+
+// viewRaw runs an eth_call and returns the backend's error undecoded, so
+// callers can tell a revert (revert.IsRevert) from a transport failure.
+// Decoding replaces the RPC error with a typed one that no longer carries
+// the revert data.
+func (c *Client) viewRaw(ctx context.Context, to common.Address, data []byte) ([]byte, error) {
+	if to == (common.Address{}) {
+		return nil, ens.ErrNotConfigured
+	}
+	return c.ens.Backend().CallContract(ctx, ethereum.CallMsg{To: &to, Data: data}, nil)
 }
 
 // call builds an ens.Call that decodes reverts into v2 typed errors.

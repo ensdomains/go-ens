@@ -199,7 +199,16 @@ func (r *Registry) Subregistry(ctx context.Context, label string) (common.Addres
 
 // Parent returns the registry's canonical parent and the label it holds there.
 func (r *Registry) Parent(ctx context.Context) (common.Address, string, error) {
-	out, err := r.view(ctx, registryBinding.PackGetParent())
+	parent, label, err := r.parentRaw(ctx)
+	if err != nil {
+		return common.Address{}, "", DecodeRevert(err)
+	}
+	return parent, label, nil
+}
+
+// parentRaw is Parent with the backend's error left undecoded.
+func (r *Registry) parentRaw(ctx context.Context) (common.Address, string, error) {
+	out, err := r.client.viewRaw(ctx, r.addr, registryBinding.PackGetParent())
 	if err != nil {
 		return common.Address{}, "", err
 	}
@@ -339,11 +348,18 @@ type storageReader interface {
 //
 // The implementation is read from the proxy's ERC-1967 slot, which is what
 // the proxy actually delegates to. That does not depend on which
-// VerifiableFactory deployed the proxy, and cannot be misreported by a
-// malicious implementation the way factory verification could
-// (GHSA-gfm5-ccc7-cvf9). Backends without StorageAt fall back to
-// VerifiableFactory.verifyContract. Transport errors are returned, never
-// treated as "not a proxy".
+// VerifiableFactory deployed the proxy and does not trust the factory's
+// verifyContract answer (GHSA-gfm5-ccc7-cvf9). It does not prove the
+// contract is a factory proxy either: any contract can store an address in
+// that slot while running its own code. Use Factory.VerifyContract when
+// provenance matters. Transport errors are returned, never treated as "not
+// a proxy".
+//
+// Backends without StorageAt fall back to VerifiableFactory.verifyContract
+// on the configured factory. On that path a contract the factory does not
+// recognise (a proxy from another factory, or no proxy at all) returns
+// ErrImplementationUnknown, except for the configured root and .eth
+// registries, which are known not to be proxies.
 func (r *Registry) Implementation(ctx context.Context) (common.Address, error) {
 	if sr, ok := r.client.Backend().(storageReader); ok {
 		raw, err := sr.StorageAt(ctx, r.addr, eip1967ImplementationSlot, nil)
@@ -352,15 +368,17 @@ func (r *Registry) Implementation(ctx context.Context) (common.Address, error) {
 		}
 		return common.BytesToAddress(raw), nil
 	}
-	impl, err := r.client.Factory().VerifyContract(ctx, r.addr)
-	if err != nil {
-		var failed *VerificationFailedError
-		if errors.As(err, &failed) || revert.IsRevert(err) {
-			return common.Address{}, nil // not a factory proxy
-		}
-		return common.Address{}, err
+	impl, err := r.client.Factory().verifyContractRaw(ctx, r.addr)
+	if err == nil {
+		return impl, nil
 	}
-	return impl, nil
+	if !revert.IsRevert(err) {
+		return common.Address{}, DecodeRevert(err)
+	}
+	if r.addr == r.client.cfg.V2.RootRegistry || r.addr == r.client.cfg.V2.ETHRegistry {
+		return common.Address{}, nil
+	}
+	return common.Address{}, fmt.Errorf("%s: %w: the backend has no StorageAt and the configured VerifiableFactory does not recognise it", r.addr.Hex(), ErrImplementationUnknown)
 }
 
 // IsAffected reports whether this registry runs a UserRegistry
