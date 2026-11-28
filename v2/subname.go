@@ -182,9 +182,9 @@ func (c *Client) PlanCreateSubname(ctx context.Context, from common.Address, p S
 				return nil, fmt.Errorf("registry %s of %q: %w", parentReg.Hex(), parent, ErrRegistryAffected)
 			}
 		}
-		curParent, curLabel, err := c.Registry(parentReg).Parent(ctx)
+		curParent, curLabel, err := c.Registry(parentReg).parentRaw(ctx)
 		if err != nil && !revert.IsRevert(err) {
-			return nil, err
+			return nil, DecodeRevert(err)
 		}
 		if err == nil && (curParent != regs[1] || curLabel != parentLabel) {
 			setParent, err := c.Registry(parentReg).BuildSetParent(regs[1], parentLabel)

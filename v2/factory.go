@@ -96,7 +96,16 @@ func (f *Factory) PredictProxyAddress(ctx context.Context, deployer common.Addre
 // VerifyContract returns the implementation behind a proxy the factory
 // deployed, or *VerificationFailedError.
 func (f *Factory) VerifyContract(ctx context.Context, proxy common.Address) (common.Address, error) {
-	out, err := f.client.view(ctx, f.addr, factoryBinding.PackVerifyContract(proxy))
+	impl, err := f.verifyContractRaw(ctx, proxy)
+	if err != nil {
+		return common.Address{}, DecodeRevert(err)
+	}
+	return impl, nil
+}
+
+// verifyContractRaw is VerifyContract with the backend's error undecoded.
+func (f *Factory) verifyContractRaw(ctx context.Context, proxy common.Address) (common.Address, error) {
+	out, err := f.client.viewRaw(ctx, f.addr, factoryBinding.PackVerifyContract(proxy))
 	if err != nil {
 		return common.Address{}, err
 	}

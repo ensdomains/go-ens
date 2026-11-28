@@ -7,6 +7,7 @@
 package v2_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"math/big"
@@ -16,7 +17,10 @@ import (
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/internal/simchain"
 	v2 "github.com/ensdomains/go-ens/v5/v2"
+	"github.com/ethereum/go-ethereum"
+	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/ethclient/simulated"
 	"github.com/stretchr/testify/require"
 )
@@ -307,6 +311,26 @@ func TestSimulatedEndToEnd(t *testing.T) {
 	require.True(t, isSuperseded)
 	_, err = superseded.PlanCreateSubname(ctx, alice.Address, v2.SubnameParams{Name: "other.example.eth", Owner: chain.Bob.Address})
 	require.NoError(t, err)
+	// Without StorageAt the configured factory answers: its own proxies
+	// resolve, the root and .eth registries are not proxies, and anything
+	// else is unknown rather than "not affected".
+	noSlotENS, err := ens.NewClient(ctx, noStorage{chain.Client}, ens.WithChainConfig(chain.Config))
+	require.NoError(t, err)
+	noSlot := v2.NewClient(noSlotENS)
+	viaFactory, err := noSlot.Registry(subReg.Address()).Implementation(ctx)
+	require.NoError(t, err)
+	require.Equal(t, chain.Config.V2.UserRegistryImpl, viaFactory)
+	viaFactory, err = noSlot.ETHRegistry().Implementation(ctx)
+	require.NoError(t, err)
+	require.Equal(t, common.Address{}, viaFactory)
+	_, err = noSlot.Registry(chain.USDC).IsAffected(ctx)
+	require.ErrorIs(t, err, v2.ErrImplementationUnknown)
+	// A custom-error revert from getParent is a revert, not a transport
+	// failure: the plan skips the parent check instead of failing.
+	parentENS, err := ens.NewClient(ctx, parentReverts{chain.Client}, ens.WithChainConfig(chain.Config))
+	require.NoError(t, err)
+	_, err = v2.NewClient(parentENS).PlanCreateSubname(ctx, alice.Address, v2.SubnameParams{Name: "other.example.eth", Owner: chain.Bob.Address})
+	require.NoError(t, err)
 	// A failed implementation read is an error, never "not affected".
 	brokenENS, err := ens.NewClient(ctx, failingStorage{chain.Client}, ens.WithChainConfig(flaggedCfg))
 	require.NoError(t, err)
@@ -376,4 +400,26 @@ type failingStorage struct{ simulated.Client }
 
 func (failingStorage) StorageAt(context.Context, common.Address, common.Hash, *big.Int) ([]byte, error) {
 	return nil, errors.New("storage unavailable")
+}
+
+// noStorage hides StorageAt, as a backend that implements only
+// bind.ContractBackend would.
+type noStorage struct{ bind.ContractBackend }
+
+// parentReverts makes getParent() revert with a registered custom error.
+type parentReverts struct{ simulated.Client }
+
+type revertDataError struct{ data []byte }
+
+func (e revertDataError) Error() string  { return "reverted" }
+func (e revertDataError) ErrorData() any { return e.data }
+
+var getParentSelector = crypto.Keccak256([]byte("getParent()"))[:4]
+
+func (p parentReverts) CallContract(ctx context.Context, msg ethereum.CallMsg, block *big.Int) ([]byte, error) {
+	if len(msg.Data) >= 4 && bytes.Equal(msg.Data[:4], getParentSelector) {
+		data := append(crypto.Keccak256([]byte("UnexpiredCommitmentExists(bytes32)"))[:4:4], make([]byte, 32)...)
+		return nil, revertDataError{data: data}
+	}
+	return p.Client.CallContract(ctx, msg, block)
 }

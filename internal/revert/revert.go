@@ -37,8 +37,11 @@ func Data(err error) ([]byte, bool) {
 }
 
 // IsRevert reports whether err is a contract revert rather than a transport
-// or node failure: it carries revert data, is one of this package's decoded
-// revert errors, or is a node's data-less "execution reverted" message.
+// or node failure: it carries revert data, is one of this package's generic
+// decoded revert errors, or is a node's data-less "execution reverted"
+// message. A custom error that a Decoder has already translated into a
+// typed error no longer carries the revert data and is not recognised, so
+// call IsRevert on the backend's error before decoding it.
 func IsRevert(err error) bool {
 	if err == nil {
 		return false
