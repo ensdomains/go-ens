@@ -24,6 +24,8 @@ This is a breaking major version relative to [v4.0.0](https://github.com/ensdoma
 - `PlanCreateSubname` with `Overwrite` only updates the fields that are set and skips unchanged ones; rc.2 always sent `setSubregistry`, clearing the subregistry when only the resolver was given.
 - `v1.ReverseResolver` and its constructors carry `Deprecated:` markers.
 - `github.com/wealdtech/go-multicodec` is no longer a dependency, and `github.com/pkg/errors` is no longer imported.
+- **Go 1.26 or later is required** (rc.2 accepted 1.25, which is out of upstream support): the patched `go.opentelemetry.io/otel` v1.47.0 and the current `golang.org/x` modules need it. `golangci-lint` and `abigen` run under `GOTOOLCHAIN=go1.26.11`.
+- Dependencies: go-ethereum v1.17.10 (abigen too; the regenerated v1 bindings skip logs whose event signature does not match), `golang.org/x/crypto` v0.59.0, `golang.org/x/net` v0.63.0, go-cid v0.6.2, go-multibase v0.3.0, go-multihash v0.3.0. Indirect dependencies raised past known vulnerabilities: `klauspost/compress` v1.20.5, `pion/dtls/v3` v3.1.5, `pion/stun/v3` v3.1.7, `go.opentelemetry.io/otel/trace` v1.47.0, and `gorilla/websocket` at the untagged commit that fixes GO-2026-6278 (no release carries the fix yet). CI runs `govulncheck`.
 
 ### Added
 
@@ -66,7 +68,7 @@ This is a breaking major version relative to [v4.0.0](https://github.com/ensdoma
 - `UnknownChainError.ChainID` is a `uint64`.
 - `v1.NewETHController` takes the controller address from the chain configuration instead of the `.eth` resolver's interface-implementer record, which stops working once the ENS DAO repoints that resolver at the v2 mirror. `v1.NewName` no longer calls `IsValid`.
 - `v1.Name` and `v1.ReverseResolver` are deprecated: v1 registration and renewal stop working at migration phase 3, and direct `name(bytes32)` reads fail against a `PermissionedResolver`.
-- `golangci-lint` and `abigen` run under the Go 1.25 toolchain (`GOTOOLCHAIN=go1.25.0`) because neither builds on Go 1.27 yet; `make lint` and `make generate` set it.
+- `golangci-lint` and `abigen` run under the Go 1.26 toolchain (`GOTOOLCHAIN=go1.26.11`) because neither builds on Go 1.27 yet; `make lint` and `make generate` set it.
 
 ### Removed
 
