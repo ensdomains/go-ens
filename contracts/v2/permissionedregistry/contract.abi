@@ -352,6 +352,11 @@
   },
   {
     "inputs": [],
+    "name": "NestedUpgradeNotAllowed",
+    "type": "error"
+  },
+  {
+    "inputs": [],
     "name": "NotInitializing",
     "type": "error"
   },

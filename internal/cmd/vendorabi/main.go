@@ -43,7 +43,7 @@ import (
 // ContractsV2Ref is the pinned ensdomains/contracts-v2 commit (branch
 // post-audit-2, which carries the current address documents and the ad-hoc
 // redeployments made after the mainnet go-live).
-const ContractsV2Ref = "5026725d2a927f84de3a3a34b5bfe6cb92ae7cbb" // release v1.0.1
+const ContractsV2Ref = "b2a640dec5386593b31c848b640f63c20733ab3b" // post-audit-2: release v1.0.1 + #505/#506 (UserRegistryImpl redeployed 2026-11-17)
 
 // ENSContractsRef is the ensdomains/ens-contracts submodule commit pinned by
 // contracts-v2 at ContractsV2Ref; the v1 artifacts are taken from there.

@@ -457,6 +457,9 @@ func (r *Registry) BuildRenew(label string, newExpiry time.Time) (ens.Call, erro
 
 // Renew sets a new absolute expiry. Needs ROLE_RENEW, which the .eth
 // registrar does not grant to owners: renew .eth names with Client.Renew.
+// In user registries deployed from the 2026-11-17 implementation
+// (contracts-v2 #505) ROLE_RENEW is checked on the registry root only; a
+// token-scoped grant no longer lets a name renew itself.
 func (r *Registry) Renew(opts *bind.TransactOpts, label string, newExpiry time.Time) (*types.Transaction, error) {
 	c, err := r.BuildRenew(label, newExpiry)
 	if err != nil {
