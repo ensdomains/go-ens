@@ -975,6 +975,10 @@ func (_Contract *ContractFilterer) WatchABIChanged(opts *bind.WatchOpts, sink ch
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractABIChanged)
 				if err := _Contract.contract.UnpackLog(event, "ABIChanged", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -1120,6 +1124,10 @@ func (_Contract *ContractFilterer) WatchAddrChanged(opts *bind.WatchOpts, sink c
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractAddrChanged)
 				if err := _Contract.contract.UnpackLog(event, "AddrChanged", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -1266,6 +1274,10 @@ func (_Contract *ContractFilterer) WatchAddressChanged(opts *bind.WatchOpts, sin
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractAddressChanged)
 				if err := _Contract.contract.UnpackLog(event, "AddressChanged", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -1429,6 +1441,10 @@ func (_Contract *ContractFilterer) WatchAuthorisationChanged(opts *bind.WatchOpt
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractAuthorisationChanged)
 				if err := _Contract.contract.UnpackLog(event, "AuthorisationChanged", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -1574,6 +1590,10 @@ func (_Contract *ContractFilterer) WatchContenthashChanged(opts *bind.WatchOpts,
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractContenthashChanged)
 				if err := _Contract.contract.UnpackLog(event, "ContenthashChanged", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -1721,6 +1741,10 @@ func (_Contract *ContractFilterer) WatchDNSRecordChanged(opts *bind.WatchOpts, s
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractDNSRecordChanged)
 				if err := _Contract.contract.UnpackLog(event, "DNSRecordChanged", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -1867,6 +1891,10 @@ func (_Contract *ContractFilterer) WatchDNSRecordDeleted(opts *bind.WatchOpts, s
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractDNSRecordDeleted)
 				if err := _Contract.contract.UnpackLog(event, "DNSRecordDeleted", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -2011,6 +2039,10 @@ func (_Contract *ContractFilterer) WatchDNSZoneCleared(opts *bind.WatchOpts, sin
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractDNSZoneCleared)
 				if err := _Contract.contract.UnpackLog(event, "DNSZoneCleared", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -2157,6 +2189,10 @@ func (_Contract *ContractFilterer) WatchDNSZonehashChanged(opts *bind.WatchOpts,
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractDNSZonehashChanged)
 				if err := _Contract.contract.UnpackLog(event, "DNSZonehashChanged", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -2311,6 +2347,10 @@ func (_Contract *ContractFilterer) WatchInterfaceChanged(opts *bind.WatchOpts, s
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractInterfaceChanged)
 				if err := _Contract.contract.UnpackLog(event, "InterfaceChanged", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -2456,6 +2496,10 @@ func (_Contract *ContractFilterer) WatchNameChanged(opts *bind.WatchOpts, sink c
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractNameChanged)
 				if err := _Contract.contract.UnpackLog(event, "NameChanged", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -2602,6 +2646,10 @@ func (_Contract *ContractFilterer) WatchPubkeyChanged(opts *bind.WatchOpts, sink
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractPubkeyChanged)
 				if err := _Contract.contract.UnpackLog(event, "PubkeyChanged", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -2756,6 +2804,10 @@ func (_Contract *ContractFilterer) WatchTextChanged(opts *bind.WatchOpts, sink c
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractTextChanged)
 				if err := _Contract.contract.UnpackLog(event, "TextChanged", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log

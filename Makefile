@@ -1,10 +1,10 @@
 # go-ens build helpers.
 #
-# golangci-lint v2.12.2 and abigen@v1.17.5 do not build on Go 1.27, so lint
-# and generation pin the Go 1.25 toolchain; tests run with whatever Go is
-# installed (CI covers 1.25 and stable).
+# golangci-lint v2.12.2 and abigen@v1.17.10 do not build on Go 1.27, so lint
+# and generation pin the Go 1.26 toolchain; tests run with whatever Go is
+# installed (CI covers 1.26 and stable).
 
-GOTOOLCHAIN_PIN ?= go1.25.0
+GOTOOLCHAIN_PIN ?= go1.26.11
 GO_PINNED := GOTOOLCHAIN=$(GOTOOLCHAIN_PIN) go
 GOLANGCI := GOTOOLCHAIN=$(GOTOOLCHAIN_PIN) golangci-lint
 

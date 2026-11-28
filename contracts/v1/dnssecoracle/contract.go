@@ -383,6 +383,10 @@ func (_Contract *ContractFilterer) WatchAlgorithmUpdated(opts *bind.WatchOpts, s
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractAlgorithmUpdated)
 				if err := _Contract.contract.UnpackLog(event, "AlgorithmUpdated", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -518,6 +522,10 @@ func (_Contract *ContractFilterer) WatchDigestUpdated(opts *bind.WatchOpts, sink
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractDigestUpdated)
 				if err := _Contract.contract.UnpackLog(event, "DigestUpdated", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -653,6 +661,10 @@ func (_Contract *ContractFilterer) WatchNSEC3DigestUpdated(opts *bind.WatchOpts,
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractNSEC3DigestUpdated)
 				if err := _Contract.contract.UnpackLog(event, "NSEC3DigestUpdated", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -788,6 +800,10 @@ func (_Contract *ContractFilterer) WatchRRSetUpdated(opts *bind.WatchOpts, sink 
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractRRSetUpdated)
 				if err := _Contract.contract.UnpackLog(event, "RRSetUpdated", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log

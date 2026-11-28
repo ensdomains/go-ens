@@ -817,6 +817,10 @@ func (_Contract *ContractFilterer) WatchNameRegistered(opts *bind.WatchOpts, sin
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractNameRegistered)
 				if err := _Contract.contract.UnpackLog(event, "NameRegistered", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -964,6 +968,10 @@ func (_Contract *ContractFilterer) WatchNameRenewed(opts *bind.WatchOpts, sink c
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractNameRenewed)
 				if err := _Contract.contract.UnpackLog(event, "NameRenewed", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -1108,6 +1116,10 @@ func (_Contract *ContractFilterer) WatchNewPriceOracle(opts *bind.WatchOpts, sin
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractNewPriceOracle)
 				if err := _Contract.contract.UnpackLog(event, "NewPriceOracle", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -1261,6 +1273,10 @@ func (_Contract *ContractFilterer) WatchOwnershipTransferred(opts *bind.WatchOpt
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractOwnershipTransferred)
 				if err := _Contract.contract.UnpackLog(event, "OwnershipTransferred", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log

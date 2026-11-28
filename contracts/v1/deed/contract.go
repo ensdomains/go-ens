@@ -545,6 +545,10 @@ func (_Contract *ContractFilterer) WatchDeedClosed(opts *bind.WatchOpts, sink ch
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractDeedClosed)
 				if err := _Contract.contract.UnpackLog(event, "DeedClosed", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -679,6 +683,10 @@ func (_Contract *ContractFilterer) WatchOwnerChanged(opts *bind.WatchOpts, sink 
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractOwnerChanged)
 				if err := _Contract.contract.UnpackLog(event, "OwnerChanged", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
