@@ -15,13 +15,12 @@
 package ens
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/adraffy/go-ens-normalize/ensip15"
-	"github.com/pkg/errors"
-	"golang.org/x/net/idna"
-
 	"golang.org/x/crypto/sha3"
+	"golang.org/x/net/idna"
 )
 
 // pStrict is the legacy IDNA "strict" profile, used only by
@@ -50,7 +49,7 @@ var pStrict = idna.New(
 func Normalize(input string) (string, error) {
 	output, err := ensip15.Shared().Normalize(input)
 	if err != nil {
-		return "", errors.Wrap(err, "failed to ensip-15 normalize")
+		return "", fmt.Errorf("failed to ensip-15 normalize: %w", err)
 	}
 	return output, nil
 }
@@ -66,7 +65,7 @@ func LabelHash(label string) ([32]byte, error) {
 
 	sha := sha3.NewLegacyKeccak256()
 	if _, err = sha.Write([]byte(normalizedLabel)); err != nil {
-		return [32]byte{}, errors.Wrap(err, "failed to write hash")
+		return [32]byte{}, fmt.Errorf("failed to write hash: %w", err)
 	}
 	sha.Sum(hash[:0])
 
@@ -101,15 +100,15 @@ func nameHashPart(currentHash [32]byte, name string) ([32]byte, error) {
 
 	sha := sha3.NewLegacyKeccak256()
 	if _, err := sha.Write(currentHash[:]); err != nil {
-		return [32]byte{}, errors.Wrap(err, "failed to write hash")
+		return [32]byte{}, fmt.Errorf("failed to write hash: %w", err)
 	}
 	nameSha := sha3.NewLegacyKeccak256()
 	if _, err := nameSha.Write([]byte(name)); err != nil {
-		return [32]byte{}, errors.Wrap(err, "failed to write hash")
+		return [32]byte{}, fmt.Errorf("failed to write hash: %w", err)
 	}
 	nameHash := nameSha.Sum(nil)
 	if _, err := sha.Write(nameHash); err != nil {
-		return [32]byte{}, errors.Wrap(err, "failed to write hash")
+		return [32]byte{}, fmt.Errorf("failed to write hash: %w", err)
 	}
 	sha.Sum(hash[:0])
 

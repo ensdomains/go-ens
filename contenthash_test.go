@@ -16,10 +16,8 @@ package ens
 
 import (
 	"encoding/hex"
-	"errors"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -31,140 +29,122 @@ func _hexStr(input string) []byte {
 	return res
 }
 
-func TestContenthash(t *testing.T) {
-	tests := []struct {
-		name string
-		repr string
-		bin  []byte
-		res  string
-		err  error
-	}{
-		{
-			name: "Nil",
-			repr: "",
-			err:  errors.New("no content hash"),
-		},
-		{
-			name: "CodecMissing",
-			repr: "://QmayQq2DWCkY3d4x3xKh4suohuRPEXe2fBqMBam5xtDj3t",
-			err:  errors.New("codec missing"),
-		},
-		{
-			name: "CodecMissing2",
-			repr: "//QmayQq2DWCkY3d4x3xKh4suohuRPEXe2fBqMBam5xtDj3t",
-			err:  errors.New("codec missing"),
-		},
-		{
-			name: "Bad",
-			repr: "/bad/QmayQq2DWCkY3d4x3xKh4suohuRPEXe2fBqMBam5xtDj3t",
-			err:  errors.New("unknown codec bad"),
-		},
-		{
-			name: "MissingData",
-			repr: "/ipfs/",
-			err:  errors.New("data missing"),
-		},
-		{
-			name: "BadHash",
-			repr: "/ipfs/invalid",
-			err:  errors.New("invalid IPFS data: invalid cid: selected encoding not supported"),
-		},
-		{
-			name: "IPFSCIDv0",
-			repr: "/ipfs/QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4",
-			bin:  _hexStr("e3010170122029f2d17be6139079dc48696d1f582a8530eb9805b561eda517e22a892c7e3f1f"),
-			res:  "/ipfs/k2jmtxseqz46solsx2rmxavgbzp6ij1t1kiq1or8a00c2g9bx1for0gv",
-		},
-		{
-			name: "IPFSCIDv1",
-			repr: "/ipfs/bafybeibj6lixxzqtsb45ysdjnupvqkufgdvzqbnvmhw2kf7cfkesy7r7d4",
-			bin:  _hexStr("e3010170122029f2d17be6139079dc48696d1f582a8530eb9805b561eda517e22a892c7e3f1f"),
-			res:  "/ipfs/k2jmtxseqz46solsx2rmxavgbzp6ij1t1kiq1or8a00c2g9bx1for0gv",
-		},
-		{
-			name: "Onion",
-			repr: "/onion/zqktlwi4fecvo6ri",
-			bin:  _hexStr("bc037a716b746c776934666563766f367269"),
-			res:  "onion://zqktlwi4fecvo6ri",
-		},
-		{
-			name: "Onion3",
-			repr: "/onion3/p53lf57qovyuvwsc6xnrppyply3vtqm7l6pcobkmyqsiofyeznfu5uqd",
-			bin:  _hexStr("bd037035336c663537716f7679757677736336786e72707079706c79337674716d376c3670636f626b6d797173696f6679657a6e667535757164"),
-			res:  "onion3://p53lf57qovyuvwsc6xnrppyply3vtqm7l6pcobkmyqsiofyeznfu5uqd",
-		},
-		{
-			name: "IPFS",
-			repr: "ipfs://QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4",
-			bin:  _hexStr("e3010170122029f2d17be6139079dc48696d1f582a8530eb9805b561eda517e22a892c7e3f1f"),
-			res:  "/ipfs/k2jmtxseqz46solsx2rmxavgbzp6ij1t1kiq1or8a00c2g9bx1for0gv",
-		},
-		{
-			name: "IPNSIdentity",
-			repr: "/ipns/k51qzi5uqu5djwbl0zcd4g9onue26a8nq97c0m9wp6kir1gibuyjxpkqpoxwag",
-			bin:  _hexStr("e5010172002408011220950b8f62b925ecc50247cc8de1084b43f854fbc452894d9a1a97d7f27d0addb8"),
-			res:  "/ipns/k51qzi5uqu5djwbl0zcd4g9onue26a8nq97c0m9wp6kir1gibuyjxpkqpoxwag",
-		},
-		{
-			name: "IPNSEIP1577",
-			repr: "ipns://k51qzi5uqu5djwbl0zcd4g9onue26a8nq97c0m9wp6kir1gibuyjxpkqpoxwag",
-			bin:  _hexStr("e5010172002408011220950b8f62b925ecc50247cc8de1084b43f854fbc452894d9a1a97d7f27d0addb8"),
-			res:  "/ipns/k51qzi5uqu5djwbl0zcd4g9onue26a8nq97c0m9wp6kir1gibuyjxpkqpoxwag",
-		},
-		{
-			name: "SwarmBad",
-			repr: "/swarm/invalid",
-			err:  errors.New("invalid hex: encoding/hex: invalid byte: U+0069 'i'"),
-		},
-		{
-			name: "Swarm",
-			repr: "/swarm/d1de9994b4d039f6548d191eb26786769f580809256b4685ef316805265ea162",
-			bin:  _hexStr("e40101fa011b20d1de9994b4d039f6548d191eb26786769f580809256b4685ef316805265ea162"),
-			res:  "bzz://d1de9994b4d039f6548d191eb26786769f580809256b4685ef316805265ea162",
-		},
-		{
-			name: "bzz",
-			repr: "bzz://d1de9994b4d039f6548d191eb26786769f580809256b4685ef316805265ea162",
-			bin:  []byte{0xe4, 0x01, 0x01, 0xfa, 0x01, 0x1b, 0x20, 0xd1, 0xde, 0x99, 0x94, 0xb4, 0xd0, 0x39, 0xf6, 0x54, 0x8d, 0x19, 0x1e, 0xb2, 0x67, 0x86, 0x76, 0x9f, 0x58, 0x08, 0x09, 0x25, 0x6b, 0x46, 0x85, 0xef, 0x31, 0x68, 0x05, 0x26, 0x5e, 0xa1, 0x62},
-			res:  "bzz://d1de9994b4d039f6548d191eb26786769f580809256b4685ef316805265ea162",
-		},
-		{
-			name: "Skynet",
-			repr: "sia://CABAB_1Dt0FJsxqsu_J4TodNCbCGvtFf1Uys_3EgzOlTcg",
-			bin:  _hexStr("90b2c60508004007fd43b74149b31aacbbf2784e874d09b086bed15fd54cacff7120cce95372"),
-			res:  "sia://CABAB_1Dt0FJsxqsu_J4TodNCbCGvtFf1Uys_3EgzOlTcg",
-		},
-		{
-			name: "SkynetBase32",
-			repr: "sia://100401vt8erk2idj3ambnsjo9q3kq2dggqvd2nul9imfus90pjkl6sg",
-			bin:  _hexStr("90b2c60508004007fd43b74149b31aacbbf2784e874d09b086bed15fd54cacff7120cce95372"),
-			res:  "sia://CABAB_1Dt0FJsxqsu_J4TodNCbCGvtFf1Uys_3EgzOlTcg",
-		},
-		{
-			name: "SkynetInvalidSize",
-			repr: "sia://AAAACABAB_1Dt0FJsxqsu_J4TodNCbCGvtFf1Uys_3EgzOlTcg",
-			err:  errors.New("skylinks should be either 46 or 55 characters, depending on whether it is base64 or base32 encoded"),
-		},
-		{
-			name: "SkynetInvalidEncoding",
-			repr: "sia://%CABAB_1Dt0FJsxqsu_J4TodNCbCGvtFf1Uys_3EgzOlTc",
-			err:  errors.New("skylink not correctly encoded"),
-		},
-	}
+// Vectors from @ensdomains/content-hash (src/index.test.ts), so go-ens
+// encodes and prints exactly what the ENS app and ensjs do.
+const (
+	chIPFSv0       = "QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4"
+	chIPFSv1       = "bafybeibj6lixxzqtsb45ysdjnupvqkufgdvzqbnvmhw2kf7cfkesy7r7d4"
+	chIPFS         = "e3010170122029f2d17be6139079dc48696d1f582a8530eb9805b561eda517e22a892c7e3f1f"
+	chIPNSv1       = "k2k4r8kgnix5x0snul9112xdpqgiwc5xmvi8ja0szfhntep2d7qv8zz3"
+	chIPNSPeerB58  = "e5010172122029f2d17be6139079dc48696d1f582a8530eb9805b561eda517e22a892c7e3f1f"
+	chPeerID       = "12D3KooWG4NvqQVczTrWY1H2tvsJmbQf5bbA3xGYXC4FM3wWCfE4"
+	chLibp2pKey    = "k51qzi5uqu5dihst24f3rp2ej4co9berxohfkxaenbq1wjty7nrd5e9xp4afx1"
+	chIPNSED25519  = "e50101720024080112205cbd1cc86ac20d6640795809c2a185bb2504538a2de8076da5a6971b8acb4715"
+	chSwarm        = "d1de9994b4d039f6548d191eb26786769f580809256b4685ef316805265ea162"
+	chSwarmHash    = "e40101fa011b20d1de9994b4d039f6548d191eb26786769f580809256b4685ef316805265ea162"
+	chOnion        = "zqktlwi4fecvo6ri"
+	chOnionHash    = "bc037a716b746c776934666563766f367269"
+	chOnion3       = "p53lf57qovyuvwsc6xnrppyply3vtqm7l6pcobkmyqsiofyeznfu5uqd"
+	chOnion3Hash   = "bd037035336c663537716f7679757677736336786e72707079706c79337674716d376c3670636f626b6d797173696f6679657a6e667535757164"
+	chSkylink      = "CABAB_1Dt0FJsxqsu_J4TodNCbCGvtFf1Uys_3EgzOlTcg"
+	chSkylinkHash  = "90b2c60508004007fd43b74149b31aacbbf2784e874d09b086bed15fd54cacff7120cce95372"
+	chArweave      = "ys32Pt8uC7TrVxHdOLByOspfPEq2LO63wREHQIM9SJQ"
+	chArweaveHash  = "90b2ca05cacdf63edf2e0bb4eb5711dd38b0723aca5f3c4ab62ceeb7c1110740833d4894"
+	chADNL         = "61bd855da6c07e8d1c807e880c2a9a6272011cfc2b34b2e9de32cd37ff6f4ae5"
+	chADNLHash     = "90b2da0561bd855da6c07e8d1c807e880c2a9a6272011cfc2b34b2e9de32cd37ff6f4ae5"
+	chTON          = "ffeeddccbbaa00998877665544332211ffeeddccbbaa00998877665544332211"
+	chTONHash      = "90b2de05ffeeddccbbaa00998877665544332211ffeeddccbbaa00998877665544332211"
+	chDNSLinkHash  = "e5010170000f6170702e756e69737761702e6f7267"
+	chSkylinkB32   = "100401vt8erk2idj3ambnsjo9q3kq2dggqvd2nul9imfus90pjkl6sg"
+	chShortPeerID  = "12uA8M8Ku8mHUumxHcu7uee"
+	chBadHexLength = "deadbeef"
+)
 
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			bin, err := StringToContenthash(test.repr)
-			if test.err != nil {
-				require.NotNil(t, err, "missing error")
-				assert.Equal(t, test.err.Error(), err.Error(), "incorrect error")
-			} else {
-				require.Nil(t, err, "unexpected error creating content hash")
-				require.Equal(t, test.bin, bin, "incorrect coding")
-				res, err := ContenthashToString(bin)
-				require.Nil(t, err, "unexpected error decoding content hash")
-				assert.Equal(t, test.res, res, "incorrect decoding")
-			}
+func TestContenthashEncode(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"ipfs://" + chIPFSv0, chIPFS},
+		{"ipfs://" + chIPFSv1, chIPFS},
+		{"/ipfs/" + chIPFSv0, chIPFS},
+		{"ipns://" + chIPFSv0, chIPNSPeerB58},
+		{"ipns://" + chPeerID, chIPNSED25519},
+		{"ipns://" + chLibp2pKey, chIPNSED25519},
+		{"/ipns/" + chLibp2pKey, chIPNSED25519},
+		{"bzz://" + chSwarm, chSwarmHash},
+		{"swarm://" + chSwarm, chSwarmHash},
+		{"onion://" + chOnion, chOnionHash},
+		{"onion3://" + chOnion3, chOnion3Hash},
+		{"sia://" + chSkylink, chSkylinkHash},
+		{"sia://" + chSkylinkB32, chSkylinkHash},
+		{"ar://" + chArweave, chArweaveHash},
+		{"arweave://" + chArweave, chArweaveHash},
+		{"adnl://" + chADNL, chADNLHash},
+		{"tonstorage://" + chTON, chTONHash},
+		{"ton-storage://" + chTON, chTONHash},
+	} {
+		t.Run(tc.in, func(t *testing.T) {
+			got, err := StringToContenthash(tc.in)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, hex.EncodeToString(got))
 		})
+	}
+}
+
+func TestContenthashDecode(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{chIPFS, "ipfs://" + chIPFSv1},
+		{chIPNSPeerB58, "ipns://" + chIPNSv1},
+		{chIPNSED25519, "ipns://" + chLibp2pKey},
+		{chDNSLinkHash, "ipns://app.uniswap.org"},
+		{chSwarmHash, "bzz://" + chSwarm},
+		{chOnionHash, "onion://" + chOnion},
+		{chOnion3Hash, "onion3://" + chOnion3},
+		{chSkylinkHash, "sia://" + chSkylink},
+		{chArweaveHash, "ar://" + chArweave},
+		{chADNLHash, "adnl://" + chADNL},
+		{chTONHash, "tonstorage://" + chTON},
+		// ipns written by go-ens v3/v4 for a "Qm" peer ID (dag-pb codec).
+		{"e5010170122029f2d17be6139079dc48696d1f582a8530eb9805b561eda517e22a892c7e3f1f", "ipns://k2jmtxseqz46solsx2rmxavgbzp6ij1t1kiq1or8a00c2g9bx1for0gv"},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			got, err := ContenthashToString(_hexStr(tc.in))
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got)
+			// Every decoded form encodes again (DNSLink is decode-only).
+			if tc.in == chDNSLinkHash {
+				return
+			}
+			_, err = StringToContenthash(got)
+			require.NoError(t, err)
+		})
+	}
+}
+
+func TestContenthashErrors(t *testing.T) {
+	for _, in := range []string{
+		"",
+		"://" + chIPFSv0,
+		"//" + chIPFSv0,
+		"/bad/" + chIPFSv0,
+		"/ipfs/",
+		"ipfs://invalid",
+		"ipns://" + chShortPeerID, // inlined DNSLink-style name
+		"ipns://app.uniswap.org",
+		"bzz://invalid",
+		"onion://short",
+		"sia://AAAACABAB_1Dt0FJsxqsu_J4TodNCbCGvtFf1Uys_3EgzOlTcg",
+		"sia://%CABAB_1Dt0FJsxqsu_J4TodNCbCGvtFf1Uys_3EgzOlTc",
+		"adnl://" + chBadHexLength,
+		"tonstorage://" + chBadHexLength,
+		"unknown://x",
+		chIPFSv0,
+	} {
+		t.Run(in, func(t *testing.T) {
+			_, err := StringToContenthash(in)
+			require.ErrorIs(t, err, ErrInvalidContenthash)
+		})
+	}
+	for _, in := range []string{"", "ff", "90b2da05dead"} {
+		_, err := ContenthashToString(_hexStr(in))
+		require.ErrorIs(t, err, ErrInvalidContenthash, in)
 	}
 }
