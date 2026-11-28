@@ -1,14 +1,14 @@
 # go-ens build helpers.
 #
-# golangci-lint v2.12.2 cannot lint under Go 1.27 (its type checker cannot
-# read Go 1.27 export data), so lint pins the Go 1.26 toolchain. Generation
-# pins the same toolchain so its output is reproducible, although
-# abigen@v1.17.10 also runs on Go 1.27. Tests run with whatever Go is
-# installed (CI covers 1.26 and stable).
+# golangci-lint is run with `go run` at a pinned version, so it is built by
+# the active Go toolchain and can always type-check that toolchain's standard
+# library (a golangci-lint binary built with an older Go cannot lint under a
+# newer one). v2.15.0 is the first release whose golang.org/x/tools reads
+# Go 1.27 export data. Lint, generation and tests all run with whatever Go is
+# installed (1.26 or later; CI covers 1.26 and stable).
 
-GOTOOLCHAIN_PIN ?= go1.26.11
-GO_PINNED := GOTOOLCHAIN=$(GOTOOLCHAIN_PIN) go
-GOLANGCI := GOTOOLCHAIN=$(GOTOOLCHAIN_PIN) golangci-lint
+GOLANGCI_VERSION ?= v2.15.0
+GOLANGCI := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VERSION)
 
 .PHONY: all build test test-live test-sepolia test-devnet lint fmt generate check-generated tidy
 
@@ -40,14 +40,14 @@ fmt:
 ## Re-vendor ABIs from the pinned contracts-v2 revision and regenerate bindings.
 ## Pass VENDOR_LOCAL=<contracts-v2>/contracts/deployments to work offline.
 generate:
-	$(GO_PINNED) run ./internal/cmd/vendorabi -root . $(if $(VENDOR_LOCAL),-local $(VENDOR_LOCAL)) $(if $(VENDOR_LOCAL_V1),-local-v1 $(VENDOR_LOCAL_V1)) -bytecode
-	cd contracts && GOTOOLCHAIN=$(GOTOOLCHAIN_PIN) go generate $$(go list ./v1/... ./v2/... | grep -v 'contracts/v2$$')
+	go run ./internal/cmd/vendorabi -root . $(if $(VENDOR_LOCAL),-local $(VENDOR_LOCAL)) $(if $(VENDOR_LOCAL_V1),-local-v1 $(VENDOR_LOCAL_V1)) -bytecode
+	cd contracts && go generate $$(go list ./v1/... ./v2/... | grep -v 'contracts/v2$$')
 	chmod 644 contracts/*/*/contract.go
 
 ## Fail if the vendored ABIs or generated bindings are stale.
 check-generated:
-	$(GO_PINNED) run ./internal/cmd/vendorabi -root . -check
-	cd contracts && GOTOOLCHAIN=$(GOTOOLCHAIN_PIN) go generate $$(go list ./v1/... ./v2/... | grep -v 'contracts/v2$$')
+	go run ./internal/cmd/vendorabi -root . -check
+	cd contracts && go generate $$(go list ./v1/... ./v2/... | grep -v 'contracts/v2$$')
 	chmod 644 contracts/*/*/contract.go
 	git diff --exit-code -- contracts/
 

@@ -13,6 +13,10 @@ ENS v2 support. The library now speaks the hierarchical v2 registries, the ERC-2
 
 This is a breaking major version relative to [v4.0.0](https://github.com/ensdomains/go-ens/releases/tag/v4.0.0).
 
+### Changes since v5.0.0-rc.3
+
+- Development only, no library changes: golangci-lint v2.12.2 → v2.15.0, run by `make lint` through `go run` so it is always built with the installed Go. v2.12.2 could not lint under Go 1.27 (its `golang.org/x/tools` could not read Go 1.27 export data), which is why rc.3 pinned lint and generation to Go 1.26.11; that pin is gone. `.golangci.yml` disables `exhaustruct_v5` as well as the deprecated `exhaustruct`. CI lints on Go 1.26.x and stable.
+
 ### Changes since v5.0.0-rc.2
 
 - **Breaking:** `ContenthashToString` prints the form the ENS app and ensjs show: `ipfs://<CIDv1 base32>`, `ipns://<CIDv1 base36>`, `bzz://`, `onion://`, `onion3://`, `sia://`, `ar://`, `adnl://`, `tonstorage://` (rc.2 printed `/ipfs/<base36>` and `/ipns/…`). `StringToContenthash` stores IPNS names as CIDv1 `libp2p-key`, rejects DNSLink-style IPNS names, accepts base58 peer IDs and adds Arweave, ADNL and TON Storage; the `/ipfs/` and `/ipns/` input forms still parse. Errors wrap `ErrInvalidContenthash`. A legacy inlined DNSLink record decodes to `ipns://<name>` (as in ensjs) but cannot be encoded again.
@@ -24,7 +28,7 @@ This is a breaking major version relative to [v4.0.0](https://github.com/ensdoma
 - `PlanCreateSubname` with `Overwrite` only updates the fields that are set and skips unchanged ones; rc.2 always sent `setSubregistry`, clearing the subregistry when only the resolver was given.
 - `v1.ReverseResolver` and its constructors carry `Deprecated:` markers.
 - `github.com/wealdtech/go-multicodec` is no longer a dependency, and `github.com/pkg/errors` is no longer imported.
-- **Go 1.26 or later is required** (rc.2 accepted 1.25, which is out of upstream support): the patched `go.opentelemetry.io/otel` v1.47.0 and the current `golang.org/x` modules need it. `golangci-lint` and `abigen` run under `GOTOOLCHAIN=go1.26.11`.
+- **Go 1.26 or later is required** (rc.2 accepted 1.25, which is out of upstream support): the patched `go.opentelemetry.io/otel` v1.47.0 and the current `golang.org/x` modules need it.
 - Dependencies: go-ethereum v1.17.10 (abigen too; the regenerated v1 bindings skip logs whose event signature does not match), `golang.org/x/crypto` v0.59.0, `golang.org/x/net` v0.63.0, go-cid v0.6.2, go-multibase v0.3.0, go-multihash v0.3.0. Indirect dependencies raised past known vulnerabilities: `klauspost/compress` v1.20.5, `pion/dtls/v3` v3.1.5, `pion/stun/v3` v3.1.7, `go.opentelemetry.io/otel/trace` v1.47.0, and `gorilla/websocket` at the untagged commit that fixes GO-2026-6278 (no release carries the fix yet). CI runs `govulncheck`.
 
 ### Added
@@ -68,7 +72,7 @@ This is a breaking major version relative to [v4.0.0](https://github.com/ensdoma
 - `UnknownChainError.ChainID` is a `uint64`.
 - `v1.NewETHController` takes the controller address from the chain configuration instead of the `.eth` resolver's interface-implementer record, which stops working once the ENS DAO repoints that resolver at the v2 mirror. `v1.NewName` no longer calls `IsValid`.
 - `v1.Name` and `v1.ReverseResolver` are deprecated: v1 registration and renewal stop working at migration phase 3, and direct `name(bytes32)` reads fail against a `PermissionedResolver`.
-- `make lint` runs `golangci-lint` under the Go 1.26 toolchain (`GOTOOLCHAIN=go1.26.11`) because v2.12.2 cannot lint under Go 1.27 yet. `make generate` pins the same toolchain for reproducible output; abigen itself also runs on Go 1.27.
+- `make lint` runs golangci-lint v2.15.0 through `go run`, so it is built by the installed Go and works on Go 1.26 and 1.27; `make generate` needs no toolchain pin either.
 
 ### Removed
 

@@ -41,8 +41,6 @@ jobs:
         with:
           go-version-file: go.mod
       - run: make check-generated
-        env:
-          GOTOOLCHAIN: go1.26.11
 
   govulncheck:
     name: known vulnerabilities
@@ -58,23 +56,20 @@ jobs:
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
 
   lint:
-    name: lint
+    name: lint (go ${{ matrix.go }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ["1.26.x", "stable"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
-      - uses: golangci/golangci-lint-action@v9
-        with:
-          version: v2.12.2
-          args: --timeout=60m
-        env:
-          GOTOOLCHAIN: go1.26.11
-      - name: formatting
-        run: golangci-lint fmt --diff ./...
-        env:
-          GOTOOLCHAIN: go1.26.11
+          go-version: ${{ matrix.go }}
+      # make lint builds the pinned golangci-lint with the active Go, so it
+      # can type-check that Go's standard library; lint and fmt --diff.
+      - run: make lint
 
   live-mainnet:
     name: live reads against mainnet
