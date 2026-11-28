@@ -89,8 +89,9 @@ type SubnameParams struct {
 	// existing value in place (use Registry.SetResolver or
 	// Registry.SetSubregistry to clear one).
 	Overwrite bool
-	// AllowAffectedRegistry lets the plan register into a parent registry
-	// that runs a superseded implementation instead of failing with
+	// AllowAffectedRegistry lets the plan register into, or attach, a
+	// parent registry that runs an implementation affected by a security
+	// advisory (see Registry.IsAffected) instead of failing with
 	// ErrRegistryAffected.
 	AllowAffectedRegistry bool
 }
@@ -131,80 +132,11 @@ func (c *Client) PlanCreateSubname(ctx context.Context, from common.Address, p S
 	plan := &SubnamePlan{Name: name, Label: label, Parent: parent, GrandparentRegistry: regs[1], ParentLabel: parentLabel}
 	parentReg := regs[0]
 	if parentReg == (common.Address{}) {
-		ok, err := grandparent.HasRoles(ctx, parentLabel, NewRoles(RoleSetSubregistry), from)
-		if err != nil {
+		if parentReg, err = c.planNewParentRegistry(ctx, from, p, plan, grandparent); err != nil {
 			return nil, err
 		}
-		if !ok {
-			return nil, fmt.Errorf("%s cannot set the subregistry of %q: %w", from.Hex(), parent, ErrUnauthorized)
-		}
-		salt := p.RegistrySalt
-		if salt == nil {
-			if salt, err = UserRegistrySalt(parent, 0); err != nil {
-				return nil, err
-			}
-		}
-		predicted, err := c.Factory().PredictProxyAddress(ctx, from, salt)
-		if err != nil {
-			return nil, err
-		}
-		grants := p.RegistryGrants
-		if len(grants) == 0 {
-			grants = []Grant{{Account: from, Roles: AllRoles}}
-		}
-		init, err := EncodeUserRegistryInit(grants)
-		if err != nil {
-			return nil, err
-		}
-		deployed, err := c.hasCode(ctx, predicted)
-		if err != nil {
-			return nil, err
-		}
-		// Code at the predicted address comes from an earlier deploy with
-		// this salt, possibly from an implementation that has since been
-		// found affected; check it before attaching it.
-		if deployed && !p.AllowAffectedRegistry {
-			affected, err := c.Registry(predicted).IsAffected(ctx)
-			if err != nil {
-				return nil, err
-			}
-			if affected {
-				return nil, fmt.Errorf("registry %s already deployed at the predicted address for %q: %w", predicted.Hex(), parent, ErrRegistryAffected)
-			}
-		}
-		plan.Steps = append(plan.Steps, Step{Name: StepDeployRegistry, Call: c.Factory().BuildDeployProxy(c.cfg.V2.UserRegistryImpl, salt, init), Skipped: deployed})
-		attach, err := grandparent.BuildSetSubregistry(parentLabel, predicted)
-		if err != nil {
-			return nil, err
-		}
-		plan.Steps = append(plan.Steps, Step{Name: StepSetSubregistry, Call: attach})
-		setParent, err := c.Registry(predicted).BuildSetParent(regs[1], parentLabel)
-		if err != nil {
-			return nil, err
-		}
-		plan.Steps = append(plan.Steps, Step{Name: StepSetParent, Call: setParent})
-		parentReg = predicted
-	} else {
-		if !p.AllowAffectedRegistry {
-			affected, err := c.Registry(parentReg).IsAffected(ctx)
-			if err != nil {
-				return nil, err
-			}
-			if affected {
-				return nil, fmt.Errorf("registry %s of %q: %w", parentReg.Hex(), parent, ErrRegistryAffected)
-			}
-		}
-		curParent, curLabel, err := c.Registry(parentReg).parentRaw(ctx)
-		if err != nil && !revert.IsRevert(err) {
-			return nil, DecodeRevert(err)
-		}
-		if err == nil && (curParent != regs[1] || curLabel != parentLabel) {
-			setParent, err := c.Registry(parentReg).BuildSetParent(regs[1], parentLabel)
-			if err != nil {
-				return nil, err
-			}
-			plan.Steps = append(plan.Steps, Step{Name: StepSetParent, Call: setParent})
-		}
+	} else if err := c.planExistingParentRegistry(ctx, p, plan, parentReg); err != nil {
+		return nil, err
 	}
 	plan.ParentRegistry = parentReg
 	roles := p.Roles
@@ -224,27 +156,8 @@ func (c *Client) PlanCreateSubname(ctx context.Context, from common.Address, p S
 		if !p.Overwrite {
 			return nil, fmt.Errorf("%q: %w", name, ErrSubnameExists)
 		}
-		if p.Resolver != (common.Address{}) {
-			cur, err := reg.Resolver(ctx, label)
-			if err != nil {
-				return nil, err
-			}
-			setRes, err := reg.BuildSetResolver(label, p.Resolver)
-			if err != nil {
-				return nil, err
-			}
-			plan.Steps = append(plan.Steps, Step{Name: StepSetResolver, Call: setRes, Skipped: cur == p.Resolver})
-		}
-		if p.Subregistry != (common.Address{}) {
-			cur, err := reg.Subregistry(ctx, label)
-			if err != nil {
-				return nil, err
-			}
-			setSub, err := reg.BuildSetSubregistry(label, p.Subregistry)
-			if err != nil {
-				return nil, err
-			}
-			plan.Steps = append(plan.Steps, Step{Name: StepSetSubregistry, Call: setSub, Skipped: cur == p.Subregistry})
+		if err := planOverwrite(ctx, reg, label, p, plan); err != nil {
+			return nil, err
 		}
 		return plan, nil
 	}
@@ -254,6 +167,123 @@ func (c *Client) PlanCreateSubname(ctx context.Context, from common.Address, p S
 	}
 	plan.Steps = append(plan.Steps, Step{Name: StepRegister, Call: register})
 	return plan, nil
+}
+
+// planNewParentRegistry adds the steps that deploy a user registry for the
+// parent, attach it and point it at its parent, and returns its predicted
+// address.
+func (c *Client) planNewParentRegistry(ctx context.Context, from common.Address, p SubnameParams, plan *SubnamePlan, grandparent *Registry) (common.Address, error) {
+	ok, err := grandparent.HasRoles(ctx, plan.ParentLabel, NewRoles(RoleSetSubregistry), from)
+	if err != nil {
+		return common.Address{}, err
+	}
+	if !ok {
+		return common.Address{}, fmt.Errorf("%s cannot set the subregistry of %q: %w", from.Hex(), plan.Parent, ErrUnauthorized)
+	}
+	salt := p.RegistrySalt
+	if salt == nil {
+		if salt, err = UserRegistrySalt(plan.Parent, 0); err != nil {
+			return common.Address{}, err
+		}
+	}
+	predicted, err := c.Factory().PredictProxyAddress(ctx, from, salt)
+	if err != nil {
+		return common.Address{}, err
+	}
+	grants := p.RegistryGrants
+	if len(grants) == 0 {
+		grants = []Grant{{Account: from, Roles: AllRoles}}
+	}
+	init, err := EncodeUserRegistryInit(grants)
+	if err != nil {
+		return common.Address{}, err
+	}
+	deployed, err := c.hasCode(ctx, predicted)
+	if err != nil {
+		return common.Address{}, err
+	}
+	// Code at the predicted address comes from an earlier deploy with this
+	// salt, possibly from an implementation that has since been found
+	// affected; check it before attaching it.
+	if deployed && !p.AllowAffectedRegistry {
+		affected, err := c.Registry(predicted).IsAffected(ctx)
+		if err != nil {
+			return common.Address{}, err
+		}
+		if affected {
+			return common.Address{}, fmt.Errorf("registry %s already deployed at the predicted address for %q: %w", predicted.Hex(), plan.Parent, ErrRegistryAffected)
+		}
+	}
+	plan.Steps = append(plan.Steps, Step{Name: StepDeployRegistry, Call: c.Factory().BuildDeployProxy(c.cfg.V2.UserRegistryImpl, salt, init), Skipped: deployed})
+	attach, err := grandparent.BuildSetSubregistry(plan.ParentLabel, predicted)
+	if err != nil {
+		return common.Address{}, err
+	}
+	plan.Steps = append(plan.Steps, Step{Name: StepSetSubregistry, Call: attach})
+	setParent, err := c.Registry(predicted).BuildSetParent(plan.GrandparentRegistry, plan.ParentLabel)
+	if err != nil {
+		return common.Address{}, err
+	}
+	plan.Steps = append(plan.Steps, Step{Name: StepSetParent, Call: setParent})
+	return predicted, nil
+}
+
+// planExistingParentRegistry refuses an affected parent registry and adds a
+// setParent step when its parent pointer is stale.
+func (c *Client) planExistingParentRegistry(ctx context.Context, p SubnameParams, plan *SubnamePlan, parentReg common.Address) error {
+	if !p.AllowAffectedRegistry {
+		affected, err := c.Registry(parentReg).IsAffected(ctx)
+		if err != nil {
+			return err
+		}
+		if affected {
+			return fmt.Errorf("registry %s of %q: %w", parentReg.Hex(), plan.Parent, ErrRegistryAffected)
+		}
+	}
+	curParent, curLabel, err := c.Registry(parentReg).parentRaw(ctx)
+	if err != nil {
+		if revert.IsRevert(err) {
+			return nil // no getParent: nothing to repair
+		}
+		return DecodeRevert(err)
+	}
+	if curParent == plan.GrandparentRegistry && curLabel == plan.ParentLabel {
+		return nil
+	}
+	setParent, err := c.Registry(parentReg).BuildSetParent(plan.GrandparentRegistry, plan.ParentLabel)
+	if err != nil {
+		return err
+	}
+	plan.Steps = append(plan.Steps, Step{Name: StepSetParent, Call: setParent})
+	return nil
+}
+
+// planOverwrite adds the resolver and subregistry updates of an existing
+// subname, only for the fields that are set, skipping unchanged values.
+func planOverwrite(ctx context.Context, reg *Registry, label string, p SubnameParams, plan *SubnamePlan) error {
+	if p.Resolver != (common.Address{}) {
+		cur, err := reg.Resolver(ctx, label)
+		if err != nil {
+			return err
+		}
+		setRes, err := reg.BuildSetResolver(label, p.Resolver)
+		if err != nil {
+			return err
+		}
+		plan.Steps = append(plan.Steps, Step{Name: StepSetResolver, Call: setRes, Skipped: cur == p.Resolver})
+	}
+	if p.Subregistry != (common.Address{}) {
+		cur, err := reg.Subregistry(ctx, label)
+		if err != nil {
+			return err
+		}
+		setSub, err := reg.BuildSetSubregistry(label, p.Subregistry)
+		if err != nil {
+			return err
+		}
+		plan.Steps = append(plan.Steps, Step{Name: StepSetSubregistry, Call: setSub, Skipped: cur == p.Subregistry})
+	}
+	return nil
 }
 
 // ExecutePlan sends the pending steps in order, waiting for each to be
