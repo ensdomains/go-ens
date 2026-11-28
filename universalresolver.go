@@ -15,6 +15,7 @@ import (
 	"github.com/ensdomains/go-ens/v5/ccipread"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/universalresolver"
 	"github.com/ensdomains/go-ens/v5/internal/chainid"
+	"github.com/ensdomains/go-ens/v5/internal/revert"
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
@@ -256,17 +257,21 @@ func (u *UniversalResolver) FindResolver(ctx context.Context, name string) (comm
 // IsENSv2 reports whether the bound resolver is UniversalResolverV2. The
 // legacy v1 implementation has no isENSv2() and reverts, and the normalising
 // UniversalResolverV1 returns false; both map to false with a nil error.
+// Transport and node failures are returned as errors, not as false.
 func (u *UniversalResolver) IsENSv2(ctx context.Context) (bool, error) {
 	out, err := u.backend.CallContract(ctx, ethereum.CallMsg{To: &u.addr, Data: u.c.PackIsENSv2()}, nil)
 	if err != nil {
 		if ctx.Err() != nil {
 			return false, ctx.Err()
 		}
-		return false, nil // legacy resolver reverts: not v2
+		if revert.IsRevert(err) {
+			return false, nil // legacy resolver reverts: not v2
+		}
+		return false, fmt.Errorf("isENSv2: %w", err)
 	}
 	v, err := u.c.UnpackIsENSv2(out)
 	if err != nil {
-		return false, nil //nolint:nilerr // undecodable answer: not v2
+		return false, nil //nolint:nilerr // empty or undecodable answer: not v2
 	}
 	return v, nil
 }
