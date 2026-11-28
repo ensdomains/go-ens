@@ -34,7 +34,7 @@ make check-generated     # what CI runs: re-vendor into a temp dir and diff
 
 `internal/cmd/vendorabi` is the vendoring tool. To move to a new contracts-v2 revision, update `ContractsV2Ref` (and `ENSContractsRef` if the ens-contracts submodule moved) in `internal/cmd/vendorabi/main.go`, run `make generate`, then fix whatever the drift test and the compiler report.
 
-abigen is run as `go run github.com/ethereum/go-ethereum/cmd/abigen@v1.17.10`, matching the go-ethereum version in `go.mod`, so nothing has to be installed. It does not build on Go 1.27 yet, hence `GOTOOLCHAIN=go1.26.11` in the Makefile.
+abigen is run as `go run github.com/ethereum/go-ethereum/cmd/abigen@v1.17.10`, matching the go-ethereum version in `go.mod`, so nothing has to be installed. It runs on Go 1.26 and 1.27; the Makefile pins `GOTOOLCHAIN=go1.26.11`, the toolchain lint needs, so generated output is reproducible.
 
 ## Simulated chain
 

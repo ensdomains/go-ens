@@ -68,7 +68,7 @@ This is a breaking major version relative to [v4.0.0](https://github.com/ensdoma
 - `UnknownChainError.ChainID` is a `uint64`.
 - `v1.NewETHController` takes the controller address from the chain configuration instead of the `.eth` resolver's interface-implementer record, which stops working once the ENS DAO repoints that resolver at the v2 mirror. `v1.NewName` no longer calls `IsValid`.
 - `v1.Name` and `v1.ReverseResolver` are deprecated: v1 registration and renewal stop working at migration phase 3, and direct `name(bytes32)` reads fail against a `PermissionedResolver`.
-- `golangci-lint` and `abigen` run under the Go 1.26 toolchain (`GOTOOLCHAIN=go1.26.11`) because neither builds on Go 1.27 yet; `make lint` and `make generate` set it.
+- `make lint` runs `golangci-lint` under the Go 1.26 toolchain (`GOTOOLCHAIN=go1.26.11`) because v2.12.2 cannot lint under Go 1.27 yet. `make generate` pins the same toolchain for reproducible output; abigen itself also runs on Go 1.27.
 
 ### Removed
 
