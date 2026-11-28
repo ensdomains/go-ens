@@ -112,12 +112,30 @@ type ChainConfig struct {
 	// registry deployed from V2.UserRegistryImpl. See the upstream
 	// contracts-v2 security advisories.
 	AffectedUserRegistryImpls []common.Address
+	// SupersededUserRegistryImpls lists earlier UserRegistry implementations
+	// that were replaced without being affected by a security advisory.
+	// Registries running one keep working and are not refused by
+	// v2.PlanCreateSubname, but new registries should be deployed from
+	// V2.UserRegistryImpl.
+	SupersededUserRegistryImpls []common.Address
 }
 
 // IsAffectedUserRegistryImpl reports whether impl is a superseded
 // UserRegistry implementation.
 func (c ChainConfig) IsAffectedUserRegistryImpl(impl common.Address) bool {
 	for _, a := range c.AffectedUserRegistryImpls {
+		if a == impl {
+			return true
+		}
+	}
+	return false
+}
+
+// IsSupersededUserRegistryImpl reports whether impl is an earlier
+// UserRegistry implementation that was replaced without being affected by a
+// security advisory (see SupersededUserRegistryImpls).
+func (c ChainConfig) IsSupersededUserRegistryImpl(impl common.Address) bool {
+	for _, a := range c.SupersededUserRegistryImpls {
 		if a == impl {
 			return true
 		}

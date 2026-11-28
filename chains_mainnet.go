@@ -12,8 +12,9 @@ import "github.com/ethereum/go-ethereum/common"
 //
 // v2 addresses come from contracts-v2 deployments/mainnet (pinned revision in
 // contracts/v2/manifest.json; several contracts were replaced on 2026-10-18 and 2026-10-26, v2 went live
-// on 2026-10-26, and UserRegistryImpl was replaced by a security fix on
-// 2026-11-11) and are cross-checked by chains_test.go; v1
+// on 2026-10-26, UserRegistryImpl was replaced by a security fix on
+// 2026-11-11 and again on 2026-11-17 to forbid nested upgrades) and are
+// cross-checked by chains_test.go; v1
 // addresses are the long-standing ENS v1 deployment.
 func MainnetConfig() ChainConfig {
 	usdc := common.HexToAddress("0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48")
@@ -47,7 +48,7 @@ func MainnetConfig() ChainConfig {
 			RentPriceOracle: common.HexToAddress("0x76f29609a363a8a1a2a6abe2e859c0f8916af469"),
 
 			VerifiableFactory:        common.HexToAddress("0x77510ba162dfea3d8989e3f0928a691b345730d2"),
-			UserRegistryImpl:         common.HexToAddress("0x86013382f943c6214e1433d1e64936f4000925cb"),
+			UserRegistryImpl:         common.HexToAddress("0x3269b830b61b3186dc6d2f57cab118e2fbc3e2df"),
 			WrapperRegistryImpl:      common.HexToAddress("0xe86a4ef4d7a210aaa1d6a9594fc7add7cd2cf888"),
 			PermissionedResolverImpl: common.HexToAddress("0x565b0f456a04ac9b48758190e90030623cff57c5"),
 			PublicResolverV2:         common.HexToAddress("0x66f9f566ff2f26309c1bd9134388478a801da3e1"),
@@ -77,6 +78,11 @@ func MainnetConfig() ChainConfig {
 			common.HexToAddress("0xc927bcaa77cd7be283518760896be0cf3cfbe08d"),
 			common.HexToAddress("0x664814f5bd5e6e617742029fa781bbee6c230dc0"),
 			common.HexToAddress("0x43d937f91ec7597c096a1e2e6b7cbd2ddcaeb23d"),
+		},
+		SupersededUserRegistryImpls: []common.Address{
+			// 2026-11-11 fix; replaced on 2026-11-17 (contracts-v2 #506,
+			// NestedUpgradeNotAllowed). Not affected by the advisories.
+			common.HexToAddress("0x86013382f943c6214e1433d1e64936f4000925cb"),
 		},
 	}
 }

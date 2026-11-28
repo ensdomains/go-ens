@@ -116,6 +116,14 @@ func TestChainConfigMatchesVendoredDeployments(t *testing.T) {
 			_, ok = tc.cfg.PaymentTokenByAddress(tc.cfg.DefaultPaymentToken)
 			require.True(t, ok, "default payment token must be a payment token")
 			require.NoError(t, tc.cfg.Validate())
+
+			// The current implementation is never on a superseded list, and
+			// no implementation is on both.
+			require.False(t, tc.cfg.IsAffectedUserRegistryImpl(tc.cfg.V2.UserRegistryImpl))
+			require.False(t, tc.cfg.IsSupersededUserRegistryImpl(tc.cfg.V2.UserRegistryImpl))
+			for _, a := range tc.cfg.SupersededUserRegistryImpls {
+				require.False(t, tc.cfg.IsAffectedUserRegistryImpl(a), "%s is both affected and superseded", a.Hex())
+			}
 		})
 	}
 }
