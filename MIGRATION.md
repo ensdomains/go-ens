@@ -74,6 +74,8 @@ Options: `WithChainConfig` and `WithChainID` skip the probe, `WithUniversalResol
 - v2 registration and renewal are paid in ERC-20 (USDC or DAI on mainnet), never ETH. `v2.Registrar.Register` refuses an `opts.Value`.
 - Token ids regenerate when roles change (on the mainnet root and `.eth` registries on every role change; on registries deployed after 2026-11-11 only for roles in `v2.RegenerationRoles`). Key everything by label; fetch `Registry.TokenID` right before a transfer.
 - User registries deployed before 2026-11-11 run a superseded implementation (`ChainConfig.AffectedUserRegistryImpls`). `PlanCreateSubname` returns `ErrRegistryAffected` for them; deploy a new registry and copy the names.
+- Mainnet user registries deployed between 2026-11-11 and 2026-11-17 run an implementation that was replaced but is not affected (`ChainConfig.SupersededUserRegistryImpls`, `Registry.IsSuperseded`); they keep working.
+- `ContenthashString` / `ContenthashToString` return `ipfs://<CIDv1 base32>` and `ipns://<CIDv1 base36>`, as the ENS app shows them. v4 returned `/ipfs/<base36>` and `/ipns/…`; compare decoded bytes rather than strings if you stored the old form.
 
 ## 5. Migrating writes
 
