@@ -107,21 +107,26 @@ type ChainConfig struct {
 	PaymentTokens       []PaymentToken
 	DefaultPaymentToken common.Address
 	// AffectedUserRegistryImpls lists earlier UserRegistry implementations
-	// that were superseded by a security fix. Registries running one of
+	// affected by an upstream security advisory (contracts-v2
+	// GHSA-67r7-3h9v-xpwx, GHSA-m38m-f6mf-qm3f). Registries running one of
 	// them cannot upgrade in place; their names should be copied into a
-	// registry deployed from V2.UserRegistryImpl. See the upstream
-	// contracts-v2 security advisories.
+	// registry deployed from V2.UserRegistryImpl.
 	AffectedUserRegistryImpls []common.Address
 	// SupersededUserRegistryImpls lists earlier UserRegistry implementations
-	// that were replaced without being affected by a security advisory.
+	// that were replaced but are not on the advisories' affected list.
 	// Registries running one keep working and are not refused by
 	// v2.PlanCreateSubname, but new registries should be deployed from
-	// V2.UserRegistryImpl.
+	// V2.UserRegistryImpl. They may still lack later hardening: the
+	// mainnet 2026-11-11 implementation predates contracts-v2 #506, so an
+	// account holding ROLE_UPGRADE on such a registry can tamper with its
+	// storage through a nested upgrade and restore the implementation slot
+	// afterwards. Trust one only as far as you trust its upgraders.
 	SupersededUserRegistryImpls []common.Address
 }
 
-// IsAffectedUserRegistryImpl reports whether impl is a superseded
-// UserRegistry implementation.
+// IsAffectedUserRegistryImpl reports whether impl is a UserRegistry
+// implementation affected by a security advisory (see
+// AffectedUserRegistryImpls).
 func (c ChainConfig) IsAffectedUserRegistryImpl(impl common.Address) bool {
 	for _, a := range c.AffectedUserRegistryImpls {
 		if a == impl {

@@ -48,7 +48,7 @@ type Name struct {
 // NewName creates an ENS name structure bound to the v1 registrar and
 // controller. It does not create the name on-chain. name must be a
 // second-level name ("example.eth"); anything else returns
-// ErrNotSecondLevel.
+// ErrNotSecondLevel. For a subname's registry records use Registry.
 //
 // Deprecated: v1 registration and renewal stop working once the ENS DAO
 // disables the v1 controllers (migration phase 3). Use the v2 package for

@@ -49,7 +49,7 @@ var (
 	ErrMixedRenewers            = errors.New("labels route to different renewers")
 	ErrSubnameExists            = errors.New("subname already registered")
 	ErrImplementationUnknown    = errors.New("registry implementation unknown")
-	ErrRegistryAffected         = errors.New("registry runs a superseded implementation; copy its names into a new registry")
+	ErrRegistryAffected         = errors.New("registry runs an implementation affected by a security advisory; copy its names into a new registry")
 	ErrCommitmentExpired        = errors.New("commitment expired")
 	ErrNoCommitment             = errors.New("no commitment found")
 	ErrValueNotAllowed          = errors.New("v2 registration is paid in ERC-20; do not send ETH")

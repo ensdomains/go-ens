@@ -148,3 +148,9 @@ func TestContenthashErrors(t *testing.T) {
 		require.ErrorIs(t, err, ErrInvalidContenthash, in)
 	}
 }
+
+func TestContenthashDNSLinkMessage(t *testing.T) {
+	_, err := StringToContenthash("ipns://app.uniswap.org")
+	require.ErrorIs(t, err, ErrInvalidContenthash)
+	require.ErrorContains(t, err, "DNSLink")
+}
