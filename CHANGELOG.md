@@ -13,6 +13,18 @@ ENS v2 support. The library now speaks the hierarchical v2 registries, the ERC-2
 
 This is a breaking major version relative to [v4.0.0](https://github.com/ensdomains/go-ens/releases/tag/v4.0.0).
 
+### Changes since v5.0.0-rc.2
+
+- **Breaking:** `ContenthashToString` prints the form the ENS app and ensjs show: `ipfs://<CIDv1 base32>`, `ipns://<CIDv1 base36>`, `bzz://`, `onion://`, `onion3://`, `sia://`, `ar://`, `adnl://`, `tonstorage://` (rc.2 printed `/ipfs/<base36>` and `/ipns/…`). `StringToContenthash` stores IPNS names as CIDv1 `libp2p-key`, rejects DNSLink-style IPNS names, accepts base58 peer IDs and adds Arweave, ADNL and TON Storage; the `/ipfs/` and `/ipns/` input forms still parse. Errors wrap `ErrInvalidContenthash`.
+- **Breaking:** `v1.Client.Name` requires a second-level `.eth` name and `v1.NewName` a second-level name; deeper names return `v1.ErrNotSecondLevel`. rc.2 bound `foo.bar.eth` to the registrar token of `foo.eth`.
+- Mainnet `UserRegistryImpl` updated to `0x3269…e2df` (see Security); contracts-v2 pinned at `post-audit-2` `b2a640de`. In registries deployed from it `ROLE_RENEW` is checked on the registry root only (contracts-v2 #505).
+- `IsENSv2` and `v2.Registry.Implementation` / `IsAffected` return RPC failures as errors; rc.2 reported them as "not v2" and "not affected".
+- A failed `GRACE_PERIOD` or `Registrar.Constants` read is no longer cached for the life of the client.
+- `Registrar.WaitForCommitment` polls a commitment that is not visible yet for up to a minute, and `Register` re-reads it twice, so load-balanced RPCs no longer produce a spurious `ErrNoCommitment` right after the commit.
+- `PlanCreateSubname` with `Overwrite` only updates the fields that are set and skips unchanged ones; rc.2 always sent `setSubregistry`, clearing the subregistry when only the resolver was given.
+- `v1.ReverseResolver` and its constructors carry `Deprecated:` markers.
+- `github.com/wealdtech/go-multicodec` is no longer a dependency, and `github.com/pkg/errors` is no longer imported.
+
 ### Added
 
 - `ens.Client`: `NewClient(ctx, backend, opts...)` resolves the chain configuration once (`WithChainConfig`, `WithChainID`, `WithUniversalResolver`, `WithGatewayURLs`, `WithHTTPClient`, `WithMaxHops`) and exposes every version-agnostic read: `ResolveAddress`, `MultiAddress`, `HasAddr`, `Text`, `Contenthash`, `ContenthashString`, `PubKey`, `ABI`, `ABIJSON`, `InterfaceImplementer`, `NameRecord`, `Data`, batched `Records` (one `multicall` round trip), `Reverse`, `ReverseResolve`, `ReverseResolveCoin`, `Format`, `FormatCoin`, `FindResolver`, `WritableResolver`, `Owner`, `NearestOwner`, `MigrationStatus`, `IsENSv2`, `Send`, `Simulate`, `ExplainFailedTx`.
@@ -30,7 +42,9 @@ This is a breaking major version relative to [v4.0.0](https://github.com/ensdoma
 
 ### Security
 
-- The baked-in `UserRegistryImpl` on mainnet and Sepolia is the implementation deployed on 2026-11-11 with upstream security fixes (contracts-v2 `v1.0.1`, advisories GHSA-67r7-3h9v-xpwx and GHSA-m38m-f6mf-qm3f). `ChainConfig.AffectedUserRegistryImpls` lists the superseded implementations, `v2.Registry.Implementation` / `IsAffected` detect them, and `PlanCreateSubname` returns `ErrRegistryAffected` rather than register into such a registry.
+- The baked-in mainnet `UserRegistryImpl` is the implementation deployed on 2026-11-17 (contracts-v2 #506, which forbids nested upgrades); Sepolia's is the 2026-11-11 one. Both carry the upstream security fixes (contracts-v2 `v1.0.1`, advisories GHSA-67r7-3h9v-xpwx and GHSA-m38m-f6mf-qm3f). `ChainConfig.AffectedUserRegistryImpls` lists the implementations those advisories affect, `v2.Registry.Implementation` / `IsAffected` detect them, and `PlanCreateSubname` returns `ErrRegistryAffected` rather than register into such a registry. `ChainConfig.SupersededUserRegistryImpls` and `Registry.IsSuperseded` cover implementations that were replaced without being affected (mainnet `0x8601…25cb`); those are not refused.
+- `v2.Registry.Implementation` reads the proxy's ERC-1967 implementation slot instead of asking the `VerifiableFactory`, so it works for proxies from any factory and cannot be misreported through factory verification (GHSA-gfm5-ccc7-cvf9).
+- Reverts from every v2 write are decoded into typed errors before gas estimation, and `Registrar.Register` refuses to send when the commitment window, availability, allowance or balance would make the transaction fail.
 
 ### Fixed
 
@@ -59,10 +73,6 @@ This is a breaking major version relative to [v4.0.0](https://github.com/ensdoma
 - `github.com/pkg/errors` dependency.
 - `contracts/universalresolver` (the two-function v1 ABI); use `contracts/v2/universalresolver`.
 - The `ur.integration-tests.eth` wildcard fixtures that depended on the legacy resolver's caller address.
-
-### Security
-
-- Reverts from every v2 write are decoded into typed errors before gas estimation, and `Registrar.Register` refuses to send when the commitment window, availability, allowance or balance would make the transaction fail.
 
 ## [4.0.0] - 2026-08-17
 

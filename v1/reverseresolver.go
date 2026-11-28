@@ -27,12 +27,18 @@ import (
 )
 
 // ReverseResolver is the structure for the reverse resolver contract.
+//
+// Deprecated: direct name(bytes32) reads skip the Universal Resolver and
+// fail against a PermissionedResolver. Use ens.Client.ReverseResolve.
 type ReverseResolver struct {
 	Contract     *reverseresolver.Contract
 	ContractAddr common.Address
 }
 
 // NewReverseResolverFor creates a reverse resolver contract for the given address.
+//
+// Deprecated: direct name(bytes32) reads skip the Universal Resolver and
+// fail against a PermissionedResolver. Use ens.Client.ReverseResolve.
 func NewReverseResolverFor(backend bind.ContractBackend, address common.Address) (*ReverseResolver, error) {
 	registry, err := NewRegistry(backend)
 	if err != nil {
@@ -49,6 +55,9 @@ func NewReverseResolverFor(backend bind.ContractBackend, address common.Address)
 }
 
 // NewReverseResolver obtains the reverse resolver.
+//
+// Deprecated: direct name(bytes32) reads skip the Universal Resolver and
+// fail against a PermissionedResolver. Use ens.Client.ReverseResolve.
 func NewReverseResolver(backend bind.ContractBackend) (*ReverseResolver, error) {
 	reverseRegistrar, err := NewReverseRegistrar(backend)
 	if err != nil {
@@ -65,6 +74,9 @@ func NewReverseResolver(backend bind.ContractBackend) (*ReverseResolver, error) 
 }
 
 // NewReverseResolverAt obtains the reverse resolver at a given address.
+//
+// Deprecated: direct name(bytes32) reads skip the Universal Resolver and
+// fail against a PermissionedResolver. Use ens.Client.ReverseResolve.
 func NewReverseResolverAt(backend bind.ContractBackend, address common.Address) (*ReverseResolver, error) {
 	// Instantiate the reverse registrar contract.
 	contract, err := reverseresolver.NewContract(address, backend)
@@ -89,6 +101,9 @@ func NewReverseResolverAt(backend bind.ContractBackend, address common.Address) 
 }
 
 // Name obtains the name for an address.
+//
+// Deprecated: direct name(bytes32) reads skip the Universal Resolver and
+// fail against a PermissionedResolver. Use ens.Client.ReverseResolve.
 func (r *ReverseResolver) Name(address common.Address) (string, error) {
 	nameHash, err := ens.NameHash(fmt.Sprintf("%s.addr.reverse", address.Hex()[2:]))
 	if err != nil {
