@@ -27,7 +27,7 @@ import (
 )
 ```
 
-Go 1.26.0 or later is required. `golangci-lint` and `abigen` do not build on Go 1.27 yet; run them with `GOTOOLCHAIN=go1.26.11` (the `Makefile` does).
+Go 1.26.0 or later is required. To work on go-ens itself, `golangci-lint` v2.12.2 cannot lint under Go 1.27 yet; run it with `GOTOOLCHAIN=go1.26.11` (`make lint` does).
 
 ## 2. Hold a `Client`
 
