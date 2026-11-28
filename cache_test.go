@@ -1,0 +1,53 @@
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+
+package ens_test
+
+import (
+	"context"
+	"errors"
+	"math/big"
+	"testing"
+	"time"
+
+	ens "github.com/ensdomains/go-ens/v5"
+	"github.com/ethereum/go-ethereum"
+	"github.com/stretchr/testify/require"
+)
+
+// TestGracePeriodRetriesAfterFailure checks that a failed GRACE_PERIOD read
+// is not cached for the life of the client.
+func TestGracePeriodRetriesAfterFailure(t *testing.T) {
+	failures := 1
+	backend := &fakeBackend{}
+	backend.answer = func(ethereum.CallMsg) ([]byte, error) {
+		if failures > 0 {
+			failures--
+			return nil, errors.New("connection reset")
+		}
+		return common32(big.NewInt(90 * 24 * 3600)), nil
+	}
+	c, err := ens.NewClient(context.Background(), backend, ens.WithChainID(ens.ChainIDMainnet))
+	require.NoError(t, err)
+
+	_, err = c.GracePeriodForTest(context.Background())
+	require.Error(t, err)
+	got, err := c.GracePeriodForTest(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, 90*24*time.Hour, got)
+
+	// Cached after success: a failing backend no longer matters.
+	backend.answer = func(ethereum.CallMsg) ([]byte, error) { return nil, errors.New("down") }
+	got, err = c.GracePeriodForTest(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, 90*24*time.Hour, got)
+}
+
+func common32(v *big.Int) []byte {
+	out := make([]byte, 32)
+	v.FillBytes(out)
+	return out
+}
