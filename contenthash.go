@@ -19,218 +19,275 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/ipfs/go-cid"
 	"github.com/multiformats/go-multibase"
 	"github.com/multiformats/go-multihash"
-	"github.com/pkg/errors"
-	"github.com/wealdtech/go-multicodec"
 )
 
-// StringToContenthash turns EIP-1577 text format in to EIP-1577 binary format.
+// Contenthash namespaces (EIP-1577 / ENSIP-7 and the multicodec table), as
+// used by @ensdomains/content-hash.
+const (
+	codecIPFS       uint64 = 0xe3
+	codecSwarm      uint64 = 0xe4
+	codecIPNS       uint64 = 0xe5
+	codecOnion      uint64 = 0x01bc
+	codecOnion3     uint64 = 0x01bd
+	codecSkynet     uint64 = 0xb19910
+	codecArweave    uint64 = 0xb29910
+	codecADNL       uint64 = 0xb69910
+	codecTONStorage uint64 = 0xb79910
+
+	codecSwarmManifest uint64 = 0xfa
+)
+
+// ErrInvalidContenthash wraps every contenthash encoding and decoding error.
+var ErrInvalidContenthash = errors.New("invalid content hash")
+
+func contenthashErr(format string, args ...any) error {
+	return fmt.Errorf("%w: %s", ErrInvalidContenthash, fmt.Sprintf(format, args...))
+}
+
+// StringToContenthash encodes the text form of a contenthash into its
+// EIP-1577 binary form. It accepts the URI forms the ENS app and ensjs use
+// (ipfs://, ipns://, bzz://, onion://, onion3://, sia://, ar://, adnl://,
+// tonstorage://) and the legacy path forms /ipfs/<cid> and /ipns/<name>.
+// The aliases swarm://, arweave:// and ton-storage:// are accepted too.
+//
+// IPFS CIDs are stored as CIDv1. IPNS names must be cryptographic
+// libp2p-key identifiers (base36 "k51..." or a base58 peer ID) and are
+// stored as CIDv1 with the libp2p-key codec, as ENSIP-7 requires; DNSLink
+// names are rejected.
 func StringToContenthash(text string) ([]byte, error) {
 	if text == "" {
-		return nil, errors.New("no content hash")
+		return nil, contenthashErr("empty")
 	}
-
-	var codec string
-	var data string
-	if strings.Contains(text, "://") {
-		// URL style.
-		bits := strings.Split(text, "://")
-		if len(bits) != 2 {
-			return nil, fmt.Errorf("invalid content hash")
-		}
-		codec = bits[0]
-		data = bits[1]
-	} else {
-		// Path style.
+	var proto, data string
+	switch {
+	case strings.Contains(text, "://"):
+		bits := strings.SplitN(text, "://", 2)
+		proto, data = bits[0], bits[1]
+	case strings.HasPrefix(text, "/"):
 		bits := strings.Split(text, "/")
 		if len(bits) != 3 {
-			return nil, errors.New("invalid content hash")
+			return nil, contenthashErr("%q is neither <protocol>://<value> nor /<protocol>/<value>", text)
 		}
-		codec = bits[1]
-		data = bits[2]
+		proto, data = bits[1], bits[2]
+	default:
+		return nil, contenthashErr("%q is neither <protocol>://<value> nor /<protocol>/<value>", text)
 	}
-	if codec == "" {
-		return nil, errors.New("codec missing")
+	if proto == "" {
+		return nil, contenthashErr("protocol missing")
 	}
 	if data == "" {
-		return nil, errors.New("data missing")
+		return nil, contenthashErr("value missing")
 	}
 
-	res := make([]byte, 0)
-	switch codec {
+	switch strings.ToLower(proto) {
 	case "ipfs":
-		content, err := cid.Parse(data)
+		c, err := cid.Decode(data)
 		if err != nil {
-			return nil, errors.Wrap(err, "invalid IPFS data")
+			return nil, contenthashErr("ipfs: %v", err)
 		}
-		// Namespace.
-		buf := make([]byte, binary.MaxVarintLen64)
-		size := binary.PutUvarint(buf, multicodec.MustID("ipfs-ns"))
-		res = append(res, buf[0:size]...)
-		if data[0:2] == "Qm" {
-			// CID v0 needs additional headers.
-			size = binary.PutUvarint(buf, 1)
-			res = append(res, buf[0:size]...)
-			size = binary.PutUvarint(buf, multicodec.MustID("dag-pb"))
-			res = append(res, buf[0:size]...)
-			res = append(res, content.Bytes()...)
-		} else {
-			res = append(res, content.Bytes()...)
-		}
+		return withCodec(codecIPFS, toV1(c).Bytes()), nil
 	case "ipns":
-		content, err := cid.Parse(data)
+		mh, err := ipnsMultihash(data)
 		if err != nil {
-			return nil, errors.Wrap(err, "invalid IPNS data")
+			return nil, err
 		}
-		// Namespace.
-		buf := make([]byte, binary.MaxVarintLen64)
-		size := binary.PutUvarint(buf, multicodec.MustID("ipns-ns"))
-		res = append(res, buf[0:size]...)
-		if data[0:2] == "Qm" {
-			// CID v0 needs additional headers.
-			size = binary.PutUvarint(buf, 1)
-			res = append(res, buf[0:size]...)
-			size = binary.PutUvarint(buf, multicodec.MustID("dag-pb"))
-			res = append(res, buf[0:size]...)
-			res = append(res, content.Bytes()...)
-		} else {
-			res = append(res, content.Bytes()...)
+		if !isCryptographicIPNS(mh) {
+			return nil, contenthashErr("ipns: only cryptographic libp2p-key names are allowed; DNSLink names are not")
 		}
-	case "swarm", "bzz":
-		// Namespace.
-		buf := make([]byte, binary.MaxVarintLen64)
-		size := binary.PutUvarint(buf, multicodec.MustID("swarm-ns"))
-		res = append(res, buf[0:size]...)
-		size = binary.PutUvarint(buf, 1)
-		res = append(res, buf[0:size]...)
-		size = binary.PutUvarint(buf, multicodec.MustID("swarm-manifest"))
-		res = append(res, buf[0:size]...)
-		// Hash.
-		hashData, err := hex.DecodeString(data)
+		return withCodec(codecIPNS, cid.NewCidV1(cid.Libp2pKey, mh).Bytes()), nil
+	case "bzz", "swarm":
+		digest, err := hex.DecodeString(strings.TrimPrefix(data, "0x"))
 		if err != nil {
-			return nil, errors.Wrap(err, "invalid hex")
+			return nil, contenthashErr("bzz: %v", err)
 		}
-		hash, err := multihash.Encode(hashData, multihash.KECCAK_256)
+		mh, err := multihash.Encode(digest, multihash.KECCAK_256)
 		if err != nil {
-			return nil, errors.Wrap(err, "failed to hash")
+			return nil, contenthashErr("bzz: %v", err)
 		}
-		res = append(res, hash...)
+		return withCodec(codecSwarm, cid.NewCidV1(codecSwarmManifest, mh).Bytes()), nil
 	case "onion":
-		// Codec.
-		buf := make([]byte, binary.MaxVarintLen64)
-		size := binary.PutUvarint(buf, multicodec.MustID("onion"))
-		res = append(res, buf[0:size]...)
-
-		// Address.
 		if len(data) != 16 {
-			return nil, errors.New("onion address should be 16 characters")
+			return nil, contenthashErr("onion address should be 16 characters")
 		}
-		res = append(res, []byte(data)...)
+		return withCodec(codecOnion, []byte(data)), nil
 	case "onion3":
-		// Codec.
-		buf := make([]byte, binary.MaxVarintLen64)
-		size := binary.PutUvarint(buf, multicodec.MustID("onion3"))
-		res = append(res, buf[0:size]...)
-
-		// Address.
 		if len(data) != 56 {
-			return nil, errors.New("onion address should be 56 characters")
+			return nil, contenthashErr("onion3 address should be 56 characters")
 		}
-		res = append(res, []byte(data)...)
+		return withCodec(codecOnion3, []byte(data)), nil
 	case "sia":
-		// Codec.
-		buf := make([]byte, binary.MaxVarintLen64)
-		size := binary.PutUvarint(buf, multicodec.MustID("skynet-ns"))
-		res = append(res, buf[0:size]...)
-
-		// Skylink.
-		var err error
 		var decoded []byte
+		var err error
 		switch len(data) {
 		case 46:
 			decoded, err = base64.RawURLEncoding.DecodeString(data)
-			if err != nil {
-				return nil, errors.New("skylink not correctly encoded")
-			}
 		case 55:
 			decoded, err = base32.HexEncoding.WithPadding(base32.NoPadding).DecodeString(strings.ToUpper(data))
-			if err != nil {
-				return nil, errors.New("skylink not correctly encoded")
-			}
 		default:
-			return nil, errors.New("skylinks should be either 46 or 55 characters, depending on whether it is base64 or base32 encoded")
+			return nil, contenthashErr("skylinks should be either 46 or 55 characters, depending on whether it is base64 or base32 encoded")
 		}
-		res = append(res, decoded...)
+		if err != nil {
+			return nil, contenthashErr("skylink not correctly encoded")
+		}
+		return withCodec(codecSkynet, decoded), nil
+	case "ar", "arweave":
+		decoded, err := base64.RawURLEncoding.DecodeString(data)
+		if err != nil {
+			return nil, contenthashErr("ar: %v", err)
+		}
+		return withCodec(codecArweave, decoded), nil
+	case "adnl":
+		decoded, err := hex32(data)
+		if err != nil {
+			return nil, contenthashErr("adnl: %v", err)
+		}
+		return withCodec(codecADNL, decoded), nil
+	case "tonstorage", "ton-storage":
+		decoded, err := hex32(data)
+		if err != nil {
+			return nil, contenthashErr("tonstorage: %v", err)
+		}
+		return withCodec(codecTONStorage, decoded), nil
 	default:
-		return nil, fmt.Errorf("unknown codec %s", codec)
+		return nil, contenthashErr("unknown protocol %q", proto)
 	}
-
-	return res, nil
 }
 
-// ContenthashToString turns EIP-1577 binary format in to EIP-1577 text format.
-func ContenthashToString(bytes []byte) (string, error) {
-	data, codec, err := multicodec.RemoveCodec(bytes)
-	if err != nil {
-		return "", err
+// ContenthashToString decodes an EIP-1577 binary contenthash into the text
+// form the ENS app and ensjs display: ipfs://<CIDv1 base32>,
+// ipns://<CIDv1 base36>, bzz://<hex>, onion://, onion3://, sia://<base64url>,
+// ar://<base64url>, adnl://<hex> or tonstorage://<hex>. A legacy
+// non-cryptographic IPNS record (an inlined DNSLink name) decodes to
+// ipns://<name>.
+func ContenthashToString(b []byte) (string, error) {
+	code, n := binary.Uvarint(b)
+	if n <= 0 {
+		return "", contenthashErr("bad namespace varint")
 	}
-	codecName, err := multicodec.Name(codec)
-	if err != nil {
-		return "", err
-	}
-
-	switch codecName {
-	case "ipfs-ns":
-		thisCID, err := cid.Parse(data)
+	data := b[n:]
+	switch code {
+	case codecIPFS:
+		c, err := cid.Cast(data)
 		if err != nil {
-			return "", errors.Wrap(err, "failed to parse CID")
+			return "", contenthashErr("ipfs: %v", err)
 		}
-		str, err := thisCID.StringOfBase(multibase.Base36)
+		c = toV1(c)
+		var base multibase.Encoding = multibase.Base32
+		if c.Type() == cid.Libp2pKey {
+			base = multibase.Base36
+		}
+		s, err := c.StringOfBase(base)
 		if err != nil {
-			return "", errors.Wrap(err, "failed to obtain base36 representation")
+			return "", contenthashErr("ipfs: %v", err)
 		}
-		return fmt.Sprintf("/ipfs/%s", str), nil
-	case "ipns-ns":
-		thisCID, err := cid.Parse(data)
+		return "ipfs://" + s, nil
+	case codecIPNS:
+		c, err := cid.Cast(data)
 		if err != nil {
-			return "", errors.Wrap(err, "failed to parse CID")
+			return "", contenthashErr("ipns: %v", err)
 		}
-		res, err := multibase.Encode(multibase.Base36, thisCID.Bytes())
+		c = toV1(c)
+		if !isCryptographicIPNS(c.Hash()) {
+			dec, err := multihash.Decode(c.Hash())
+			if err != nil || !utf8.Valid(dec.Digest) {
+				return "", contenthashErr("ipns: undecodable non-cryptographic name")
+			}
+			return "ipns://" + string(dec.Digest), nil
+		}
+		s, err := c.StringOfBase(multibase.Base36)
 		if err != nil {
-			return "", errors.Wrap(err, "unknown multibase")
+			return "", contenthashErr("ipns: %v", err)
 		}
-		return fmt.Sprintf("/ipns/%s", res), nil
-	case "swarm-ns":
-		id, offset := binary.Uvarint(data)
-		if id == 0 {
-			return "", fmt.Errorf("unknown CID")
-		}
-		data, subCodec, err := multicodec.RemoveCodec(data[offset:])
+		return "ipns://" + s, nil
+	case codecSwarm:
+		c, err := cid.Cast(data)
 		if err != nil {
-			return "", err
+			return "", contenthashErr("bzz: %v", err)
 		}
-		_, err = multicodec.Name(subCodec)
+		dec, err := multihash.Decode(c.Hash())
 		if err != nil {
-			return "", err
+			return "", contenthashErr("bzz: %v", err)
 		}
-		decodedMHash, err := multihash.Decode(data)
-		if err != nil {
-			return "", err
+		return "bzz://" + hex.EncodeToString(dec.Digest), nil
+	case codecOnion:
+		return "onion://" + string(data), nil
+	case codecOnion3:
+		return "onion3://" + string(data), nil
+	case codecSkynet:
+		return "sia://" + base64.RawURLEncoding.EncodeToString(data), nil
+	case codecArweave:
+		return "ar://" + base64.RawURLEncoding.EncodeToString(data), nil
+	case codecADNL:
+		if len(data) != 32 {
+			return "", contenthashErr("adnl: address must be 32 bytes, got %d", len(data))
 		}
-		return fmt.Sprintf("bzz://%x", decodedMHash.Digest), nil
-	case "onion":
-		return fmt.Sprintf("onion://%s", string(data)), nil
-	case "onion3":
-		return fmt.Sprintf("onion3://%s", string(data)), nil
-	case "skynet-ns":
-		skylink := base64.RawURLEncoding.EncodeToString(data)
-		return fmt.Sprintf("sia://%s", skylink), nil
+		return "adnl://" + hex.EncodeToString(data), nil
+	case codecTONStorage:
+		if len(data) != 32 {
+			return "", contenthashErr("tonstorage: bag id must be 32 bytes, got %d", len(data))
+		}
+		return "tonstorage://" + hex.EncodeToString(data), nil
 	default:
-		return "", fmt.Errorf("unknown codec name %s", codecName)
+		return "", contenthashErr("unknown namespace 0x%x", code)
 	}
+}
+
+func withCodec(code uint64, data []byte) []byte {
+	out := binary.AppendUvarint(nil, code)
+	return append(out, data...)
+}
+
+// toV1 converts a CIDv0 to the equivalent CIDv1 (dag-pb).
+func toV1(c cid.Cid) cid.Cid {
+	if c.Version() == 0 {
+		return cid.NewCidV1(cid.DagProtobuf, c.Hash())
+	}
+	return c
+}
+
+// ipnsMultihash parses an IPNS name given as a CID (base36 "k51...", or any
+// multibase) or as a legacy base58 peer ID ("Qm...", "12D3...").
+func ipnsMultihash(data string) (multihash.Multihash, error) {
+	if c, err := cid.Decode(data); err == nil {
+		return c.Hash(), nil
+	}
+	_, raw, err := multibase.Decode("z" + data)
+	if err != nil {
+		return nil, contenthashErr("ipns: %q is not a CID or peer ID", data)
+	}
+	mh, err := multihash.Cast(raw)
+	if err != nil {
+		return nil, contenthashErr("ipns: %q is not a CID or peer ID", data)
+	}
+	return mh, nil
+}
+
+// isCryptographicIPNS mirrors @ensdomains/content-hash: an identity
+// multihash shorter than an inlined ED25519 key is an inlined string (a
+// DNSLink name), not a key.
+func isCryptographicIPNS(mh multihash.Multihash) bool {
+	dec, err := multihash.Decode(mh)
+	if err != nil {
+		return false
+	}
+	return dec.Code != multihash.IDENTITY || len(dec.Digest) >= 36
+}
+
+func hex32(s string) ([]byte, error) {
+	b, err := hex.DecodeString(strings.TrimPrefix(s, "0x"))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) != 32 {
+		return nil, fmt.Errorf("must be 32 bytes, got %d", len(b))
+	}
+	return b, nil
 }
