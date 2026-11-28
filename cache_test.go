@@ -51,3 +51,26 @@ func common32(v *big.Int) []byte {
 	v.FillBytes(out)
 	return out
 }
+
+// TestIsENSv2SeparatesRevertsFromFailures checks that a revert (a legacy
+// resolver without isENSv2) means "not v2" while a transport failure is an
+// error.
+func TestIsENSv2SeparatesRevertsFromFailures(t *testing.T) {
+	backend := &fakeBackend{}
+	c, err := ens.NewClient(context.Background(), backend, ens.WithChainID(ens.ChainIDMainnet))
+	require.NoError(t, err)
+
+	backend.answer = func(ethereum.CallMsg) ([]byte, error) { return nil, errors.New("execution reverted") }
+	v2, err := c.IsENSv2(context.Background())
+	require.NoError(t, err)
+	require.False(t, v2)
+
+	backend.answer = func(ethereum.CallMsg) ([]byte, error) { return nil, errors.New("429 Too Many Requests") }
+	_, err = c.IsENSv2(context.Background())
+	require.ErrorContains(t, err, "429")
+
+	backend.answer = func(ethereum.CallMsg) ([]byte, error) { return common32(big.NewInt(1)), nil }
+	v2, err = c.IsENSv2(context.Background())
+	require.NoError(t, err)
+	require.True(t, v2)
+}

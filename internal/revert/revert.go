@@ -36,6 +36,28 @@ func Data(err error) ([]byte, bool) {
 	return normalize(de.ErrorData())
 }
 
+// IsRevert reports whether err is a contract revert rather than a transport
+// or node failure: it carries revert data, is one of this package's decoded
+// revert errors, or is a node's data-less "execution reverted" message.
+func IsRevert(err error) bool {
+	if err == nil {
+		return false
+	}
+	if _, ok := Data(err); ok {
+		return true
+	}
+	var (
+		empty   *EmptyRevertError
+		str     *StringRevertError
+		pan     *PanicError
+		unknown *UnknownRevertError
+	)
+	if errors.As(err, &empty) || errors.As(err, &str) || errors.As(err, &pan) || errors.As(err, &unknown) {
+		return true
+	}
+	return strings.Contains(strings.ToLower(err.Error()), "execution reverted")
+}
+
 func normalize(v any) ([]byte, bool) {
 	switch d := v.(type) {
 	case string:

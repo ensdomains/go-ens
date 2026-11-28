@@ -15,6 +15,7 @@ import (
 
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/permissionedregistry"
+	"github.com/ensdomains/go-ens/v5/internal/revert"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
@@ -322,16 +323,42 @@ func (r *Registry) IsOnlyAssignee(ctx context.Context, label string, roles Roles
 	return registryBinding.UnpackIsOnlyAssignee(out)
 }
 
+// eip1967ImplementationSlot is bytes32(uint256(keccak256("eip1967.proxy.implementation")) - 1),
+// where every VerifiableFactory proxy keeps its implementation.
+var eip1967ImplementationSlot = common.HexToHash("0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc")
+
+// storageReader is the part of ethclient.Client and simulated.Client that
+// bind.ContractBackend leaves out.
+type storageReader interface {
+	StorageAt(ctx context.Context, account common.Address, key common.Hash, blockNumber *big.Int) ([]byte, error)
+}
+
 // Implementation returns the implementation behind this registry when it is
-// a proxy deployed by the VerifiableFactory, or the zero address when it is
-// not (the root and .eth registries, or a foreign contract).
+// a proxy, or the zero address when it is not (the root and .eth
+// registries, or a foreign contract).
+//
+// The implementation is read from the proxy's ERC-1967 slot, which is what
+// the proxy actually delegates to. That does not depend on which
+// VerifiableFactory deployed the proxy, and cannot be misreported by a
+// malicious implementation the way factory verification could
+// (GHSA-gfm5-ccc7-cvf9). Backends without StorageAt fall back to
+// VerifiableFactory.verifyContract. Transport errors are returned, never
+// treated as "not a proxy".
 func (r *Registry) Implementation(ctx context.Context) (common.Address, error) {
+	if sr, ok := r.client.Backend().(storageReader); ok {
+		raw, err := sr.StorageAt(ctx, r.addr, eip1967ImplementationSlot, nil)
+		if err != nil {
+			return common.Address{}, fmt.Errorf("read implementation slot of %s: %w", r.addr.Hex(), err)
+		}
+		return common.BytesToAddress(raw), nil
+	}
 	impl, err := r.client.Factory().VerifyContract(ctx, r.addr)
 	if err != nil {
-		if errors.Is(err, ens.ErrNotConfigured) {
-			return common.Address{}, err
+		var failed *VerificationFailedError
+		if errors.As(err, &failed) || revert.IsRevert(err) {
+			return common.Address{}, nil // not a factory proxy
 		}
-		return common.Address{}, nil
+		return common.Address{}, err
 	}
 	return impl, nil
 }
@@ -339,13 +366,27 @@ func (r *Registry) Implementation(ctx context.Context) (common.Address, error) {
 // IsAffected reports whether this registry runs a UserRegistry
 // implementation superseded by a security fix (see
 // ens.ChainConfig.AffectedUserRegistryImpls). Such a registry cannot be
-// upgraded in place; deploy a new one and copy the names across.
+// upgraded in place; deploy a new one and copy the names across. A failed
+// read is returned as an error, never as "not affected".
 func (r *Registry) IsAffected(ctx context.Context) (bool, error) {
 	impl, err := r.Implementation(ctx)
 	if err != nil {
 		return false, err
 	}
 	return r.client.cfg.IsAffectedUserRegistryImpl(impl), nil
+}
+
+// IsSuperseded reports whether this registry runs an earlier UserRegistry
+// implementation that was replaced without being affected by a security
+// advisory (see ens.ChainConfig.SupersededUserRegistryImpls). Such a
+// registry keeps working; new registries should use the current
+// implementation.
+func (r *Registry) IsSuperseded(ctx context.Context) (bool, error) {
+	impl, err := r.Implementation(ctx)
+	if err != nil {
+		return false, err
+	}
+	return r.client.cfg.IsSupersededUserRegistryImpl(impl), nil
 }
 
 // Writes.

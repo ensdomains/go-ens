@@ -17,6 +17,7 @@ import (
 	"github.com/ensdomains/go-ens/v5/internal/simchain"
 	v2 "github.com/ensdomains/go-ens/v5/v2"
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/ethclient/simulated"
 	"github.com/stretchr/testify/require"
 )
 
@@ -282,6 +283,24 @@ func TestSimulatedEndToEnd(t *testing.T) {
 	require.True(t, affected)
 	_, err = flagged.PlanCreateSubname(ctx, alice.Address, v2.SubnameParams{Name: "other.example.eth", Owner: chain.Bob.Address})
 	require.ErrorIs(t, err, v2.ErrRegistryAffected)
+	// A superseded (not affected) implementation is reported but not refused.
+	supersededCfg := chain.Config
+	supersededCfg.SupersededUserRegistryImpls = []common.Address{subImpl}
+	supersededENS, err := ens.NewClient(ctx, chain.Client, ens.WithChainConfig(supersededCfg))
+	require.NoError(t, err)
+	superseded := v2.NewClient(supersededENS)
+	isSuperseded, err := superseded.Registry(subReg.Address()).IsSuperseded(ctx)
+	require.NoError(t, err)
+	require.True(t, isSuperseded)
+	_, err = superseded.PlanCreateSubname(ctx, alice.Address, v2.SubnameParams{Name: "other.example.eth", Owner: chain.Bob.Address})
+	require.NoError(t, err)
+	// A failed implementation read is an error, never "not affected".
+	brokenENS, err := ens.NewClient(ctx, failingStorage{chain.Client}, ens.WithChainConfig(flaggedCfg))
+	require.NoError(t, err)
+	_, err = v2.NewClient(brokenENS).Registry(subReg.Address()).IsAffected(ctx)
+	require.ErrorContains(t, err, "storage unavailable")
+	_, err = v2.NewClient(brokenENS).PlanCreateSubname(ctx, alice.Address, v2.SubnameParams{Name: "other.example.eth", Owner: chain.Bob.Address})
+	require.ErrorContains(t, err, "storage unavailable")
 	plan3, err := flagged.PlanCreateSubname(ctx, alice.Address, v2.SubnameParams{Name: "other.example.eth", Owner: chain.Bob.Address, AllowAffectedRegistry: true})
 	require.NoError(t, err)
 	require.Equal(t, []string{v2.StepRegister}, stepNames(plan3))
@@ -336,4 +355,12 @@ func stepNames(p *v2.SubnamePlan) []string {
 		out = append(out, s.Name)
 	}
 	return out
+}
+
+// failingStorage is a simulated backend whose StorageAt always fails, as a
+// rate-limited or unreachable node would.
+type failingStorage struct{ simulated.Client }
+
+func (failingStorage) StorageAt(context.Context, common.Address, common.Hash, *big.Int) ([]byte, error) {
+	return nil, errors.New("storage unavailable")
 }
