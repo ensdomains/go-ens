@@ -331,6 +331,19 @@ func TestSimulatedEndToEnd(t *testing.T) {
 	require.NoError(t, err)
 	_, err = v2.NewClient(parentENS).PlanCreateSubname(ctx, alice.Address, v2.SubnameParams{Name: "other.example.eth", Owner: chain.Bob.Address})
 	require.NoError(t, err)
+	// A registry already deployed at the predicted address (same deployer
+	// and salt) is checked before the plan attaches it.
+	bob := chain.Bob
+	deepSalt, err := v2.UserRegistrySalt("sub.example.eth", 0)
+	require.NoError(t, err)
+	tx, _, err = c.DeployUserRegistry(ctx, bob.Opts(t), v2.DeployRegistryParams{Salt: deepSalt})
+	require.NoError(t, err)
+	chain.Wait(t, tx)
+	deep, err := c.PlanCreateSubname(ctx, bob.Address, v2.SubnameParams{Name: "deep.sub.example.eth", Owner: bob.Address})
+	require.NoError(t, err)
+	require.True(t, deep.Steps[0].Skipped, "deploy step should be skipped")
+	_, err = flagged.PlanCreateSubname(ctx, bob.Address, v2.SubnameParams{Name: "deep.sub.example.eth", Owner: bob.Address})
+	require.ErrorIs(t, err, v2.ErrRegistryAffected)
 	// A failed implementation read is an error, never "not affected".
 	brokenENS, err := ens.NewClient(ctx, failingStorage{chain.Client}, ens.WithChainConfig(flaggedCfg))
 	require.NoError(t, err)

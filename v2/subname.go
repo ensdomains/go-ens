@@ -160,6 +160,18 @@ func (c *Client) PlanCreateSubname(ctx context.Context, from common.Address, p S
 		if err != nil {
 			return nil, err
 		}
+		// Code at the predicted address comes from an earlier deploy with
+		// this salt, possibly from an implementation that has since been
+		// found affected; check it before attaching it.
+		if deployed && !p.AllowAffectedRegistry {
+			affected, err := c.Registry(predicted).IsAffected(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if affected {
+				return nil, fmt.Errorf("registry %s already deployed at the predicted address for %q: %w", predicted.Hex(), parent, ErrRegistryAffected)
+			}
+		}
 		plan.Steps = append(plan.Steps, Step{Name: StepDeployRegistry, Call: c.Factory().BuildDeployProxy(c.cfg.V2.UserRegistryImpl, salt, init), Skipped: deployed})
 		attach, err := grandparent.BuildSetSubregistry(parentLabel, predicted)
 		if err != nil {
