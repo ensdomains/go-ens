@@ -14,6 +14,7 @@ import (
 	"time"
 
 	ens "github.com/ensdomains/go-ens/v5"
+	"github.com/ensdomains/go-ens/v5/internal/revert"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
@@ -82,8 +83,11 @@ type SubnameParams struct {
 	// RegistryGrants are the root-role holders of a deployed registry;
 	// empty means [{from, AllRoles}].
 	RegistryGrants []Grant
-	// Overwrite lets the plan update resolver and subregistry of an existing
-	// subname instead of failing with ErrSubnameExists.
+	// Overwrite lets the plan update an existing subname instead of failing
+	// with ErrSubnameExists. Only the fields that are set and differ from
+	// the chain become steps: a zero Resolver or Subregistry leaves the
+	// existing value in place (use Registry.SetResolver or
+	// Registry.SetSubregistry to clear one).
 	Overwrite bool
 	// AllowAffectedRegistry lets the plan register into a parent registry
 	// that runs a superseded implementation instead of failing with
@@ -179,6 +183,9 @@ func (c *Client) PlanCreateSubname(ctx context.Context, from common.Address, p S
 			}
 		}
 		curParent, curLabel, err := c.Registry(parentReg).Parent(ctx)
+		if err != nil && !revert.IsRevert(err) {
+			return nil, err
+		}
 		if err == nil && (curParent != regs[1] || curLabel != parentLabel) {
 			setParent, err := c.Registry(parentReg).BuildSetParent(regs[1], parentLabel)
 			if err != nil {
@@ -205,16 +212,28 @@ func (c *Client) PlanCreateSubname(ctx context.Context, from common.Address, p S
 		if !p.Overwrite {
 			return nil, fmt.Errorf("%q: %w", name, ErrSubnameExists)
 		}
-		setRes, err := reg.BuildSetResolver(label, p.Resolver)
-		if err != nil {
-			return nil, err
+		if p.Resolver != (common.Address{}) {
+			cur, err := reg.Resolver(ctx, label)
+			if err != nil {
+				return nil, err
+			}
+			setRes, err := reg.BuildSetResolver(label, p.Resolver)
+			if err != nil {
+				return nil, err
+			}
+			plan.Steps = append(plan.Steps, Step{Name: StepSetResolver, Call: setRes, Skipped: cur == p.Resolver})
 		}
-		plan.Steps = append(plan.Steps, Step{Name: StepSetResolver, Call: setRes})
-		setSub, err := reg.BuildSetSubregistry(label, p.Subregistry)
-		if err != nil {
-			return nil, err
+		if p.Subregistry != (common.Address{}) {
+			cur, err := reg.Subregistry(ctx, label)
+			if err != nil {
+				return nil, err
+			}
+			setSub, err := reg.BuildSetSubregistry(label, p.Subregistry)
+			if err != nil {
+				return nil, err
+			}
+			plan.Steps = append(plan.Steps, Step{Name: StepSetSubregistry, Call: setSub, Skipped: cur == p.Subregistry})
 		}
-		plan.Steps = append(plan.Steps, Step{Name: StepSetSubregistry, Call: setSub})
 		return plan, nil
 	}
 	register, err := reg.BuildRegister(RegisterParams{Label: label, Owner: p.Owner, Subregistry: p.Subregistry, Resolver: p.Resolver, Roles: roles, Expiry: p.Expiry})
