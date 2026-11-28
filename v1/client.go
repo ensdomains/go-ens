@@ -95,7 +95,10 @@ func (c *Client) PublicResolver(name string) (*Resolver, error) {
 }
 
 // Name binds a second-level .eth name ("example.eth") to the v1 registrar
-// and controller. Any other name returns ErrNotSecondLevel.
+// and controller. Any other name returns ErrNotSecondLevel, because the
+// registrar methods (Transfer, Reclaim, ExtendRegistration) would act on
+// the wrong token. For a subname's registry records use Client.Registry
+// (SetOwner, SetResolver, SetSubdomainOwner).
 //
 // Deprecated: see NewName.
 func (c *Client) Name(name string) (*Name, error) {

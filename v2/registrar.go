@@ -396,7 +396,9 @@ func (r *Registrar) commitmentWindow(ctx context.Context, commitment common.Hash
 // against, polling the chain's head timestamp. A commitment that is not
 // visible yet (RPC lag after the commit receipt) is polled for up to a
 // minute before WaitForCommitment returns ErrNoCommitment; it returns
-// ErrCommitmentExpired once the window has passed.
+// ErrCommitmentExpired once the window has passed. A commitment that was
+// never made, or was already consumed by register, also takes that minute
+// to report; give ctx a shorter deadline to fail sooner.
 func (r *Registrar) WaitForCommitment(ctx context.Context, commitment common.Hash) error {
 	retries := int(commitmentVisibilityTimeout / commitmentPollInterval)
 	from, to, err := r.commitmentWindow(ctx, commitment, retries)

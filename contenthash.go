@@ -166,7 +166,8 @@ func StringToContenthash(text string) ([]byte, error) {
 // ipns://<CIDv1 base36>, bzz://<hex>, onion://, onion3://, sia://<base64url>,
 // ar://<base64url>, adnl://<hex> or tonstorage://<hex>. A legacy
 // non-cryptographic IPNS record (an inlined DNSLink name) decodes to
-// ipns://<name>.
+// ipns://<name>, as in ensjs; StringToContenthash refuses to encode that
+// form, so it does not round-trip.
 func ContenthashToString(b []byte) (string, error) {
 	code, n := binary.Uvarint(b)
 	if n <= 0 {
@@ -258,6 +259,9 @@ func toV1(c cid.Cid) cid.Cid {
 func ipnsMultihash(data string) (multihash.Multihash, error) {
 	if c, err := cid.Decode(data); err == nil {
 		return c.Hash(), nil
+	}
+	if strings.Contains(data, ".") {
+		return nil, contenthashErr("ipns: %q looks like a DNSLink name; only cryptographic libp2p-key names are allowed", data)
 	}
 	_, raw, err := multibase.Decode("z" + data)
 	if err != nil {

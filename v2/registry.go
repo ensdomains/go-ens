@@ -382,7 +382,7 @@ func (r *Registry) Implementation(ctx context.Context) (common.Address, error) {
 }
 
 // IsAffected reports whether this registry runs a UserRegistry
-// implementation superseded by a security fix (see
+// implementation affected by a security advisory (see
 // ens.ChainConfig.AffectedUserRegistryImpls). Such a registry cannot be
 // upgraded in place; deploy a new one and copy the names across. A failed
 // read is returned as an error, never as "not affected".
@@ -395,10 +395,11 @@ func (r *Registry) IsAffected(ctx context.Context) (bool, error) {
 }
 
 // IsSuperseded reports whether this registry runs an earlier UserRegistry
-// implementation that was replaced without being affected by a security
-// advisory (see ens.ChainConfig.SupersededUserRegistryImpls). Such a
-// registry keeps working; new registries should use the current
-// implementation.
+// implementation that was replaced but is not on the advisories' affected
+// list (see ens.ChainConfig.SupersededUserRegistryImpls). Such a registry
+// keeps working, but may lack later hardening such as the nested-upgrade
+// guard, so trust it only as far as you trust its ROLE_UPGRADE holders.
+// New registries should use the current implementation.
 func (r *Registry) IsSuperseded(ctx context.Context) (bool, error) {
 	impl, err := r.Implementation(ctx)
 	if err != nil {
