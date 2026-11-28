@@ -31,9 +31,8 @@ type Client struct {
 	maxHops  int
 	gateways []string
 
-	graceOnce sync.Once
-	grace     time.Duration
-	graceErr  error
+	graceMu sync.Mutex
+	grace   time.Duration // zero until read successfully
 }
 
 // Option configures NewClient.

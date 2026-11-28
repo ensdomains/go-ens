@@ -142,9 +142,8 @@ type Registrar struct {
 	client *Client
 	addr   common.Address
 
-	constOnce sync.Once
-	consts    Constants
-	constErr  error
+	constMu sync.Mutex
+	consts  *Constants // nil until read successfully
 }
 
 func newRegistrar(c *Client, addr common.Address) *Registrar {
@@ -168,46 +167,54 @@ func (r *Registrar) uint64View(ctx context.Context, data []byte, unpack func([]b
 	return unpack(out)
 }
 
-// Constants reads the registrar parameters once and caches them.
+// Constants reads the registrar parameters and caches them after the first
+// complete read. A failed read is not cached: the next call retries.
 func (r *Registrar) Constants(ctx context.Context) (Constants, error) {
-	r.constOnce.Do(func() {
-		var c Constants
-		secs := func(data []byte, unpack func([]byte) (uint64, error)) time.Duration {
-			if r.constErr != nil {
-				return 0
-			}
-			v, err := r.uint64View(ctx, data, unpack)
-			if err != nil {
-				r.constErr = err
-			}
-			return time.Duration(v) * time.Second
+	r.constMu.Lock()
+	defer r.constMu.Unlock()
+	if r.consts != nil {
+		return *r.consts, nil
+	}
+	var constErr error
+	var c Constants
+	secs := func(data []byte, unpack func([]byte) (uint64, error)) time.Duration {
+		if constErr != nil {
+			return 0
 		}
-		c.MinCommitmentAge = secs(registrarBinding.PackMINCOMMITMENTAGE(), registrarBinding.UnpackMINCOMMITMENTAGE)
-		c.MaxCommitmentAge = secs(registrarBinding.PackMAXCOMMITMENTAGE(), registrarBinding.UnpackMAXCOMMITMENTAGE)
-		c.MinRegisterDuration = secs(registrarBinding.PackMINREGISTERDURATION(), registrarBinding.UnpackMINREGISTERDURATION)
-		c.MinRenewDuration = secs(registrarBinding.PackMINRENEWDURATION(), registrarBinding.UnpackMINRENEWDURATION)
-		c.GracePeriod = secs(registrarBinding.PackGRACEPERIOD(), registrarBinding.UnpackGRACEPERIOD)
-		addr := func(data []byte, unpack func([]byte) (common.Address, error)) common.Address {
-			if r.constErr != nil {
-				return common.Address{}
-			}
-			out, err := r.view(ctx, data)
-			if err != nil {
-				r.constErr = err
-				return common.Address{}
-			}
-			a, err := unpack(out)
-			if err != nil {
-				r.constErr = err
-			}
-			return a
+		v, err := r.uint64View(ctx, data, unpack)
+		if err != nil {
+			constErr = err
 		}
-		c.Beneficiary = addr(registrarBinding.PackBENEFICIARY(), registrarBinding.UnpackBENEFICIARY)
-		c.Oracle = addr(registrarBinding.PackRentPriceOracle(), registrarBinding.UnpackRentPriceOracle)
-		c.ETHRegistry = addr(registrarBinding.PackETHREGISTRY(), registrarBinding.UnpackETHREGISTRY)
-		r.consts = c
-	})
-	return r.consts, r.constErr
+		return time.Duration(v) * time.Second
+	}
+	c.MinCommitmentAge = secs(registrarBinding.PackMINCOMMITMENTAGE(), registrarBinding.UnpackMINCOMMITMENTAGE)
+	c.MaxCommitmentAge = secs(registrarBinding.PackMAXCOMMITMENTAGE(), registrarBinding.UnpackMAXCOMMITMENTAGE)
+	c.MinRegisterDuration = secs(registrarBinding.PackMINREGISTERDURATION(), registrarBinding.UnpackMINREGISTERDURATION)
+	c.MinRenewDuration = secs(registrarBinding.PackMINRENEWDURATION(), registrarBinding.UnpackMINRENEWDURATION)
+	c.GracePeriod = secs(registrarBinding.PackGRACEPERIOD(), registrarBinding.UnpackGRACEPERIOD)
+	addr := func(data []byte, unpack func([]byte) (common.Address, error)) common.Address {
+		if constErr != nil {
+			return common.Address{}
+		}
+		out, err := r.view(ctx, data)
+		if err != nil {
+			constErr = err
+			return common.Address{}
+		}
+		a, err := unpack(out)
+		if err != nil {
+			constErr = err
+		}
+		return a
+	}
+	c.Beneficiary = addr(registrarBinding.PackBENEFICIARY(), registrarBinding.UnpackBENEFICIARY)
+	c.Oracle = addr(registrarBinding.PackRentPriceOracle(), registrarBinding.UnpackRentPriceOracle)
+	c.ETHRegistry = addr(registrarBinding.PackETHREGISTRY(), registrarBinding.UnpackETHREGISTRY)
+	if constErr != nil {
+		return Constants{}, constErr
+	}
+	r.consts = &c
+	return c, nil
 }
 
 // OracleAddress returns the oracle the registrar currently prices with.

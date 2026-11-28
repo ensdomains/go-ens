@@ -246,28 +246,33 @@ func (c *Client) fillV1Owner(ctx context.Context, st *MigrationStatus, label str
 	return nil
 }
 
-// gracePeriod reads ETHRegistrar.GRACE_PERIOD once and caches it, falling
-// back to 28 days when the registrar is not configured.
+// gracePeriod reads ETHRegistrar.GRACE_PERIOD and caches it after the first
+// successful read, falling back to 28 days when the registrar is not
+// configured. A failed read is not cached: the next call retries.
 func (c *Client) gracePeriod(ctx context.Context) (time.Duration, error) {
-	c.graceOnce.Do(func() {
+	c.graceMu.Lock()
+	defer c.graceMu.Unlock()
+	if c.grace != 0 {
+		return c.grace, nil
+	}
+	if c.cfg.V2.ETHRegistrar == (common.Address{}) {
 		c.grace = 28 * 24 * time.Hour
-		if c.cfg.V2.ETHRegistrar == (common.Address{}) {
-			return
-		}
-		r := ethregistrar.NewETHRegistrar()
-		out, err := c.ethCall(ctx, c.cfg.V2.ETHRegistrar, r.PackGRACEPERIOD())
-		if err != nil {
-			c.graceErr = err
-			return
-		}
-		secs, err := r.UnpackGRACEPERIOD(out)
-		if err != nil {
-			c.graceErr = err
-			return
-		}
-		c.grace = time.Duration(secs) * time.Second
-	})
-	return c.grace, c.graceErr
+		return c.grace, nil
+	}
+	r := ethregistrar.NewETHRegistrar()
+	out, err := c.ethCall(ctx, c.cfg.V2.ETHRegistrar, r.PackGRACEPERIOD())
+	if err != nil {
+		return 0, err
+	}
+	secs, err := r.UnpackGRACEPERIOD(out)
+	if err != nil {
+		return 0, err
+	}
+	if secs == 0 {
+		return 0, nil // valid but not cacheable with the zero sentinel; cheap to re-read
+	}
+	c.grace = time.Duration(secs) * time.Second
+	return c.grace, nil
 }
 
 func (c *Client) ethCall(ctx context.Context, to common.Address, data []byte) ([]byte, error) {

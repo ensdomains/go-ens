@@ -50,6 +50,9 @@ func TestSimulatedEndToEnd(t *testing.T) {
 	require.True(t, open)
 
 	reg := c.ETHRegistrar()
+	// A failed constants read is not cached either.
+	_, err = reg.Constants(cancelled)
+	require.Error(t, err)
 	consts, err := reg.Constants(ctx)
 	require.NoError(t, err)
 	require.Equal(t, simchain.MinCommitmentAge, consts.MinCommitmentAge)
