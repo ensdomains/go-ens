@@ -24,7 +24,7 @@ This is the ENS Go library, the continuation of [`wealdtech/go-ens`](https://git
 go get github.com/ensdomains/go-ens/v5
 ```
 
-Go 1.25 or later.
+Go 1.26 or later.
 
 ## Resolution
 
@@ -129,7 +129,7 @@ c, err := ens.NewClient(ctx, client, ens.WithUniversalResolver(cfg.V2.UniversalR
 ```sh
 make test        # unit tests plus the in-process simulated chain
 make test-live   # read tests against mainnet (GO_ENS_TEST_RPC, public fallback)
-make lint        # golangci-lint under the Go 1.25 toolchain
+make lint        # golangci-lint under the Go 1.26 toolchain
 make generate    # re-vendor ABIs from contracts-v2 and regenerate bindings
 ```
 

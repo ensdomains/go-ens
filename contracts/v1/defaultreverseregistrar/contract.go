@@ -547,6 +547,10 @@ func (_Contract *ContractFilterer) WatchControllerChanged(opts *bind.WatchOpts, 
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractControllerChanged)
 				if err := _Contract.contract.UnpackLog(event, "ControllerChanged", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -692,6 +696,10 @@ func (_Contract *ContractFilterer) WatchNameForAddrChanged(opts *bind.WatchOpts,
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractNameForAddrChanged)
 				if err := _Contract.contract.UnpackLog(event, "NameForAddrChanged", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -845,6 +853,10 @@ func (_Contract *ContractFilterer) WatchOwnershipTransferred(opts *bind.WatchOpt
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractOwnershipTransferred)
 				if err := _Contract.contract.UnpackLog(event, "OwnershipTransferred", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log

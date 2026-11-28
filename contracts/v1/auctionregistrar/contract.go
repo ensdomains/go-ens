@@ -884,6 +884,10 @@ func (_Contract *ContractFilterer) WatchAuctionStarted(opts *bind.WatchOpts, sin
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractAuctionStarted)
 				if err := _Contract.contract.UnpackLog(event, "AuctionStarted", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -1039,6 +1043,10 @@ func (_Contract *ContractFilterer) WatchBidRevealed(opts *bind.WatchOpts, sink c
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractBidRevealed)
 				if err := _Contract.contract.UnpackLog(event, "BidRevealed", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -1194,6 +1202,10 @@ func (_Contract *ContractFilterer) WatchHashInvalidated(opts *bind.WatchOpts, si
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractHashInvalidated)
 				if err := _Contract.contract.UnpackLog(event, "HashInvalidated", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -1349,6 +1361,10 @@ func (_Contract *ContractFilterer) WatchHashRegistered(opts *bind.WatchOpts, sin
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractHashRegistered)
 				if err := _Contract.contract.UnpackLog(event, "HashRegistered", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -1494,6 +1510,10 @@ func (_Contract *ContractFilterer) WatchHashReleased(opts *bind.WatchOpts, sink 
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractHashReleased)
 				if err := _Contract.contract.UnpackLog(event, "HashReleased", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -1648,6 +1668,10 @@ func (_Contract *ContractFilterer) WatchNewBid(opts *bind.WatchOpts, sink chan<-
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractNewBid)
 				if err := _Contract.contract.UnpackLog(event, "NewBid", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log

@@ -1561,6 +1561,10 @@ func (_Contract *ContractFilterer) WatchApproval(opts *bind.WatchOpts, sink chan
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractApproval)
 				if err := _Contract.contract.UnpackLog(event, "Approval", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -1715,6 +1719,10 @@ func (_Contract *ContractFilterer) WatchApprovalForAll(opts *bind.WatchOpts, sin
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractApprovalForAll)
 				if err := _Contract.contract.UnpackLog(event, "ApprovalForAll", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -1860,6 +1868,10 @@ func (_Contract *ContractFilterer) WatchControllerChanged(opts *bind.WatchOpts, 
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractControllerChanged)
 				if err := _Contract.contract.UnpackLog(event, "ControllerChanged", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -2005,6 +2017,10 @@ func (_Contract *ContractFilterer) WatchExpiryExtended(opts *bind.WatchOpts, sin
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractExpiryExtended)
 				if err := _Contract.contract.UnpackLog(event, "ExpiryExtended", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -2150,6 +2166,10 @@ func (_Contract *ContractFilterer) WatchFusesSet(opts *bind.WatchOpts, sink chan
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractFusesSet)
 				if err := _Contract.contract.UnpackLog(event, "FusesSet", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -2295,6 +2315,10 @@ func (_Contract *ContractFilterer) WatchNameUnwrapped(opts *bind.WatchOpts, sink
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractNameUnwrapped)
 				if err := _Contract.contract.UnpackLog(event, "NameUnwrapped", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -2443,6 +2467,10 @@ func (_Contract *ContractFilterer) WatchNameWrapped(opts *bind.WatchOpts, sink c
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractNameWrapped)
 				if err := _Contract.contract.UnpackLog(event, "NameWrapped", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -2596,6 +2624,10 @@ func (_Contract *ContractFilterer) WatchOwnershipTransferred(opts *bind.WatchOpt
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractOwnershipTransferred)
 				if err := _Contract.contract.UnpackLog(event, "OwnershipTransferred", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -2760,6 +2792,10 @@ func (_Contract *ContractFilterer) WatchTransferBatch(opts *bind.WatchOpts, sink
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractTransferBatch)
 				if err := _Contract.contract.UnpackLog(event, "TransferBatch", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -2924,6 +2960,10 @@ func (_Contract *ContractFilterer) WatchTransferSingle(opts *bind.WatchOpts, sin
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractTransferSingle)
 				if err := _Contract.contract.UnpackLog(event, "TransferSingle", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
@@ -3069,6 +3109,10 @@ func (_Contract *ContractFilterer) WatchURI(opts *bind.WatchOpts, sink chan<- *C
 				// New log arrived, parse the event and forward to the user
 				event := new(ContractURI)
 				if err := _Contract.contract.UnpackLog(event, "URI", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
 					return err
 				}
 				event.Raw = log
