@@ -20,8 +20,8 @@ import (
 type deploymentsFile struct {
 	ChainID   uint64 `json:"chainId"` //nolint:tagliatelle // matches the vendored artifacts
 	Contracts map[string]struct {
-		Address         common.Address `json:"address"`
-		ConstructorArgs map[string]any `json:"constructorArgs"` //nolint:tagliatelle // matches the vendored artifacts
+		Address         common.Address             `json:"address"`
+		ConstructorArgs map[string]json.RawMessage `json:"constructorArgs"` //nolint:tagliatelle // matches the vendored artifacts
 	} `json:"contracts"`
 }
 
@@ -88,9 +88,9 @@ func TestChainConfigMatchesVendoredDeployments(t *testing.T) {
 				require.True(t, ok, "%s missing", contract)
 				v, ok := entry.ConstructorArgs[field]
 				require.True(t, ok, "%s has no constructor arg %s", contract, field)
-				s, ok := v.(string)
-				require.True(t, ok)
-				return common.HexToAddress(s)
+				var a common.Address
+				require.NoError(t, json.Unmarshal(v, &a), "%s constructor arg %s", contract, field)
+				return a
 			}
 			require.Equal(t, arg("ETHRenewerV1", "nameWrapper"), tc.cfg.V1.NameWrapper, "NameWrapper")
 			require.Equal(t, arg("ETHRenewerV1", "wrappedController"), tc.cfg.V1.ETHRegistrarController, "ETHRegistrarController")
@@ -103,17 +103,17 @@ func TestChainConfigMatchesVendoredDeployments(t *testing.T) {
 
 			// Payment tokens are the oracle's configured ratios.
 			entry := d.Contracts["StandardRentPriceOracle"]
-			ratios, ok := entry.ConstructorArgs["paymentRatios"].([]any)
-			require.True(t, ok)
+			var ratios []struct {
+				PaymentToken common.Address `json:"paymentToken"`
+			}
+			require.NoError(t, json.Unmarshal(entry.ConstructorArgs["paymentRatios"], &ratios))
 			require.Len(t, tc.cfg.PaymentTokens, len(ratios))
 			for _, r := range ratios {
-				m, ok := r.(map[string]any)
-				require.True(t, ok)
-				tok := common.HexToAddress(m["paymentToken"].(string))
+				tok := r.PaymentToken
 				_, found := tc.cfg.PaymentTokenByAddress(tok)
 				require.True(t, found, "payment token %s not in config", tok.Hex())
 			}
-			_, ok = tc.cfg.PaymentTokenByAddress(tc.cfg.DefaultPaymentToken)
+			_, ok := tc.cfg.PaymentTokenByAddress(tc.cfg.DefaultPaymentToken)
 			require.True(t, ok, "default payment token must be a payment token")
 			require.NoError(t, tc.cfg.Validate())
 
