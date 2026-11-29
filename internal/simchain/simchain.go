@@ -155,14 +155,6 @@ func (c *Chain) AdvanceTime(t *testing.T, d time.Duration) {
 	c.Mine()
 }
 
-// Now returns the latest block timestamp.
-func (c *Chain) Now(t *testing.T) time.Time {
-	t.Helper()
-	h, err := c.Client.HeaderByNumber(context.Background(), nil)
-	require.NoError(t, err)
-	return time.Unix(int64(h.Time), 0).UTC()
-}
-
 func (c *Chain) deployRaw(t *testing.T, opts *bind.TransactOpts, name string, ctorArgs []byte) common.Address {
 	t.Helper()
 	addr, tx, err := bindv2.DeployContract(opts, c.code(t, name), c.Client, ctorArgs)

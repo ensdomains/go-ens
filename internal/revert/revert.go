@@ -183,12 +183,6 @@ func (d *Decoder) TranslateData(data []byte) (error, bool) {
 	return &UnknownRevertError{Data: data, Selector: sel}, false
 }
 
-// Known reports whether the decoder has an entry for the selector.
-func (d *Decoder) Known(sel [4]byte) bool {
-	_, ok := d.entries[sel]
-	return ok
-}
-
 var (
 	selError    = Selector("Error(string)")
 	selPanic    = Selector("Panic(uint256)")
