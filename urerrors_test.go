@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/ensdomains/go-ens/v5/internal/revert"
-	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/require"
 )
@@ -37,43 +36,9 @@ func revertErr(t *testing.T, sig string, args ...any) error {
 
 func revertData(t *testing.T, sig string, args ...any) []byte {
 	t.Helper()
-	sel := revert.Selector(sig)
-	out := append([]byte{}, sel[:]...)
-	if len(args) == 0 {
-		return out
-	}
-	var fields abi.Arguments
-	for _, typ := range argTypes(sig) {
-		ty, err := abi.NewType(typ, "", nil)
-		require.NoError(t, err)
-		fields = append(fields, abi.Argument{Type: ty})
-	}
-	body, err := fields.Pack(args...)
+	data, err := revert.Encode(sig, args...)
 	require.NoError(t, err)
-	return append(out, body...)
-}
-
-func argTypes(sig string) []string {
-	open := 0
-	for i := range sig {
-		if sig[i] == '(' {
-			open = i
-			break
-		}
-	}
-	list := sig[open+1 : len(sig)-1]
-	if list == "" {
-		return nil
-	}
-	var out []string
-	start := 0
-	for i := 0; i <= len(list); i++ {
-		if i == len(list) || list[i] == ',' {
-			out = append(out, list[start:i])
-			start = i + 1
-		}
-	}
-	return out
+	return data
 }
 
 func TestTranslateURRevert_ResolverNotFound(t *testing.T) {

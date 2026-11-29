@@ -22,6 +22,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ensdomains/go-ens/v5/ccipread"
+	"github.com/ensdomains/go-ens/v5/internal/revert"
 )
 
 type batchReq struct {
@@ -82,14 +83,9 @@ func decodeBatchResult(t *testing.T, data []byte) ([]bool, [][]byte) {
 
 func offchainLookupWith(t *testing.T, sender common.Address, urls []string, callData []byte) *mockRevertErr {
 	t.Helper()
-	addrT, _ := abi.NewType("address", "", nil)
-	stringArrT, _ := abi.NewType("string[]", "", nil)
-	bytesT, _ := abi.NewType("bytes", "", nil)
-	bytes4T, _ := abi.NewType("bytes4", "", nil)
-	args := abi.Arguments{{Type: addrT}, {Type: stringArrT}, {Type: bytesT}, {Type: bytes4T}, {Type: bytesT}}
-	body, err := args.Pack(sender, urls, callData, [4]byte{0xaa, 0xbb, 0xcc, 0xdd}, []byte{})
+	data, err := revert.Encode("OffchainLookup(address,string[],bytes,bytes4,bytes)", sender, urls, callData, [4]byte{0xaa, 0xbb, 0xcc, 0xdd}, []byte{})
 	require.NoError(t, err)
-	return &mockRevertErr{data: "0x" + hex.EncodeToString(append([]byte{0x55, 0x6f, 0x18, 0x30}, body...))}
+	return &mockRevertErr{data: "0x" + hex.EncodeToString(data)}
 }
 
 // callbackCapture reverts once with a lookup, then records the callback.

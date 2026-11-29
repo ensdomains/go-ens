@@ -84,6 +84,22 @@ func Selector(sig string) [4]byte {
 	return s
 }
 
+// Encode returns the revert payload selector(sig) || abi.encode(args) for a
+// canonical error signature such as "HttpError(uint16,string)". It is the
+// inverse of TranslateData and is mainly useful for building test fixtures.
+func Encode(sig string, args ...any) ([]byte, error) {
+	fields, err := parseArgs(sig)
+	if err != nil {
+		return nil, fmt.Errorf("revert: encode %q: %w", sig, err)
+	}
+	body, err := fields.Pack(args...)
+	if err != nil {
+		return nil, fmt.Errorf("revert: encode %q: %w", sig, err)
+	}
+	sel := Selector(sig)
+	return append(sel[:], body...), nil
+}
+
 // Builder turns the ABI-decoded arguments of a custom error into a Go error.
 type Builder func(args []any) error
 

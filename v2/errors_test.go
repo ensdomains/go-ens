@@ -10,17 +10,16 @@ import (
 	"encoding/hex"
 	"errors"
 	"math/big"
-	"strings"
 	"testing"
 	"time"
 
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/ethregistrar"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/permissionedregistry"
+	"github.com/ensdomains/go-ens/v5/internal/revert"
 	v2 "github.com/ensdomains/go-ens/v5/v2"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/stretchr/testify/require"
 )
 
@@ -43,20 +42,9 @@ func bigFromString(s string) *big.Int {
 // revertOf packs selector(sig) + abi.encode(args) using the ABI types in sig.
 func revertOf(t *testing.T, sig string, args ...any) error {
 	t.Helper()
-	sel := crypto.Keccak256([]byte(sig))[:4]
-	open := strings.IndexByte(sig, '(')
-	list := sig[open+1 : len(sig)-1]
-	var fields abi.Arguments
-	if list != "" {
-		for _, typ := range strings.Split(list, ",") {
-			ty, err := abi.NewType(typ, "", nil)
-			require.NoError(t, err)
-			fields = append(fields, abi.Argument{Type: ty})
-		}
-	}
-	body, err := fields.Pack(args...)
+	data, err := revert.Encode(sig, args...)
 	require.NoError(t, err)
-	return &rpcErr{data: "0x" + hex.EncodeToString(append(sel, body...))}
+	return &rpcErr{data: "0x" + hex.EncodeToString(data)}
 }
 
 func TestDecodeRevert_RegistrarErrors(t *testing.T) {

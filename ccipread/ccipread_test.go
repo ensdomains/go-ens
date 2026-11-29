@@ -16,12 +16,12 @@ import (
 	"testing"
 
 	"github.com/ethereum/go-ethereum"
-	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/ensdomains/go-ens/v5/ccipread"
+	"github.com/ensdomains/go-ens/v5/internal/revert"
 )
 
 // mockRevertErr satisfies the rpc.DataError interface used by
@@ -55,18 +55,10 @@ func (b *loopBackend) CodeAt(_ context.Context, _ common.Address, _ *big.Int) ([
 // Mirrors the ABI used by the contract: OffchainLookup(address,string[],bytes,bytes4,bytes).
 func buildOffchainLookupRevert(t *testing.T, sender common.Address, urls []string) string {
 	t.Helper()
-	addrT, _ := abi.NewType("address", "", nil)
-	stringArrT, _ := abi.NewType("string[]", "", nil)
-	bytesT, _ := abi.NewType("bytes", "", nil)
-	bytes4T, _ := abi.NewType("bytes4", "", nil)
-	args := abi.Arguments{
-		{Type: addrT}, {Type: stringArrT}, {Type: bytesT}, {Type: bytes4T}, {Type: bytesT},
-	}
 	callback := [4]byte{0xaa, 0xbb, 0xcc, 0xdd}
-	body, err := args.Pack(sender, urls, []byte{0x01, 0x02}, callback, []byte{0x03, 0x04})
+	data, err := revert.Encode("OffchainLookup(address,string[],bytes,bytes4,bytes)", sender, urls, []byte{0x01, 0x02}, callback, []byte{0x03, 0x04})
 	require.NoError(t, err)
-	revert := append([]byte{0x55, 0x6f, 0x18, 0x30}, body...) // OffchainLookup selector
-	return "0x" + hex.EncodeToString(revert)
+	return "0x" + hex.EncodeToString(data)
 }
 
 // TestCall_HopCounterStopsAtMaxRedirects checks that a contract that always
