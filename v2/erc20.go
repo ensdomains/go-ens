@@ -115,6 +115,13 @@ func isPaymentShortfall(err error) bool {
 	return errors.Is(err, ErrInsufficientAllowance) || errors.Is(err, ErrInsufficientBalance)
 }
 
+// isLagRetryable reports a gas-estimate revert that a lagging node can
+// produce after the pre-flight passed: a payment shortfall, or (for
+// register) a commitment that its older block time sees as too new.
+func isLagRetryable(err error) bool {
+	return isPaymentShortfall(err) || errors.Is(err, ens.ErrCommitmentTooNew)
+}
+
 // waitPaymentPoll waits one payment poll interval or until ctx is done.
 func waitPaymentPoll(ctx context.Context) error {
 	select {
@@ -146,17 +153,17 @@ func (c *Client) checkPayment(ctx context.Context, token, payer, spender common.
 }
 
 // sendPaid sends a call that pulls token from the sender. When the gas
-// estimate fails with the token's allowance or balance error although the
-// pre-flight saw enough, the estimating node is lagging; nothing was sent
-// (the estimate precedes signing), so the send is retried. Decoded token
-// errors do not name the token, so it is filled in.
+// estimate fails with the token's allowance or balance error, or with
+// CommitmentTooNew, although the pre-flight passed, the estimating node is
+// lagging; nothing was sent (the estimate precedes signing), so the send is
+// retried. Decoded token errors do not name the token, so it is filled in.
 func (c *Client) sendPaid(ctx context.Context, token common.Address, send func() (*types.Transaction, error)) (*types.Transaction, error) {
 	for attempt := 0; ; attempt++ {
 		tx, err := send()
 		if err == nil {
 			return tx, nil
 		}
-		if !isPaymentShortfall(err) || attempt >= paymentVisibilityRetries {
+		if !isLagRetryable(err) || attempt >= paymentVisibilityRetries {
 			return nil, withPaymentToken(err, token)
 		}
 		if err := waitPaymentPoll(ctx); err != nil {

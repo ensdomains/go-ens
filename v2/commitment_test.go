@@ -18,6 +18,8 @@ import (
 	"github.com/ensdomains/go-ens/v5/internal/simchain"
 	v2 "github.com/ensdomains/go-ens/v5/v2"
 	"github.com/ethereum/go-ethereum"
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/ethclient/simulated"
 	"github.com/stretchr/testify/require"
@@ -76,4 +78,62 @@ func TestCommitmentVisibilityLag(t *testing.T) {
 
 	// A commitment that never appears is still reported.
 	require.ErrorIs(t, reg.WaitForCommitment(ctx, crypto.Keccak256Hash([]byte("missing"))), v2.ErrNoCommitment)
+}
+
+// clockLagBackend reports the head block's time lagSeconds behind for the
+// next hide header reads, as a load-balanced RPC node a block or two behind
+// would.
+type clockLagBackend struct {
+	simulated.Client
+	hide       atomic.Int32
+	lagSeconds uint64
+}
+
+func (l *clockLagBackend) HeaderByNumber(ctx context.Context, number *big.Int) (*types.Header, error) {
+	h, err := l.Client.HeaderByNumber(ctx, number)
+	if err != nil || l.hide.Load() <= 0 {
+		return h, err
+	}
+	l.hide.Add(-1)
+	lagged := types.CopyHeader(h)
+	lagged.Time -= l.lagSeconds
+	return lagged, nil
+}
+
+// TestRegisterRidesOutClockLag checks that Register re-reads a block time
+// that is a few seconds short of the commitment's valid-from time (a node
+// behind the one WaitForCommitment saw) instead of refusing the
+// registration as too new.
+func TestRegisterRidesOutClockLag(t *testing.T) {
+	defer v2.SetCommitmentPollingForTest(5*time.Millisecond, 50*time.Millisecond)()
+	chain := simchain.New(t)
+	ctx := context.Background()
+	lag := &clockLagBackend{Client: chain.Client, lagSeconds: 20}
+	client, err := ens.NewClient(ctx, lag, ens.WithChainConfig(chain.Config))
+	require.NoError(t, err)
+	c := v2.NewClient(client)
+	reg := c.ETHRegistrar()
+	opts := chain.Alice.Opts(t)
+
+	secret, err := v2.NewSecret()
+	require.NoError(t, err)
+	params := v2.RegistrationParams{Commitment: v2.Commitment{
+		Label: "clocklag", Owner: chain.Alice.Address, Secret: secret, Duration: 365 * 24 * time.Hour,
+	}}
+	tx, _, err := reg.Commit(opts, params.Commitment)
+	require.NoError(t, err)
+	chain.Wait(t, tx)
+	chain.AdvanceTime(t, simchain.MinCommitmentAge+time.Second)
+	price, err := reg.RegisterPrice(ctx, params.Label, params.Duration, common.Address{})
+	require.NoError(t, err)
+	chain.MintUSDC(t, chain.Alice.Address, price.Total())
+	tx, err = c.ApprovePayment(opts, common.Address{}, chain.Config.V2.ETHRegistrar, price.Total())
+	require.NoError(t, err)
+	chain.Wait(t, tx)
+
+	lag.hide.Store(2)
+	tx, err = reg.Register(ctx, opts, params)
+	require.NoError(t, err)
+	chain.Wait(t, tx)
+	require.Zero(t, lag.hide.Load())
 }

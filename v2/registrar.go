@@ -339,7 +339,33 @@ var (
 	// registerVisibilityRetries is how many extra reads Register makes
 	// before reporting ErrNoCommitment.
 	registerVisibilityRetries = 2
+	// registerClockLagTolerance is how far before the commitment's
+	// valid-from time a block time may read and still be treated as a
+	// lagging node: Register re-reads it for up to this long instead of
+	// returning CommitmentTooNewError. WaitForCommitment can return as soon
+	// as one node's head passes valid-from while the node that answers
+	// Register is a block or two behind.
+	registerClockLagTolerance = 30 * time.Second
 )
+
+// registerTime reads the block time for Register's commitment-age check. A
+// time at most registerClockLagTolerance before from is re-read every
+// commitmentPollInterval, for up to registerClockLagTolerance, until it
+// reaches from; an earlier time is returned at once.
+func (r *Registrar) registerTime(ctx context.Context, from time.Time) (time.Time, error) {
+	deadline := time.Now().Add(registerClockLagTolerance)
+	for {
+		now, err := r.chainTime(ctx)
+		if err != nil || !now.Before(from) || from.Sub(now) > registerClockLagTolerance || time.Now().After(deadline) {
+			return now, err
+		}
+		select {
+		case <-ctx.Done():
+			return time.Time{}, ctx.Err()
+		case <-time.After(commitmentPollInterval):
+		}
+	}
+}
 
 // commitmentWindow reads the commitment window, re-reading up to retries
 // more times (commitmentPollInterval apart) while the commitment is missing.
@@ -479,7 +505,7 @@ func (r *Registrar) Register(ctx context.Context, opts *bind.TransactOpts, p Reg
 	if from.IsZero() {
 		return nil, ErrNoCommitment
 	}
-	now, err := r.chainTime(ctx)
+	now, err := r.registerTime(ctx, from)
 	if err != nil {
 		return nil, err
 	}
