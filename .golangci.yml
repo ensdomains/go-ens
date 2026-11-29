@@ -64,11 +64,6 @@ linters:
     presets:
       - common-false-positives
       - std-error-handling
-    paths:
-      - .*_ssz\.go$
-      - third_party$
-      - builtin$
-      - examples$
 formatters:
   enable:
     - gofmt
@@ -76,8 +71,3 @@ formatters:
     - goimports
   exclusions:
     generated: lax
-    paths:
-      - .*_ssz\.go$
-      - third_party$
-      - builtin$
-      - examples$
