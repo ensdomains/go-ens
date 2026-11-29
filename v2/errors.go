@@ -379,12 +379,13 @@ func DecodeRevert(err error) error {
 	return out
 }
 
-func unixTime(v any) time.Time {
-	switch x := v.(type) {
-	case uint64:
-		return time.Unix(int64(x), 0).UTC()
-	case *big.Int:
-		return time.Unix(x.Int64(), 0).UTC()
+// timeArg decodes a uint64 Unix timestamp argument; every timestamp in the
+// registered revert signatures is uint64.
+func timeArg(a []any, i int) time.Time {
+	if i < len(a) {
+		if x, ok := a[i].(uint64); ok {
+			return time.Unix(int64(x), 0).UTC()
+		}
 	}
 	return time.Time{}
 }
@@ -450,10 +451,10 @@ func buildDecoder() *revert.Decoder {
 		return &UnexpiredCommitmentExistsError{Commitment: b32Arg(a, 0)}
 	})
 	d.Register("CommitmentTooNew(bytes32,uint64,uint64)", func(a []any) error {
-		return &CommitmentTooNewError{Commitment: b32Arg(a, 0), ValidFrom: unixTime(a[1]), BlockTime: unixTime(a[2])}
+		return &CommitmentTooNewError{Commitment: b32Arg(a, 0), ValidFrom: timeArg(a, 1), BlockTime: timeArg(a, 2)}
 	})
 	d.Register("CommitmentTooOld(bytes32,uint64,uint64)", func(a []any) error {
-		return &CommitmentTooOldError{Commitment: b32Arg(a, 0), ValidTo: unixTime(a[1]), BlockTime: unixTime(a[2])}
+		return &CommitmentTooOldError{Commitment: b32Arg(a, 0), ValidTo: timeArg(a, 1), BlockTime: timeArg(a, 2)}
 	})
 	d.Register("NameNotAvailable(string)", func(a []any) error { return &NameNotAvailableError{Label: strArg(a, 0)} })
 	d.Register("DurationTooShort(uint64,uint64)", func(a []any) error {
@@ -483,9 +484,9 @@ func buildDecoder() *revert.Decoder {
 	d.Register("LabelAlreadyReserved(string)", func(a []any) error { return &LabelAlreadyReservedError{Label: strArg(a, 0)} })
 	d.Register("LabelExpired(uint256)", func(a []any) error { return &LabelExpiredError{TokenID: bigArg(a, 0)} })
 	d.Register("CannotReduceExpiry(uint64,uint64)", func(a []any) error {
-		return &CannotReduceExpiryError{Old: unixTime(a[0]), New: unixTime(a[1])}
+		return &CannotReduceExpiryError{Old: timeArg(a, 0), New: timeArg(a, 1)}
 	})
-	d.Register("CannotSetPastExpiry(uint64)", func(a []any) error { return &CannotSetPastExpiryError{Expiry: unixTime(a[0])} })
+	d.Register("CannotSetPastExpiry(uint64)", func(a []any) error { return &CannotSetPastExpiryError{Expiry: timeArg(a, 0)} })
 	d.Register("TransferDisallowed(uint256,address)", func(a []any) error {
 		return &TransferDisallowedError{TokenID: bigArg(a, 0), From: addrArg(a, 1)}
 	})
