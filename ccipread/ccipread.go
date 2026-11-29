@@ -24,6 +24,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ensdomains/go-ens/v5/internal/revert"
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
@@ -219,37 +220,11 @@ func DecodeOffchainLookup(revert []byte) (*OffchainLookup, bool) {
 // CallContract error. Backends expose the revert data via the rpc.DataError
 // interface; geth and ethclient both satisfy it.
 func decodeOffchainLookup(err error) (*OffchainLookup, bool) {
-	if err == nil {
-		return nil, false
-	}
-	type dataError interface{ ErrorData() interface{} }
-	var de dataError
-	if !errors.As(err, &de) {
-		return nil, false
-	}
-	revert, ok := normalizeErrorData(de.ErrorData())
+	data, ok := revert.Data(err)
 	if !ok {
 		return nil, false
 	}
-	return DecodeOffchainLookup(revert)
-}
-
-// normalizeErrorData accepts the various concrete types go-ethereum's
-// rpc.DataError implementers return for ErrorData(): a 0x-prefixed hex
-// string (the JSON-RPC case) or raw bytes (mocked / wrapped backends).
-func normalizeErrorData(v interface{}) ([]byte, bool) {
-	switch d := v.(type) {
-	case string:
-		raw, err := hex.DecodeString(strings.TrimPrefix(d, "0x"))
-		if err != nil {
-			return nil, false
-		}
-		return raw, true
-	case []byte:
-		return d, true
-	default:
-		return nil, false
-	}
+	return DecodeOffchainLookup(data)
 }
 
 func encodeCallback(selector [4]byte, response, extraData []byte) ([]byte, error) {

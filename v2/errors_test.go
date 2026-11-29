@@ -24,7 +24,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type rpcErr struct{ data string }
+// rpcErr is a stand-in for a go-ethereum RPC error carrying revert data, as
+// rpc.DataError surfaces it: a 0x-prefixed hex string from a live node or
+// raw bytes from a wrapped or mocked backend.
+type rpcErr struct{ data any }
 
 func (e *rpcErr) Error() string  { return "execution reverted" }
 func (e *rpcErr) ErrorData() any { return e.data }

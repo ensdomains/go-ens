@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	ens "github.com/ensdomains/go-ens/v5"
+	v1 "github.com/ensdomains/go-ens/v5/v1"
 	v2 "github.com/ensdomains/go-ens/v5/v2"
 	"github.com/stretchr/testify/require"
 )
@@ -18,6 +19,17 @@ import (
 // ROLE_WAS_RESERVED (used by MigrationStatus) equal to the v2 constant.
 func TestRoleWasReservedMatchesV2(t *testing.T) {
 	require.Equal(t, 0, ens.RoleWasReservedForTest().Cmp(v2.RoleWasReserved.Bit()))
+}
+
+// TestMigrationStatusMirrorsMatch keeps the root package's other private
+// copies of v1 and v2 constants (the root package cannot import either)
+// equal to the exported ones.
+func TestMigrationStatusMirrorsMatch(t *testing.T) {
+	available, reserved, registered := ens.RegistryStatusesForTest()
+	require.Equal(t, uint8(v2.StatusAvailable), available)
+	require.Equal(t, uint8(v2.StatusReserved), reserved)
+	require.Equal(t, uint8(v2.StatusRegistered), registered)
+	require.Equal(t, uint32(v1.FuseCannotUnwrap), ens.FuseCannotUnwrapForTest())
 }
 
 func TestMigrationStateString(t *testing.T) {
