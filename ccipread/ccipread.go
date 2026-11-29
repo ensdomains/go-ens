@@ -29,6 +29,8 @@ import (
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
+
+	"github.com/ensdomains/go-ens/v5/internal/revert"
 )
 
 // MaxRedirects bounds the number of OffchainLookup hops a single call may chain.
