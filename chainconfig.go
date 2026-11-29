@@ -23,8 +23,8 @@ const (
 
 // UniversalResolverContractAddress is the canonical ENS Universal Resolver
 // proxy. The same vanity address is used on Ethereum mainnet and Sepolia and
-// it is the DAO-designated entry point for resolution before and after the
-// v2 cutover.
+// it is the DAO-designated entry point for resolution; since the v2 cutover
+// it serves UniversalResolverV2 on both chains.
 const UniversalResolverContractAddress = "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe"
 
 // V1Contracts holds the ENS v1 contracts a client may still need: for reads
@@ -54,8 +54,7 @@ type V2Contracts struct {
 	// UniversalResolver is the address a Client resolves through. By default
 	// it is the canonical proxy; ManagedUniversalResolver (the intermediate
 	// proxy the security council administers) and UniversalResolverV2 (the
-	// bare implementation) are exposed so callers can exercise v2 resolution
-	// before the DAO repoints the canonical proxy.
+	// bare implementation) are exposed so callers can bypass the proxy chain.
 	UniversalResolver        common.Address
 	ManagedUniversalResolver common.Address
 	UniversalResolverV2      common.Address

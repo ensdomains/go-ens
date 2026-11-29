@@ -58,8 +58,8 @@ func TestLiveClientReads(t *testing.T) {
 	require.Empty(t, recs.Errors)
 }
 
-// TestLiveClientV2Direct exercises UniversalResolverV2 directly, which works
-// before and after the DAO repoints the canonical proxy.
+// TestLiveClientV2Direct exercises UniversalResolverV2 directly, bypassing
+// the canonical proxy.
 func TestLiveClientV2Direct(t *testing.T) {
 	c := livetest.MainnetV2(t)
 	ctx := context.Background()
