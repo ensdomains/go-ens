@@ -23,6 +23,7 @@ const (
 	MainnetRPCEnv = "GO_ENS_TEST_RPC"
 	SepoliaRPCEnv = "GO_ENS_TEST_SEPOLIA_RPC"
 	SepoliaKeyEnv = "GO_ENS_TEST_SEPOLIA_KEY"
+	MainnetKeyEnv = "GO_ENS_TEST_MAINNET_KEY"
 )
 
 // Public fallbacks that surface revert data, which CCIP-Read requires.
@@ -39,6 +40,9 @@ func dial(t *testing.T, env, fallback string) *ethclient.Client {
 	url := os.Getenv(env)
 	if url == "" && env == SepoliaRPCEnv {
 		url = os.Getenv("GO_ENS_TEST_SEPOLIA_URL") // accepted alias
+	}
+	if url == "" && env == MainnetRPCEnv {
+		url = os.Getenv("GO_ENS_TEST_MAINNET_URL") // accepted alias
 	}
 	if url == "" {
 		url = fallback

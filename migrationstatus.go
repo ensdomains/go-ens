@@ -15,8 +15,10 @@ import (
 
 	"github.com/ensdomains/go-ens/v5/contracts/v1/baseregistrar"
 	"github.com/ensdomains/go-ens/v5/contracts/v1/namewrapper"
+	"github.com/ensdomains/go-ens/v5/contracts/v1/registry"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/ethregistrar"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/permissionedregistry"
+	"github.com/ensdomains/go-ens/v5/internal/revert"
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
@@ -89,7 +91,10 @@ type MigrationStatus struct {
 	Resource *big.Int
 
 	// V1Owner is BaseRegistrar.ownerOf for reserved names; it equals the
-	// NameWrapper when the name is wrapped.
+	// NameWrapper when the name is wrapped. ownerOf reverts once the v1
+	// registration has expired, so for an unwrapped name in its v1 grace
+	// period V1Owner and Owner are zero; a wrapped one is still detected
+	// through the v1 registry and reports the NameWrapper owner.
 	V1Owner common.Address
 	Wrapped bool
 	Fuses   uint32
@@ -212,6 +217,10 @@ func (c *Client) fillV1Owner(ctx context.Context, st *MigrationStatus, label str
 		return nil
 	}
 	labelHash, _ := LabelHash(label)
+	node, err := NameHash(label + ".eth")
+	if err != nil {
+		return err
+	}
 	br, err := baseregistrar.NewContract(c.cfg.V1.BaseRegistrar, c.backend)
 	if err != nil {
 		return err
@@ -219,8 +228,20 @@ func (c *Client) fillV1Owner(ctx context.Context, st *MigrationStatus, label str
 	opts := &bind.CallOpts{Context: ctx}
 	owner, err := br.OwnerOf(opts, new(big.Int).SetBytes(labelHash[:]))
 	if err != nil {
-		st.V1Owner = common.Address{}
-		return nil //nolint:nilerr // ownerOf reverts for unknown tokens; treat as unowned
+		if !revert.IsRevert(err) {
+			return fmt.Errorf("v1 ownerOf: %w", err)
+		}
+		// ownerOf reverts for unknown tokens and once the v1 registration
+		// has expired, including the v1 grace period in which the owner
+		// can still renew. The v1 registry still says whether the name is
+		// wrapped; the NameWrapper keeps 2LD data until grace ends.
+		owner, err = c.v1WrappedOwner(ctx, node)
+		if err != nil {
+			return err
+		}
+		if owner == (common.Address{}) {
+			return nil
+		}
 	}
 	st.V1Owner = owner
 	st.Owner = owner
@@ -228,10 +249,6 @@ func (c *Client) fillV1Owner(ctx context.Context, st *MigrationStatus, label str
 		return nil
 	}
 	st.Wrapped = true
-	node, err := NameHash(label + ".eth")
-	if err != nil {
-		return err
-	}
 	nw, err := namewrapper.NewContract(c.cfg.V1.NameWrapper, c.backend)
 	if err != nil {
 		return err
@@ -244,6 +261,27 @@ func (c *Client) fillV1Owner(ctx context.Context, st *MigrationStatus, label str
 	st.Fuses = data.Fuses
 	st.Locked = data.Fuses&fuseCannotUnwrap != 0
 	return nil
+}
+
+// v1WrappedOwner returns the NameWrapper address when the v1 registry says
+// the NameWrapper owns node, and the zero address otherwise. It is the
+// fallback for names whose BaseRegistrar.ownerOf reverts.
+func (c *Client) v1WrappedOwner(ctx context.Context, node [32]byte) (common.Address, error) {
+	if c.cfg.V1.Registry == (common.Address{}) || c.cfg.V1.NameWrapper == (common.Address{}) {
+		return common.Address{}, nil
+	}
+	reg, err := registry.NewContract(c.cfg.V1.Registry, c.backend)
+	if err != nil {
+		return common.Address{}, err
+	}
+	owner, err := reg.Owner(&bind.CallOpts{Context: ctx}, node)
+	if err != nil {
+		return common.Address{}, fmt.Errorf("v1 registry owner: %w", err)
+	}
+	if owner != c.cfg.V1.NameWrapper {
+		return common.Address{}, nil
+	}
+	return owner, nil
 }
 
 // gracePeriod reads ETHRegistrar.GRACE_PERIOD and caches it after the first

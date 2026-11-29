@@ -278,8 +278,18 @@ type gatewayResponse struct {
 // response. Per ERC-3668 a 4xx aborts the whole call; a 5xx falls through
 // to the next URL.
 func queryGateways(ctx context.Context, client *http.Client, urls []string, sender common.Address, data []byte) ([]byte, error) {
+	return queryGatewaysDepth(ctx, client, urls, sender, data, 0)
+}
+
+// queryGatewaysDepth is queryGateways inside depth levels of local batch
+// requests. A URL list containing LocalBatchGatewayURL is answered locally,
+// as viem and ethers do, and the other URLs are not contacted.
+func queryGatewaysDepth(ctx context.Context, client *http.Client, urls []string, sender common.Address, data []byte, depth int) ([]byte, error) {
 	if len(urls) == 0 {
 		return nil, errors.New("ccipread: OffchainLookup returned no gateway URLs")
+	}
+	if hasLocalBatchGateway(urls) {
+		return localBatch(ctx, client, data, depth)
 	}
 	hexData := "0x" + hex.EncodeToString(data)
 	hexSender := strings.ToLower(sender.Hex())
