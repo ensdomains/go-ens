@@ -19,6 +19,7 @@ import (
 	"compress/zlib"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"math/big"
 	"strings"
@@ -26,6 +27,7 @@ import (
 	ens "github.com/ensdomains/go-ens/v5"
 
 	"github.com/ensdomains/go-ens/v5/contracts/v1/resolver"
+	"github.com/ensdomains/go-ens/v5/internal/revert"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
@@ -277,7 +279,12 @@ func (r *Resolver) SetABI(opts *bind.TransactOpts, _ string, abi string, content
 	return r.Contract.SetABI(opts, nameHash, contentType, data)
 }
 
-// ABI returns the ABI associated with a name.
+// maxABIDecompressedLength caps a zlib-compressed ABI record, which comes
+// from the resolver and so may be a decompression bomb.
+const maxABIDecompressedLength = 1 << 20
+
+// ABI returns the ABI associated with a name, or "" when none is set or the
+// resolver does not implement the ABI profile (the call reverts).
 func (r *Resolver) ABI(name string) (string, error) {
 	contentTypes := big.NewInt(3)
 	nameHash, err := ens.NameHash(name)
@@ -285,27 +292,32 @@ func (r *Resolver) ABI(name string) (string, error) {
 		return "", err
 	}
 	contentType, data, err := r.Contract.ABI(nil, nameHash, contentTypes)
-	var abi string
-	if err == nil {
-		if contentType.Cmp(big.NewInt(1)) == 0 {
-			// Uncompressed JSON.
-			abi = string(data)
-		} else if contentType.Cmp(big.NewInt(2)) == 0 {
-			// Zlib-compressed JSON.
-			b := bytes.NewReader(data)
-			var z io.ReadCloser
-			z, err = zlib.NewReader(b)
-			if err != nil {
-				return "", err
-			}
-			defer z.Close()
-			var uncompressed []byte
-			uncompressed, err = io.ReadAll(z)
-			if err != nil {
-				return "", err
-			}
-			abi = string(uncompressed)
+	if err != nil {
+		if revert.IsRevert(err) {
+			return "", nil
 		}
+		return "", fmt.Errorf("ABI: %w", err)
 	}
-	return abi, nil
+	switch {
+	case contentType.Cmp(big.NewInt(1)) == 0:
+		// Uncompressed JSON.
+		return string(data), nil
+	case contentType.Cmp(big.NewInt(2)) == 0:
+		// Zlib-compressed JSON.
+		z, err := zlib.NewReader(bytes.NewReader(data))
+		if err != nil {
+			return "", err
+		}
+		defer z.Close()
+		uncompressed, err := io.ReadAll(io.LimitReader(z, maxABIDecompressedLength+1))
+		if err != nil {
+			return "", err
+		}
+		if len(uncompressed) > maxABIDecompressedLength {
+			return "", fmt.Errorf("ABI: decompressed record exceeds %d bytes", maxABIDecompressedLength)
+		}
+		return string(uncompressed), nil
+	default:
+		return "", nil
+	}
 }
