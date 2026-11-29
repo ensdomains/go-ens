@@ -22,9 +22,7 @@ import (
 )
 
 func TestNameHash(t *testing.T) {
-	// Pre-ENSIP-15 fixtures that produced valid hashes for inputs containing
-	// empty labels (".eth", "foo..eth") are now expected to error — ENSIP-15
-	// rejects empty labels rather than silently round-tripping them.
+	// ENSIP-15 rejects empty labels, so ".eth" and "foo..eth" error.
 	tests := []struct {
 		input   string
 		output  string
@@ -73,8 +71,8 @@ func TestNameHash(t *testing.T) {
 		// ENSIP-15 explicitly rejects whole-script confusables; this is the
 		// canonical "Cyrillic-mimics-Latin" example.
 		{input: "apple.дррӏе.аррӏе.aррӏе", wantErr: true},
-		// Hash differs from the pre-ENSIP-15 value because the old IDNA profile
-		// mapped Arabic-Indic digits to ASCII digits; ENSIP-15 preserves them.
+		// ENSIP-15 keeps Arabic-Indic digits rather than mapping them to ASCII
+		// as IDNA does.
 		{input: "۰۱۲۳۷۸۹.eth", output: "ff4b07401acb2d0f048c20f84a6ab57f6d66a0a16d81d13bbba87e8cfacd6594"},
 		{input: "𓀀𓀁𓀂.eth", output: "36f75325f4013011b96014606224f03c77366d89caf480a1060d7453edaf5c98"},
 		{input: "𓆏➡🐸️.eth", output: "f2663423c7aadf794d6f84addcfee1f877458d86c20740954482094a20985228"},

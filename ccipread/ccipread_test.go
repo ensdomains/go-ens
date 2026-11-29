@@ -24,10 +24,6 @@ import (
 	"github.com/ensdomains/go-ens/v5/ccipread"
 )
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 // mockRevertErr satisfies the rpc.DataError interface used by
 // decodeOffchainLookup: ErrorData() returns the raw revert bytes as a
 // 0x-prefixed hex string.
@@ -73,10 +69,8 @@ func buildOffchainLookupRevert(t *testing.T, sender common.Address, urls []strin
 	return "0x" + hex.EncodeToString(revert)
 }
 
-// ---------------------------------------------------------------------------
-// A1 — hop-counter bound: MaxRedirects=4 ⇒ 4 gateway calls, not 5.
-// ---------------------------------------------------------------------------
-
+// TestCall_HopCounterStopsAtMaxRedirects checks that a contract that always
+// reverts with OffchainLookup gets exactly MaxRedirects gateway calls.
 func TestCall_HopCounterStopsAtMaxRedirects(t *testing.T) {
 	var gatewayHits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -93,17 +87,14 @@ func TestCall_HopCounterStopsAtMaxRedirects(t *testing.T) {
 	_, err := ccipread.Call(context.Background(), backend, target, []byte{0x00}, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "exceeded")
-	// Before the fix the loop allowed 5 gateway queries with MaxRedirects=4.
 	assert.Equal(t, int32(ccipread.MaxRedirects), gatewayHits.Load(),
 		"gateway should be hit exactly MaxRedirects times before the loop errors out")
 	assert.Equal(t, int32(ccipread.MaxRedirects), backend.calls.Load(),
 		"backend should be called exactly MaxRedirects times")
 }
 
-// ---------------------------------------------------------------------------
-// #1 — io.LimitReader caps the response body.
-// ---------------------------------------------------------------------------
-
+// TestCall_LimitReaderTruncatesOversizedBody checks that the response body is
+// capped at MaxGatewayBodyBytes.
 func TestCall_LimitReaderTruncatesOversizedBody(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -127,10 +118,8 @@ func TestCall_LimitReaderTruncatesOversizedBody(t *testing.T) {
 	assert.NotContains(t, err.Error(), "exceeded", "should fail on JSON, not on hop limit")
 }
 
-// ---------------------------------------------------------------------------
-// #3 — JSON unmarshal is gated on Content-Type.
-// ---------------------------------------------------------------------------
-
+// TestCall_RejectsNonJSONContentType checks that the JSON decode is gated on
+// Content-Type.
 func TestCall_RejectsNonJSONContentType(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
@@ -181,10 +170,7 @@ func TestCall_RejectsMissingContentType(t *testing.T) {
 	assert.Contains(t, err.Error(), "Content-Type")
 }
 
-// ---------------------------------------------------------------------------
-// A4 — gateway URL scheme allowlist.
-// ---------------------------------------------------------------------------
-
+// TestCall_RejectsNonHTTPScheme checks the gateway URL scheme allowlist.
 func TestCall_RejectsNonHTTPScheme(t *testing.T) {
 	target := common.HexToAddress("0x6666666666666666666666666666666666666666")
 	revert := buildOffchainLookupRevert(t, target, []string{"file:///etc/passwd"})
@@ -205,10 +191,8 @@ func TestCall_RejectsGopherScheme(t *testing.T) {
 	assert.Contains(t, err.Error(), "unsupported URL scheme")
 }
 
-// ---------------------------------------------------------------------------
-// A5 — HTTP redirects are not followed by default.
-// ---------------------------------------------------------------------------
-
+// TestCall_DoesNotFollowRedirects checks that gateway HTTP redirects are not
+// followed by default.
 func TestCall_DoesNotFollowRedirects(t *testing.T) {
 	// The "redirect target" server would record a hit if the client followed
 	// the redirect — we assert it doesn't.
@@ -236,10 +220,8 @@ func TestCall_DoesNotFollowRedirects(t *testing.T) {
 	assert.Equal(t, int32(0), followed.Load(), "redirect target must not be reached")
 }
 
-// ---------------------------------------------------------------------------
-// A6 — typed GatewayHTTPError for non-2xx responses.
-// ---------------------------------------------------------------------------
-
+// TestCall_4xxReturnsTypedError checks that a non-2xx gateway response
+// surfaces as *GatewayHTTPError.
 func TestCall_4xxReturnsTypedError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -262,10 +244,8 @@ func TestCall_4xxReturnsTypedError(t *testing.T) {
 	assert.Contains(t, typed.Body, "bad request")
 }
 
-// ---------------------------------------------------------------------------
-// Helper backend that reverts only on the first call, then succeeds.
-// ---------------------------------------------------------------------------
-
+// succeedAfterOneRevert reverts with its lookup on the first call and
+// succeeds afterwards.
 type succeedAfterOneRevert struct {
 	revertHex string
 	success   []byte

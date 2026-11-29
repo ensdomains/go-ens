@@ -13,14 +13,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// These tests lock in the ENSIP-15 behaviours that distinguish the
-// adraffy/go-ens-normalize implementation from the pre-ENSIP-15 IDNA-only
-// normaliser previously used in this package. They are intentionally narrow:
-// the upstream library has its own 5000+ vector suite against the canonical
-// ENSIP-15 validation tests — replicating those here would duplicate work
-// without adding value. These tests instead exercise the wiring (our
-// public Normalize function, error surface, and the categories of input
-// the report's R15 recommendation called out).
+// These tests cover the wiring of Normalize to adraffy/go-ens-normalize: its
+// output, its error surface, and the ENSIP-15 rules that differ from IDNA.
+// The upstream library runs the full ENSIP-15 validation suite, so it is not
+// repeated here.
 
 func TestNormalize_AcceptsCanonicalInputs(t *testing.T) {
 	cases := []struct {
@@ -66,11 +62,10 @@ func TestNormalize_RejectsENSIP15Violations(t *testing.T) {
 	}
 }
 
-// ENSIP-15 differs from IDNA on Arabic-Indic digits: IDNA mapped them to
-// ASCII digits, ENSIP-15 maps Extended Arabic-Indic (U+06F0-U+06F9) to
-// Arabic-Indic (U+0660-U+0669) but never folds to ASCII. The resulting
-// NameHash therefore differs from a pre-ENSIP-15 IDNA hash. This test pins
-// the new behaviour so future library bumps don't silently regress.
+// ENSIP-15 differs from IDNA on Arabic-Indic digits: IDNA maps them to ASCII
+// digits, ENSIP-15 maps Extended Arabic-Indic (U+06F0-U+06F9) to Arabic-Indic
+// (U+0660-U+0669) and never folds to ASCII, so the NameHash differs from an
+// IDNA one.
 func TestNormalize_ArabicIndicDigitsNotFoldedToASCII(t *testing.T) {
 	got, err := Normalize("۰۱۲۳۷۸۹.eth")
 	require.NoError(t, err)
@@ -78,9 +73,8 @@ func TestNormalize_ArabicIndicDigitsNotFoldedToASCII(t *testing.T) {
 	require.Equal(t, "٠١٢٣٧٨٩.eth", got)
 }
 
-// Sanity check that Normalize errors are still wrapped with the
-// "failed to ensip-15 normalize" prefix so the existing error-string
-// behaviour at the API boundary is stable.
+// Normalize errors carry the "failed to ensip-15 normalize" prefix and wrap
+// the underlying ensip15 error.
 func TestNormalize_ErrorIsWrapped(t *testing.T) {
 	_, err := Normalize(".eth")
 	require.Error(t, err)

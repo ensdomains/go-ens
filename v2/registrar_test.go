@@ -74,9 +74,9 @@ func TestCommitmentHashPadding(t *testing.T) {
 	require.Error(t, err)
 }
 
-// TestCommitmentHashVector pins a known vector. It was computed with the
-// layout above and matches ETHRegistrar.makeCommitment; the live test in
-// registrar_live_test.go re-checks it against the deployed contract.
+// TestCommitmentHashVector pins a known vector, computed with the layout
+// above. TestLiveCommitmentMatchesContract checks Commitment.Hash against the
+// deployed ETHRegistrar.makeCommitment.
 func TestCommitmentHashVector(t *testing.T) {
 	c := v2.Commitment{
 		Label:    "go-ens-fixture",

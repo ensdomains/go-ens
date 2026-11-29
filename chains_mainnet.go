@@ -11,10 +11,7 @@ import "github.com/ethereum/go-ethereum/common"
 // MainnetConfig returns the Ethereum mainnet configuration.
 //
 // v2 addresses come from contracts-v2 deployments/mainnet (pinned revision in
-// contracts/v2/manifest.json; several contracts were replaced on 2026-10-18 and 2026-10-26, v2 went live
-// on 2026-10-26, UserRegistryImpl was replaced by a security fix on
-// 2026-11-11 and again on 2026-11-17 to forbid nested upgrades) and are
-// cross-checked by chains_test.go; v1
+// contracts/v2/manifest.json) and are cross-checked by chains_test.go; v1
 // addresses are the long-standing ENS v1 deployment.
 func MainnetConfig() ChainConfig {
 	usdc := common.HexToAddress("0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48")

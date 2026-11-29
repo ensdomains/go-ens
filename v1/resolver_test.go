@@ -45,17 +45,9 @@ func TestResolveNotPresent(t *testing.T) {
 	assert.Equal(t, "unregistered name", err.Error(), "Unexpected error")
 }
 
-// func TestResolveNoResolver(t *testing.T) {
-// 	client := mainnetClient(t)
-// 	_, err := Resolve(context.Background(), client, "noresolver.eth")
-// 	require.NotNil(t, err, "Resolved name without a resolver")
-// 	assert.Equal(t, "no resolver", err.Error(), "Unexpected error")
-// }
-
-// resolvestozero.eth and test.enstest.eth, the fixtures earlier releases
-// used here, expired on v1 (2020 and January 2026) and were never reserved
-// on v2, so since the cutover they are simply unregistered. The zero-address
-// mapping is covered offline (records_test.go and the simulated chain).
+// resolvestozero.eth expired on v1 in 2020 and was never reserved on v2, so
+// it is unregistered. The zero-address mapping is covered offline
+// (records_test.go and the simulated chain).
 func TestResolveExpiredNameIsUnregistered(t *testing.T) {
 	client := mainnetClient(t)
 	_, err := ens.Resolve(context.Background(), client, "resolvestozero.eth")

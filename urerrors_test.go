@@ -42,8 +42,6 @@ func revertData(t *testing.T, sig string, args ...any) []byte {
 	if len(args) == 0 {
 		return out
 	}
-	types := sig[len(sig[:len(sig)-1]) : len(sig)-1] // unused; kept for clarity
-	_ = types
 	var fields abi.Arguments
 	for _, typ := range argTypes(sig) {
 		ty, err := abi.NewType(typ, "", nil)
