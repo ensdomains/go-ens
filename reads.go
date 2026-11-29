@@ -13,6 +13,8 @@ import (
 	"math/big"
 
 	"github.com/ensdomains/go-ens/v5/contracts/v1/resolver"
+	"github.com/ensdomains/go-ens/v5/internal/abiutil"
+	"github.com/ensdomains/go-ens/v5/internal/revert"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 )
@@ -235,19 +237,15 @@ func (u *UniversalResolver) NameRecord(ctx context.Context, name string) (string
 
 // dataSelector is keccak256("data(bytes32,string)")[:4] (ENSIP-24), which the
 // legacy PublicResolver ABI does not carry.
-var dataArgs, hasAddrArgs abi.Arguments
-
-func init() {
-	bytes32T, _ := abi.NewType("bytes32", "", nil)
-	stringT, _ := abi.NewType("string", "", nil)
-	uint256T, _ := abi.NewType("uint256", "", nil)
-	dataArgs = abi.Arguments{{Type: bytes32T}, {Type: stringT}}
-	hasAddrArgs = abi.Arguments{{Type: bytes32T}, {Type: uint256T}}
-}
+var (
+	dataArgs       = abiutil.Args("bytes32", "string")
+	hasAddrArgs    = abiutil.Args("bytes32", "uint256")
+	dataResultArgs = abiutil.Args("bytes")
+)
 
 var (
-	dataSelector    = selectorOf("data(bytes32,string)")
-	hasAddrSelector = selectorOf("hasAddr(bytes32,uint256)")
+	dataSelector    = revert.Selector("data(bytes32,string)")
+	hasAddrSelector = revert.Selector("hasAddr(bytes32,uint256)")
 )
 
 // Data resolves an ENSIP-24 data(bytes32,string) record. An unset record
@@ -265,12 +263,17 @@ func (u *UniversalResolver) Data(ctx context.Context, name, key string) ([]byte,
 	if err != nil || len(result) == 0 {
 		return nil, err
 	}
-	bytesT, _ := abi.NewType("bytes", "", nil)
-	values, err := abi.Arguments{{Type: bytesT}}.Unpack(result)
+	values, err := dataResultArgs.Unpack(result)
 	if err != nil {
 		return nil, fmt.Errorf("unpack data: %w", err)
 	}
-	out, _ := values[0].([]byte)
+	if len(values) != 1 {
+		return nil, errors.New("universal resolver: unexpected data output arity")
+	}
+	out, ok := values[0].([]byte)
+	if !ok {
+		return nil, errors.New("universal resolver: data value has unexpected type")
+	}
 	if len(out) == 0 {
 		return nil, nil
 	}

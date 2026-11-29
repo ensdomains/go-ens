@@ -15,10 +15,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// ---------------------------------------------------------------------------
-// Happy paths.
-// ---------------------------------------------------------------------------
-
 func TestDNSEncode_Empty(t *testing.T) {
 	out, err := ens.DNSEncode("")
 	require.NoError(t, err)
@@ -61,10 +57,6 @@ func TestDNSEncode_HyphenatedLabel(t *testing.T) {
 	assert.Equal(t, []byte{7, 'f', 'o', 'o', '-', 'b', 'a', 'r', 3, 'e', 't', 'h', 0}, out)
 }
 
-// ---------------------------------------------------------------------------
-// Normalization (IDNA MapForLookup should lowercase).
-// ---------------------------------------------------------------------------
-
 func TestDNSEncode_NormalizesToLowercase(t *testing.T) {
 	out, err := ens.DNSEncode("FOO.ETH")
 	require.NoError(t, err)
@@ -77,27 +69,18 @@ func TestDNSEncode_NormalizesMixedCase(t *testing.T) {
 	assert.Equal(t, []byte{3, 'f', 'o', 'o', 3, 'e', 't', 'h', 0}, out)
 }
 
-// ---------------------------------------------------------------------------
-// Trailing-dot handling.
-// ---------------------------------------------------------------------------
-
 func TestDNSEncode_SingleTrailingDot(t *testing.T) {
 	out, err := ens.DNSEncode("foo.eth.")
 	require.NoError(t, err)
 	assert.Equal(t, []byte{3, 'f', 'o', 'o', 3, 'e', 't', 'h', 0}, out)
 }
 
-// The doc comment states only ONE trailing dot is trimmed; a second produces
-// an empty label and must be rejected.
+// Only one trailing dot is trimmed; a second leaves an empty label.
 func TestDNSEncode_DoubleTrailingDot(t *testing.T) {
 	_, err := ens.DNSEncode("foo.eth..")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "empty label")
 }
-
-// ---------------------------------------------------------------------------
-// Empty-label rejection (leading dot, only-dot, double-dot in middle).
-// ---------------------------------------------------------------------------
 
 func TestDNSEncode_LeadingDot(t *testing.T) {
 	_, err := ens.DNSEncode(".eth")
@@ -121,14 +104,7 @@ func TestDNSEncode_DoubleDotInMiddle(t *testing.T) {
 	assert.Contains(t, err.Error(), "empty label")
 }
 
-// ---------------------------------------------------------------------------
-// Label-length boundaries.
-//
-// ENS DNS encoding (Universal Resolver / Name Wrapper) uses a plain length
-// octet, so a label may be up to 255 bytes. Labels longer than 255 bytes are
-// replaced with "[" + hex(keccak256(label)) + "]", matching viem packetToBytes.
-// ---------------------------------------------------------------------------
-
+// A label is preceded by a single length octet, so it may be up to 255 bytes.
 func TestDNSEncode_Label63Bytes(t *testing.T) {
 	label := strings.Repeat("a", 63)
 	out, err := ens.DNSEncode(label + ".eth")
@@ -163,14 +139,9 @@ func TestDNSEncode_Label256Bytes_Errors(t *testing.T) {
 	require.Equal(t, label, typed.Label)
 }
 
-// ---------------------------------------------------------------------------
-// Total-name-length boundaries.
+// ENSIP-10 removes RFC 1035's 255-octet cap on the total encoded name, so
+// only the per-label limit applies.
 //
-// ENSIP-10 explicitly removes RFC 1035's 255-octet cap on the total encoded
-// name, so DNSEncode must accept arbitrarily long encodings as long as each
-// label is at most 255 bytes .
-// ---------------------------------------------------------------------------
-
 // 255 octets total: 63 + 63 + 63 + 61 data bytes; +4 length bytes +1 null.
 func TestDNSEncode_TotalLength255(t *testing.T) {
 	parts := []string{
@@ -210,15 +181,8 @@ func TestDNSEncode_TotalLengthFarAbove255(t *testing.T) {
 	assert.Len(t, out, 641)
 }
 
-// ---------------------------------------------------------------------------
-// Non-ASCII / IDN labels.
-//
-// Normalize() uses idna.ToUnicode + MapForLookup, so the returned form is
-// Unicode (NOT Punycode). DNSEncode then takes UTF-8 bytes verbatim.
-// "münchen" UTF-8 = m(0x6D) ü(0xC3 0xBC) n(0x6E) c(0x63) h(0x68) e(0x65) n(0x6E)
-// = 8 bytes.
-// ---------------------------------------------------------------------------
-
+// ENSIP-15 normalisation yields Unicode, not Punycode, and DNSEncode writes
+// its UTF-8 bytes verbatim: "münchen" is 8 bytes (ü is 0xC3 0xBC).
 func TestDNSEncode_NonASCII(t *testing.T) {
 	out, err := ens.DNSEncode("münchen.eth")
 	require.NoError(t, err)
@@ -230,7 +194,7 @@ func TestDNSEncode_NonASCII(t *testing.T) {
 	assert.Equal(t, expected, out)
 }
 
-// IDNA MapForLookup should case-fold uppercase non-ASCII to lowercase.
+// Normalisation case-folds non-ASCII letters too.
 func TestDNSEncode_NonASCIIUppercase(t *testing.T) {
 	out, err := ens.DNSEncode("MÜNCHEN.eth")
 	require.NoError(t, err)

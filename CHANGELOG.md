@@ -15,7 +15,11 @@ This is a breaking major version relative to [v4.0.0](https://github.com/ensdoma
 
 ### Changes since v5.0.0-rc.3
 
+- **Fixed:** offchain (CCIP-Read) names now resolve fully through `UniversalResolverV2`. It batches offchain lookups and asks the client to run the batch itself (`x-batch-gateway:true`); `ccipread` now does so, as viem and ethers do, so `Records` and `ResolveAddress` work for Basenames, `cb.id`, `uni.eth` and other offchain names, which failed in rc.3. `ccipread.LocalBatchGatewayURL` names the URL; nested batches are limited to two levels.
+- **Fixed:** `MigrationStatus` for v1 names whose v1 registration expired but which are still reserved on v2 (the v1 grace period). `BaseRegistrar.ownerOf` reverts for them, and rc.3 reported every such name as unwrapped and unlocked, without an owner. Wrapped names are now detected through the v1 registry and report the NameWrapper owner, fuses and `Locked`; an RPC failure on the v1 owner read is returned instead of read as "unowned".
+- ABI decoding in `Records`, `Data` and the v2 revert decoders checks types, counts and argument indexes and returns an error instead of an empty value. CCIP-Read gateway body-read errors name the gateway.
 - Development only, no library changes: golangci-lint v2.12.2 → v2.15.0, run by `make lint` through `go run` so it is always built with the installed Go. v2.12.2 could not lint under Go 1.27 (its `golang.org/x/tools` could not read Go 1.27 export data), which is why rc.3 pinned lint and generation to Go 1.26.11; that pin is gone. `.golangci.yml` disables `exhaustruct_v5` as well as the deprecated `exhaustruct`. CI lints on Go 1.26.x and stable.
+- RPC failures are returned as errors where rc.3 read them as a negative answer. `Client.WritableResolver` no longer treats a failed ERC-165 probe as "unsupported", which could classify a resolver as Unknown and writable. `v1.BaseRegistrar.PriorAuctionContract` no longer reads any error as "no prior registrar". `v1.Resolver.ABI` no longer returns `""` for any failed call. A revert keeps its old meaning in all three. `v1.Resolver.ABI` also refuses a zlib record that decompresses beyond 1 MiB. `MigrationStatus` returns an error for a `.eth` registry status other than AVAILABLE, RESERVED or REGISTERED. v1 controller and auction-registrar errors wrap their cause.
 
 ### Changes since v5.0.0-rc.2
 
@@ -43,7 +47,7 @@ This is a breaking major version relative to [v4.0.0](https://github.com/ensdoma
 - `v1` package: `Client`, `NameWrapper` reads with a `Fuses` type, `DefaultReverseRegistrar`, `NewBaseRegistrarAt`.
 - Bindings generated with abigen `--v2` under `contracts/v2`, vendored from `ensdomains/contracts-v2` at a pinned revision by `internal/cmd/vendorabi`, with `make check-generated` in CI.
 - An in-process simulated chain (`internal/simchain`) that deploys the real v2 bytecode so the whole write path is tested offline by `go test -short`.
-- Live tests against mainnet and Sepolia, a nightly workflow and a cutover watch that records whether the canonical Universal Resolver serves v2. Mainnet went live on v2 on 2026-10-26; the tables track the 2026-10-18, 2026-10-26 and later ad-hoc contract replacements (contracts-v2 `post-audit-2`).
+- Live tests against mainnet and Sepolia and a nightly Sepolia workflow. The canonical Universal Resolver serves v2 on both chains, so the nightly cutover watch is gone. Mainnet went live on v2 on 2026-10-26; the tables track the 2026-10-18, 2026-10-26 and later ad-hoc contract replacements (contracts-v2 `post-audit-2`).
 - `v2.UnemancipatedRoles`, the roles that reach a name; `Registry.CheckTransfer` applies the relaxed safe-transfer rule of registries deployed after 2026-10-26 and also reports the strict one the mainnet root and `.eth` registries keep.
 
 ### Security
@@ -59,7 +63,7 @@ This is a breaking major version relative to [v4.0.0](https://github.com/ensdoma
 - `v1.NameWrapper.IsWrapped` asks the contract, which also checks registry custody, instead of inferring it from the token owner.
 - `Client.WritableResolver` follows CCIP-Read when unwrapping a composite resolver and returns the error when unwrapping fails, instead of reporting the mirror as the underlying resolver.
 - `v2.Client.Oracle` no longer caches a failed lookup.
-- CI runs every non-short test against mainnet, and the nightly cutover job fails when its tests fail.
+- CI runs every non-short test against mainnet.
 
 ### Changed
 

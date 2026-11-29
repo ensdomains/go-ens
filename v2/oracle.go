@@ -46,20 +46,12 @@ func (o *Oracle) IsValid(ctx context.Context, label string) (bool, error) {
 	if err != nil {
 		return false, nil //nolint:nilerr // an unnormalisable label is not valid
 	}
-	out, err := o.view(ctx, oracleBinding.PackIsValid(label))
-	if err != nil {
-		return false, err
-	}
-	return oracleBinding.UnpackIsValid(out)
+	return viewAs(ctx, o.client, o.addr, oracleBinding.PackIsValid(label), oracleBinding.UnpackIsValid)
 }
 
 // IsPaymentToken reports whether the oracle accepts a token.
 func (o *Oracle) IsPaymentToken(ctx context.Context, token common.Address) (bool, error) {
-	out, err := o.view(ctx, oracleBinding.PackIsPaymentToken(token))
-	if err != nil {
-		return false, err
-	}
-	return oracleBinding.UnpackIsPaymentToken(out)
+	return viewAs(ctx, o.client, o.addr, oracleBinding.PackIsPaymentToken(token), oracleBinding.UnpackIsPaymentToken)
 }
 
 // PaymentTokenRatio returns the numerator and denominator that convert
@@ -80,11 +72,7 @@ func (o *Oracle) PaymentTokenRatio(ctx context.Context, token common.Address) (*
 // label length in codepoints (index 0 is unused; the last entry applies to
 // every longer label).
 func (o *Oracle) BaseRates(ctx context.Context) ([]*big.Int, error) {
-	out, err := o.view(ctx, oracleBinding.PackGetBaseRates())
-	if err != nil {
-		return nil, err
-	}
-	return oracleBinding.UnpackGetBaseRates(out)
+	return viewAs(ctx, o.client, o.addr, oracleBinding.PackGetBaseRates(), oracleBinding.UnpackGetBaseRates)
 }
 
 // DiscountPoint is a multi-year discount: durations of at least Duration
@@ -113,20 +101,12 @@ func (o *Oracle) DiscountPoints(ctx context.Context) ([]DiscountPoint, error) {
 
 // DiscountDenominator returns the denominator of the discount numerators.
 func (o *Oracle) DiscountDenominator(ctx context.Context) (*big.Int, error) {
-	out, err := o.view(ctx, oracleBinding.PackDISCOUNTDENOMINATOR())
-	if err != nil {
-		return nil, err
-	}
-	return oracleBinding.UnpackDISCOUNTDENOMINATOR(out)
+	return viewAs(ctx, o.client, o.addr, oracleBinding.PackDISCOUNTDENOMINATOR(), oracleBinding.UnpackDISCOUNTDENOMINATOR)
 }
 
 // ApplyDiscount applies the duration discount to a standard-unit amount.
 func (o *Oracle) ApplyDiscount(ctx context.Context, amount *big.Int, duration time.Duration) (*big.Int, error) {
-	out, err := o.view(ctx, oracleBinding.PackApplyDiscount(amount, durationSeconds(duration)))
-	if err != nil {
-		return nil, err
-	}
-	return oracleBinding.UnpackApplyDiscount(out)
+	return viewAs(ctx, o.client, o.addr, oracleBinding.PackApplyDiscount(amount, durationSeconds(duration)), oracleBinding.UnpackApplyDiscount)
 }
 
 // BasePrice returns the discounted base price of a label for a duration,
@@ -136,21 +116,13 @@ func (o *Oracle) BasePrice(ctx context.Context, label string, duration time.Dura
 	if err != nil {
 		return nil, err
 	}
-	out, err := o.view(ctx, oracleBinding.PackGetBasePrice(label, durationSeconds(duration)))
-	if err != nil {
-		return nil, err
-	}
-	return oracleBinding.UnpackGetBasePrice(out)
+	return viewAs(ctx, o.client, o.addr, oracleBinding.PackGetBasePrice(label, durationSeconds(duration)), oracleBinding.UnpackGetBasePrice)
 }
 
 // PremiumPriceAfter returns the premium, in standard units, at a given
 // time after a name became available.
 func (o *Oracle) PremiumPriceAfter(ctx context.Context, since time.Duration) (*big.Int, error) {
-	out, err := o.view(ctx, oracleBinding.PackGetPremiumPriceAfter(durationSeconds(since)))
-	if err != nil {
-		return nil, err
-	}
-	return oracleBinding.UnpackGetPremiumPriceAfter(out)
+	return viewAs(ctx, o.client, o.addr, oracleBinding.PackGetPremiumPriceAfter(durationSeconds(since)), oracleBinding.UnpackGetPremiumPriceAfter)
 }
 
 // PremiumParameters returns the initial premium (standard units), its
@@ -183,11 +155,7 @@ func (o *Oracle) PremiumParameters(ctx context.Context) (*big.Int, time.Duration
 
 // ConvertUnits converts a standard-unit amount to token units.
 func (o *Oracle) ConvertUnits(ctx context.Context, amount *big.Int, token common.Address) (*big.Int, error) {
-	out, err := o.view(ctx, oracleBinding.PackConvertUnits(amount, token))
-	if err != nil {
-		return nil, err
-	}
-	return oracleBinding.UnpackConvertUnits(out)
+	return viewAs(ctx, o.client, o.addr, oracleBinding.PackConvertUnits(amount, token), oracleBinding.UnpackConvertUnits)
 }
 
 // Length returns the label length the oracle prices on (codepoints).

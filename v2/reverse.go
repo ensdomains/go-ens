@@ -68,7 +68,8 @@ func (a *ReverseAdapters) SetDefaultName(opts *bind.TransactOpts, account common
 
 // IsEnabled reports whether the v1 reverse registrars have authorised the
 // adapters as controllers. This requires the ENS DAO's migration phase-1
-// transactions and is false on mainnet until they execute.
+// transactions, which have executed on mainnet; it is false on chains or
+// forks where they have not.
 func (a *ReverseAdapters) IsEnabled(ctx context.Context) (bool, bool, error) {
 	claim, err := a.isController(ctx, a.client.cfg.V1.ReverseRegistrar, a.client.cfg.V2.ReverseRegistrarAdapter)
 	if err != nil {

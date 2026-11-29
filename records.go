@@ -16,9 +16,9 @@ import (
 	"math/big"
 	"strconv"
 
-	"github.com/ethereum/go-ethereum/accounts/abi"
+	"github.com/ensdomains/go-ens/v5/internal/abiutil"
+	"github.com/ensdomains/go-ens/v5/internal/revert"
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/crypto"
 )
 
 // inflateJSON decompresses a zlib-compressed ABI record.
@@ -37,23 +37,12 @@ func inflateJSON(data []byte) (string, error) {
 
 // Selector returns the 4-byte function or error selector of a canonical
 // signature such as "addr(bytes32)".
-func Selector(sig string) [4]byte { return selectorOf(sig) }
-
-func selectorOf(sig string) [4]byte {
-	var s [4]byte
-	copy(s[:], crypto.Keccak256([]byte(sig))[:4])
-	return s
-}
+func Selector(sig string) [4]byte { return revert.Selector(sig) }
 
 // multicallSelector is keccak256("multicall(bytes[])")[:4].
-var multicallSelector = selectorOf("multicall(bytes[])")
+var multicallSelector = revert.Selector("multicall(bytes[])")
 
-var bytesArrayArgs abi.Arguments
-
-func init() {
-	t, _ := abi.NewType("bytes[]", "", nil)
-	bytesArrayArgs = abi.Arguments{{Type: t}}
-}
+var bytesArrayArgs = abiutil.Args("bytes[]")
 
 // PackMulticall wraps several resolver profile calls into a single
 // multicall(bytes[]) payload suitable for Resolve.
@@ -185,12 +174,18 @@ func (u *UniversalResolver) Records(ctx context.Context, name string, req Record
 			if len(values) != 2 {
 				return errors.New("unexpected ABI output arity")
 			}
-			ct, _ := values[0].(*big.Int)
-			raw, _ := values[1].([]byte)
+			ct, ok := values[0].(*big.Int)
+			if !ok {
+				return errors.New("ABI content type has unexpected type")
+			}
+			raw, ok := values[1].([]byte)
+			if !ok {
+				return errors.New("ABI data has unexpected type")
+			}
 			if len(raw) == 0 {
 				return nil
 			}
-			if ct != nil && ct.Uint64() == ABIContentTypeZlibJSON {
+			if ct.Uint64() == ABIContentTypeZlibJSON {
 				s, err := inflateJSON(raw)
 				if err != nil {
 					return err

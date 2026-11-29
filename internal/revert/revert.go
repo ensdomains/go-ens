@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"strings"
 
+	"github.com/ensdomains/go-ens/v5/internal/abiutil"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/crypto"
 )
@@ -81,6 +82,22 @@ func Selector(sig string) [4]byte {
 	var s [4]byte
 	copy(s[:], crypto.Keccak256([]byte(sig))[:4])
 	return s
+}
+
+// Encode returns the revert payload selector(sig) || abi.encode(args) for a
+// canonical error signature such as "HttpError(uint16,string)". It is the
+// inverse of TranslateData and is mainly useful for building test fixtures.
+func Encode(sig string, args ...any) ([]byte, error) {
+	fields, err := parseArgs(sig)
+	if err != nil {
+		return nil, fmt.Errorf("revert: encode %q: %w", sig, err)
+	}
+	body, err := fields.Pack(args...)
+	if err != nil {
+		return nil, fmt.Errorf("revert: encode %q: %w", sig, err)
+	}
+	sel := Selector(sig)
+	return append(sel[:], body...), nil
 }
 
 // Builder turns the ABI-decoded arguments of a custom error into a Go error.
@@ -183,25 +200,12 @@ func (d *Decoder) TranslateData(data []byte) (error, bool) {
 	return &UnknownRevertError{Data: data, Selector: sel}, false
 }
 
-// Known reports whether the decoder has an entry for the selector.
-func (d *Decoder) Known(sel [4]byte) bool {
-	_, ok := d.entries[sel]
-	return ok
-}
-
 var (
 	selError    = Selector("Error(string)")
 	selPanic    = Selector("Panic(uint256)")
-	argsString  abi.Arguments
-	argsUint256 abi.Arguments
+	argsString  = abiutil.Args("string")
+	argsUint256 = abiutil.Args("uint256")
 )
-
-func init() {
-	stringT, _ := abi.NewType("string", "", nil)
-	uintT, _ := abi.NewType("uint256", "", nil)
-	argsString = abi.Arguments{{Type: stringT}}
-	argsUint256 = abi.Arguments{{Type: uintT}}
-}
 
 // parseArgs builds abi.Arguments from the parameter list of a canonical
 // signature. Tuples are not supported; no ENS custom error uses them.

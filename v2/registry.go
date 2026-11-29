@@ -117,11 +117,7 @@ func (r *Registry) Owner(ctx context.Context, label string) (common.Address, err
 	if err != nil {
 		return common.Address{}, err
 	}
-	out, err := r.view(ctx, registryBinding.PackGetOwner(id))
-	if err != nil {
-		return common.Address{}, err
-	}
-	return registryBinding.UnpackGetOwner(out)
+	return viewAs(ctx, r.client, r.addr, registryBinding.PackGetOwner(id), registryBinding.UnpackGetOwner)
 }
 
 // LatestOwner returns the most recent holder of a label, even if expired.
@@ -149,11 +145,7 @@ func (r *Registry) TokenID(ctx context.Context, label string) (*big.Int, error) 
 	if err != nil {
 		return nil, err
 	}
-	out, err := r.view(ctx, registryBinding.PackGetTokenId(id))
-	if err != nil {
-		return nil, err
-	}
-	return registryBinding.UnpackGetTokenId(out)
+	return viewAs(ctx, r.client, r.addr, registryBinding.PackGetTokenId(id), registryBinding.UnpackGetTokenId)
 }
 
 // Resource returns the EAC resource id of a label.
@@ -162,11 +154,7 @@ func (r *Registry) Resource(ctx context.Context, label string) (*big.Int, error)
 	if err != nil {
 		return nil, err
 	}
-	out, err := r.view(ctx, registryBinding.PackGetResource(id))
-	if err != nil {
-		return nil, err
-	}
-	return registryBinding.UnpackGetResource(out)
+	return viewAs(ctx, r.client, r.addr, registryBinding.PackGetResource(id), registryBinding.UnpackGetResource)
 }
 
 // Resolver returns the resolver set for a label in this registry, or zero.
@@ -177,11 +165,7 @@ func (r *Registry) Resolver(ctx context.Context, label string) (common.Address, 
 	if err != nil {
 		return common.Address{}, err
 	}
-	out, err := r.view(ctx, registryBinding.PackGetResolver(label))
-	if err != nil {
-		return common.Address{}, err
-	}
-	return registryBinding.UnpackGetResolver(out)
+	return viewAs(ctx, r.client, r.addr, registryBinding.PackGetResolver(label), registryBinding.UnpackGetResolver)
 }
 
 // Subregistry returns the child registry of a label, or zero.
@@ -190,11 +174,7 @@ func (r *Registry) Subregistry(ctx context.Context, label string) (common.Addres
 	if err != nil {
 		return common.Address{}, err
 	}
-	out, err := r.view(ctx, registryBinding.PackGetSubregistry(label))
-	if err != nil {
-		return common.Address{}, err
-	}
-	return registryBinding.UnpackGetSubregistry(out)
+	return viewAs(ctx, r.client, r.addr, registryBinding.PackGetSubregistry(label), registryBinding.UnpackGetSubregistry)
 }
 
 // Parent returns the registry's canonical parent and the label it holds there.
@@ -222,30 +202,18 @@ func (r *Registry) parentRaw(ctx context.Context) (common.Address, string, error
 // IsEmancipated reports whether no root-level role can reach the names in
 // this registry.
 func (r *Registry) IsEmancipated(ctx context.Context) (bool, error) {
-	out, err := r.view(ctx, registryBinding.PackIsEmancipated())
-	if err != nil {
-		return false, err
-	}
-	return registryBinding.UnpackIsEmancipated(out)
+	return viewAs(ctx, r.client, r.addr, registryBinding.PackIsEmancipated(), registryBinding.UnpackIsEmancipated)
 }
 
 // OwnerOf returns the holder of an exact token id, or zero when the id is
 // stale or the name expired.
 func (r *Registry) OwnerOf(ctx context.Context, tokenID *big.Int) (common.Address, error) {
-	out, err := r.view(ctx, registryBinding.PackOwnerOf(tokenID))
-	if err != nil {
-		return common.Address{}, err
-	}
-	return registryBinding.UnpackOwnerOf(out)
+	return viewAs(ctx, r.client, r.addr, registryBinding.PackOwnerOf(tokenID), registryBinding.UnpackOwnerOf)
 }
 
 // IsApprovedForAll reports whether operator may act on all of owner's names.
 func (r *Registry) IsApprovedForAll(ctx context.Context, owner, operator common.Address) (bool, error) {
-	out, err := r.view(ctx, registryBinding.PackIsApprovedForAll(owner, operator))
-	if err != nil {
-		return false, err
-	}
-	return registryBinding.UnpackIsApprovedForAll(out)
+	return viewAs(ctx, r.client, r.addr, registryBinding.PackIsApprovedForAll(owner, operator), registryBinding.UnpackIsApprovedForAll)
 }
 
 // Roles returns the roles an account holds on a label (including those
@@ -285,20 +253,12 @@ func (r *Registry) HasRoles(ctx context.Context, label string, roles Roles, acco
 	if err != nil {
 		return false, err
 	}
-	out, err := r.view(ctx, registryBinding.PackHasRoles(id, roles.Big(), account))
-	if err != nil {
-		return false, err
-	}
-	return registryBinding.UnpackHasRoles(out)
+	return viewAs(ctx, r.client, r.addr, registryBinding.PackHasRoles(id, roles.Big(), account), registryBinding.UnpackHasRoles)
 }
 
 // HasRootRoles reports whether an account holds every given role registry-wide.
 func (r *Registry) HasRootRoles(ctx context.Context, roles Roles, account common.Address) (bool, error) {
-	out, err := r.view(ctx, registryBinding.PackHasRootRoles(roles.Big(), account))
-	if err != nil {
-		return false, err
-	}
-	return registryBinding.UnpackHasRootRoles(out)
+	return viewAs(ctx, r.client, r.addr, registryBinding.PackHasRootRoles(roles.Big(), account), registryBinding.UnpackHasRootRoles)
 }
 
 // RoleCounts returns how many accounts hold each role on a label.
@@ -325,11 +285,7 @@ func (r *Registry) IsOnlyAssignee(ctx context.Context, label string, roles Roles
 	if err != nil {
 		return false, err
 	}
-	out, err := r.view(ctx, registryBinding.PackIsOnlyAssignee(id, roles.Big(), account))
-	if err != nil {
-		return false, err
-	}
-	return registryBinding.UnpackIsOnlyAssignee(out)
+	return viewAs(ctx, r.client, r.addr, registryBinding.PackIsOnlyAssignee(id, roles.Big(), account), registryBinding.UnpackIsOnlyAssignee)
 }
 
 // eip1967ImplementationSlot is bytes32(uint256(keccak256("eip1967.proxy.implementation")) - 1),

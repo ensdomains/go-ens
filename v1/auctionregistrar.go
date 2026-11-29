@@ -74,9 +74,6 @@ func (r *AuctionRegistrar) State(name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if entry == nil {
-		return "", fmt.Errorf("no entry for %s", name)
-	}
 	return entry.State, nil
 }
 
@@ -84,7 +81,7 @@ func (r *AuctionRegistrar) State(name string) (string, error) {
 func (r *AuctionRegistrar) Entry(domain string) (*AuctionEntry, error) {
 	name, err := ens.UnqualifiedName(domain, r.domain)
 	if err != nil {
-		return nil, fmt.Errorf("invalid name %s", domain)
+		return nil, fmt.Errorf("invalid name %s: %w", domain, err)
 	}
 
 	labelHash, err := ens.LabelHash(name)
@@ -141,7 +138,7 @@ func (r *AuctionRegistrar) Entry(domain string) (*AuctionEntry, error) {
 func (r *AuctionRegistrar) Migrate(opts *bind.TransactOpts, domain string) (*types.Transaction, error) {
 	name, err := ens.UnqualifiedName(domain, r.domain)
 	if err != nil {
-		return nil, fmt.Errorf("invalid name %s", domain)
+		return nil, fmt.Errorf("invalid name %s: %w", domain, err)
 	}
 
 	labelHash, err := ens.LabelHash(name)
@@ -155,7 +152,7 @@ func (r *AuctionRegistrar) Migrate(opts *bind.TransactOpts, domain string) (*typ
 func (r *AuctionRegistrar) Release(opts *bind.TransactOpts, domain string) (*types.Transaction, error) {
 	name, err := ens.UnqualifiedName(domain, r.domain)
 	if err != nil {
-		return nil, fmt.Errorf("invalid name %s", domain)
+		return nil, fmt.Errorf("invalid name %s: %w", domain, err)
 	}
 
 	labelHash, err := ens.LabelHash(name)
@@ -188,7 +185,7 @@ func (r *AuctionRegistrar) Owner(domain string) (common.Address, error) {
 func (r *AuctionRegistrar) SetOwner(opts *bind.TransactOpts, domain string, address common.Address) (*types.Transaction, error) {
 	name, err := ens.UnqualifiedName(domain, r.domain)
 	if err != nil {
-		return nil, fmt.Errorf("invalid name %s", domain)
+		return nil, fmt.Errorf("invalid name %s: %w", domain, err)
 	}
 
 	labelHash, err := ens.LabelHash(name)

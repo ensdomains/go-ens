@@ -422,17 +422,12 @@ type noStorage struct{ bind.ContractBackend }
 // parentReverts makes getParent() revert with a registered custom error.
 type parentReverts struct{ simulated.Client }
 
-type revertDataError struct{ data []byte }
-
-func (e revertDataError) Error() string  { return "reverted" }
-func (e revertDataError) ErrorData() any { return e.data }
-
 var getParentSelector = crypto.Keccak256([]byte("getParent()"))[:4]
 
 func (p parentReverts) CallContract(ctx context.Context, msg ethereum.CallMsg, block *big.Int) ([]byte, error) {
 	if len(msg.Data) >= 4 && bytes.Equal(msg.Data[:4], getParentSelector) {
 		data := append(crypto.Keccak256([]byte("UnexpiredCommitmentExists(bytes32)"))[:4:4], make([]byte, 32)...)
-		return nil, revertDataError{data: data}
+		return nil, &rpcErr{data: data}
 	}
 	return p.Client.CallContract(ctx, msg, block)
 }

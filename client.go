@@ -60,8 +60,8 @@ func WithChainID(chainID uint64) Option {
 }
 
 // WithUniversalResolver overrides the Universal Resolver address the client
-// resolves through, for example cfg.V2.UniversalResolverV2 to exercise v2
-// resolution before the canonical proxy is repointed.
+// resolves through, for example cfg.V2.UniversalResolverV2 to bypass the
+// canonical proxy.
 func WithUniversalResolver(addr common.Address) Option {
 	return func(o *clientOptions) { o.ur = &addr }
 }

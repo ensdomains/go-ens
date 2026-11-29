@@ -15,7 +15,7 @@ import (
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/permissionedregistry"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/verifiablefactory"
-	"github.com/ethereum/go-ethereum/accounts/abi"
+	"github.com/ensdomains/go-ens/v5/internal/abiutil"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
@@ -47,18 +47,10 @@ func RandomSalt() (*big.Int, error) {
 	return new(big.Int).SetBytes(b[:]), nil
 }
 
-var saltArgs abi.Arguments
-
-func init() {
-	b32, _ := abi.NewType("bytes32", "", nil)
-	addr, _ := abi.NewType("address", "", nil)
-	u, _ := abi.NewType("uint256", "", nil)
-	saltArgs = abi.Arguments{{Type: b32}, {Type: addr}, {Type: u}}
-	_ = b32
-	registrySaltArgs = abi.Arguments{{Type: b32}, {Type: b32}, {Type: u}}
-}
-
-var registrySaltArgs abi.Arguments
+var (
+	saltArgs         = abiutil.Args("bytes32", "address", "uint256")
+	registrySaltArgs = abiutil.Args("bytes32", "bytes32", "uint256")
+)
 
 // UserRegistrySalt is the deterministic salt convention of the ENS
 // deployment scripts for the registry of a name:
@@ -86,11 +78,7 @@ func OwnedResolverSalt(owner common.Address, version uint64) *big.Int {
 // PredictProxyAddress asks the factory for the address a deployer's salt
 // yields.
 func (f *Factory) PredictProxyAddress(ctx context.Context, deployer common.Address, salt *big.Int) (common.Address, error) {
-	out, err := f.client.view(ctx, f.addr, factoryBinding.PackPredictProxyAddress(deployer, salt))
-	if err != nil {
-		return common.Address{}, err
-	}
-	return factoryBinding.UnpackPredictProxyAddress(out)
+	return viewAs(ctx, f.client, f.addr, factoryBinding.PackPredictProxyAddress(deployer, salt), factoryBinding.UnpackPredictProxyAddress)
 }
 
 // VerifyContract returns the implementation behind a proxy the factory

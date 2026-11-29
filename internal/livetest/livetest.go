@@ -82,8 +82,7 @@ func Sepolia(t *testing.T, opts ...ens.Option) *ens.Client {
 }
 
 // MainnetV2 returns a mainnet client that resolves through UniversalResolverV2
-// directly, so v2 behaviour can be exercised before the canonical proxy is
-// repointed.
+// directly, bypassing the canonical proxy.
 func MainnetV2(t *testing.T, opts ...ens.Option) *ens.Client {
 	t.Helper()
 	cfg := ens.MainnetConfig()

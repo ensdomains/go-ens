@@ -23,6 +23,7 @@ import (
 	ens "github.com/ensdomains/go-ens/v5"
 
 	"github.com/ensdomains/go-ens/v5/contracts/v1/baseregistrar"
+	"github.com/ensdomains/go-ens/v5/internal/revert"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
@@ -82,13 +83,16 @@ func newBaseRegistrarAt(backend bind.ContractBackend, domain string, address com
 func (r *BaseRegistrar) PriorAuctionContract() (*AuctionRegistrar, error) {
 	address, err := r.Contract.PreviousRegistrar(nil)
 	if err != nil {
-		// Means there is no prior registrar.
-		//nolint:nilerr
-		return nil, nil
+		if revert.IsRevert(err) {
+			// The current BaseRegistrar has no previousRegistrar() and
+			// reverts: there is no prior registrar.
+			return nil, nil
+		}
+		return nil, fmt.Errorf("previousRegistrar: %w", err)
 	}
 	auctionContract, err := NewAuctionRegistrarAt(r.backend, r.domain, address)
 	if err != nil {
-		return nil, errors.New("failed to instantiate prior auction contract")
+		return nil, fmt.Errorf("failed to instantiate prior auction contract: %w", err)
 	}
 
 	// Confirm ths really is an auction contract by trying to create (but not submit) a bid.
@@ -112,7 +116,7 @@ func (r *BaseRegistrar) PriorAuctionContract() (*AuctionRegistrar, error) {
 
 	contractShaBid, err := auctionContract.ShaBid(emptyHash, ens.UnknownAddress, big.NewInt(0), emptyHash)
 	if err != nil {
-		return nil, errors.New("failed to confirm auction contract")
+		return nil, fmt.Errorf("failed to confirm auction contract: %w", err)
 	}
 	if !bytes.Equal(contractShaBid[:], shaBid[:]) {
 		return nil, errors.New("failed to confirm auction contract")

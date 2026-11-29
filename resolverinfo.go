@@ -12,6 +12,7 @@ import (
 
 	"github.com/ensdomains/go-ens/v5/ccipread"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/compositeresolver"
+	"github.com/ensdomains/go-ens/v5/internal/revert"
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
 )
@@ -103,7 +104,11 @@ func (c *Client) WritableResolver(ctx context.Context, name string) (*ResolverIn
 	if err != nil {
 		return nil, err
 	}
-	if c.supportsInterface(ctx, info.Resolver, InterfaceIDCompositeResolver) {
+	composite, err := c.supportsInterface(ctx, info.Resolver, InterfaceIDCompositeResolver)
+	if err != nil {
+		return nil, err
+	}
+	if composite {
 		info.Composite = true
 		dnsName, err := DNSEncode(name)
 		if err != nil {
@@ -124,45 +129,71 @@ func (c *Client) WritableResolver(ctx context.Context, name string) (*ResolverIn
 		info.Underlying = res.Arg0
 		info.Offchain = res.Arg1
 	}
-	info.Family = c.resolverFamily(ctx, info.Underlying, info.Composite)
+	info.Family, err = c.resolverFamily(ctx, info.Underlying)
+	if err != nil {
+		return nil, err
+	}
 	info.Writable = info.Underlying != (common.Address{}) && info.Family != ResolverFamilyMirror
 	return info, nil
 }
 
-// resolverFamily classifies a resolver with ERC-165 probes. Probe failures
-// count as unsupported, as ensjs does.
-func (c *Client) resolverFamily(ctx context.Context, addr common.Address, unwrapped bool) ResolverFamily {
+// resolverFamily classifies a resolver with ERC-165 probes. A probe that
+// reverts or returns no word counts as unsupported, as ensjs does; a failed
+// RPC is returned, so a node error cannot make a mirror look writable.
+func (c *Client) resolverFamily(ctx context.Context, addr common.Address) (ResolverFamily, error) {
 	if addr == (common.Address{}) {
-		return ResolverFamilyUnknown
+		return ResolverFamilyUnknown, nil
 	}
-	if c.supportsInterface(ctx, addr, InterfaceIDPermissionedResolver) {
-		return ResolverFamilyPermissioned
+	permissioned, err := c.supportsInterface(ctx, addr, InterfaceIDPermissionedResolver)
+	if err != nil {
+		return ResolverFamilyUnknown, err
 	}
-	if c.supportsInterface(ctx, addr, InterfaceIDCompositeResolver) {
+	if permissioned {
+		return ResolverFamilyPermissioned, nil
+	}
+	composite, err := c.supportsInterface(ctx, addr, InterfaceIDCompositeResolver)
+	if err != nil {
+		return ResolverFamilyUnknown, err
+	}
+	if composite {
 		// A composite that unwrapped to another composite, or a mirror
 		// reached directly: either way nothing is writable here.
-		return ResolverFamilyMirror
+		return ResolverFamilyMirror, nil
 	}
 	if addr == c.cfg.V2.ENSV1Resolver || addr == c.cfg.V2.ENSV2Resolver || addr == c.cfg.V2.DNSTLDResolver {
-		return ResolverFamilyMirror
+		return ResolverFamilyMirror, nil
 	}
-	if addr == c.cfg.V2.PublicResolverV2 || addr == c.cfg.V1.PublicResolver || c.supportsInterface(ctx, addr, InterfaceIDAddr) {
-		return ResolverFamilyNodeKeyed
+	if addr == c.cfg.V2.PublicResolverV2 || addr == c.cfg.V1.PublicResolver {
+		return ResolverFamilyNodeKeyed, nil
 	}
-	_ = unwrapped
-	return ResolverFamilyUnknown
+	nodeKeyed, err := c.supportsInterface(ctx, addr, InterfaceIDAddr)
+	if err != nil {
+		return ResolverFamilyUnknown, err
+	}
+	if nodeKeyed {
+		return ResolverFamilyNodeKeyed, nil
+	}
+	return ResolverFamilyUnknown, nil
 }
 
-var supportsInterfaceSelector = selectorOf("supportsInterface(bytes4)")
+var supportsInterfaceSelector = revert.Selector("supportsInterface(bytes4)")
 
-// supportsInterface runs an ERC-165 probe, treating any failure as false.
-func (c *Client) supportsInterface(ctx context.Context, addr common.Address, id [4]byte) bool {
+// supportsInterface runs an ERC-165 probe. A revert, or an answer shorter
+// than one word (an account without code, or a contract without ERC-165
+// and with a fallback), means unsupported; any other failure is returned.
+func (c *Client) supportsInterface(ctx context.Context, addr common.Address, id [4]byte) (bool, error) {
 	data := make([]byte, 4+32)
 	copy(data[:4], supportsInterfaceSelector[:])
 	copy(data[4:8], id[:])
 	out, err := c.backend.CallContract(ctx, ethereum.CallMsg{To: &addr, Data: data}, nil)
-	if err != nil || len(out) < 32 {
-		return false
+	if err != nil {
+		if ctx.Err() == nil && revert.IsRevert(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("supportsInterface(0x%x) on %s: %w", id, addr.Hex(), err)
 	}
-	return out[31] == 1
+	if len(out) < 32 {
+		return false, nil
+	}
+	return out[31] == 1, nil
 }

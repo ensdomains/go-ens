@@ -24,7 +24,8 @@ const maxDNSLabelBytes = 255
 // The name is normalised per ENSIP-15 first. A single trailing dot is
 // trimmed so that DNS-style "foo.eth." still encodes. Labels longer than 255
 // bytes return *LabelTooLongError: UniversalResolverV2 cannot decode the
-// bracketed labelhash form that earlier releases substituted for them.
+// bracketed labelhash form ("[" + hex(labelhash) + "]") some clients
+// substitute for them.
 // ENSIP-10 removes RFC 1035's 255-octet limit on the total encoded length.
 func DNSEncode(name string) ([]byte, error) {
 	if name == "" {

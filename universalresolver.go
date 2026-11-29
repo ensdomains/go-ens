@@ -35,8 +35,8 @@ type Parameter = Option
 
 // WithAddress binds the resolver to an explicit Universal Resolver address
 // instead of the canonical proxy. Use it on chains without a baked-in
-// configuration, or to target UniversalResolverV2 directly before the
-// canonical proxy is repointed; it also skips the chain-ID guardrail.
+// configuration, or to target another deployment such as UniversalResolverV2
+// directly; it also skips the chain-ID guardrail.
 func WithAddress(address common.Address) Parameter {
 	return func(o *clientOptions) { o.ur = &address; o.skipProbe = true }
 }
@@ -47,9 +47,10 @@ func WithGateways(urls []string) Parameter { return WithGatewayURLs(urls) }
 
 // UniversalResolver wraps the ENS Universal Resolver and exposes resolution
 // helpers that transparently follow ERC-3668 OffchainLookup reverts via the
-// ccipread package. It speaks the UniversalResolverV2 ABI, whose resolve and
-// reverse entry points are compatible with the v1 implementation that the
-// canonical proxy serves until the ENS DAO completes the v2 cutover.
+// ccipread package. It speaks the UniversalResolverV2 ABI, which the
+// canonical proxy serves on mainnet and Sepolia; its resolve and reverse
+// entry points are also compatible with the v1 implementation, so an
+// address supplied with WithAddress may point at either.
 type UniversalResolver struct {
 	backend    bind.ContractBackend
 	addr       common.Address

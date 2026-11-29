@@ -82,7 +82,7 @@ func NewETHControllerAt(backend bind.ContractBackend, domain string, address com
 func (c *ETHController) IsValid(domain string) (bool, error) {
 	name, err := ens.UnqualifiedName(domain, c.domain)
 	if err != nil {
-		return false, fmt.Errorf("invalid name %s", domain)
+		return false, fmt.Errorf("invalid name %s: %w", domain, err)
 	}
 	return c.Contract.Valid(nil, name)
 }
@@ -91,7 +91,7 @@ func (c *ETHController) IsValid(domain string) (bool, error) {
 func (c *ETHController) IsAvailable(domain string) (bool, error) {
 	name, err := ens.UnqualifiedName(domain, c.domain)
 	if err != nil {
-		return false, fmt.Errorf("invalid name %s", domain)
+		return false, fmt.Errorf("invalid name %s: %w", domain, err)
 	}
 	return c.Contract.Available(nil, name)
 }
@@ -110,7 +110,7 @@ func (c *ETHController) MinRegistrationDuration() (time.Duration, error) {
 func (c *ETHController) RentCost(domain string) (*big.Int, error) {
 	name, err := ens.UnqualifiedName(domain, c.domain)
 	if err != nil {
-		return nil, fmt.Errorf("invalid name %s", domain)
+		return nil, fmt.Errorf("invalid name %s: %w", domain, err)
 	}
 	return c.Contract.RentPrice(nil, name, big.NewInt(1))
 }
@@ -129,7 +129,7 @@ func (c *ETHController) MaxCommitmentInterval() (*big.Int, error) {
 func (c *ETHController) CommitmentHash(domain string, owner common.Address, secret [32]byte) (common.Hash, error) {
 	name, err := ens.UnqualifiedName(domain, c.domain)
 	if err != nil {
-		return common.BytesToHash([]byte{}), fmt.Errorf("invalid name %s", domain)
+		return common.BytesToHash([]byte{}), fmt.Errorf("invalid name %s: %w", domain, err)
 	}
 
 	commitment, err := c.Contract.MakeCommitment(nil, name, owner, secret)
@@ -154,12 +154,12 @@ func (c *ETHController) CommitmentTime(domain string, owner common.Address, secr
 func (c *ETHController) Commit(opts *bind.TransactOpts, domain string, owner common.Address, secret [32]byte) (*types.Transaction, error) {
 	name, err := ens.UnqualifiedName(domain, c.domain)
 	if err != nil {
-		return nil, fmt.Errorf("invalid name %s", domain)
+		return nil, fmt.Errorf("invalid name %s: %w", domain, err)
 	}
 
 	commitment, err := c.Contract.MakeCommitment(nil, name, owner, secret)
 	if err != nil {
-		return nil, errors.New("failed to create commitment")
+		return nil, fmt.Errorf("failed to create commitment: %w", err)
 	}
 
 	if opts.Value != nil && opts.Value.Cmp(big.NewInt(0)) != 0 {
@@ -173,7 +173,7 @@ func (c *ETHController) Commit(opts *bind.TransactOpts, domain string, owner com
 func (c *ETHController) Reveal(opts *bind.TransactOpts, domain string, owner common.Address, secret [32]byte) (*types.Transaction, error) {
 	name, err := ens.UnqualifiedName(domain, c.domain)
 	if err != nil {
-		return nil, fmt.Errorf("invalid name %s", domain)
+		return nil, fmt.Errorf("invalid name %s: %w", domain, err)
 	}
 
 	if opts == nil {
@@ -215,7 +215,7 @@ func (c *ETHController) Reveal(opts *bind.TransactOpts, domain string, owner com
 	// Calculate the duration given the rent cost and the value.
 	costPerSecond, err := c.RentCost(domain)
 	if err != nil {
-		return nil, errors.New("failed to obtain rent cost")
+		return nil, fmt.Errorf("failed to obtain rent cost: %w", err)
 	}
 	duration := new(big.Int).Div(opts.Value, costPerSecond)
 
@@ -235,7 +235,7 @@ func (c *ETHController) Reveal(opts *bind.TransactOpts, domain string, owner com
 func (c *ETHController) Renew(opts *bind.TransactOpts, domain string) (*types.Transaction, error) {
 	name, err := ens.UnqualifiedName(domain, c.domain)
 	if err != nil {
-		return nil, fmt.Errorf("invalid name %s", domain)
+		return nil, fmt.Errorf("invalid name %s: %w", domain, err)
 	}
 
 	// See if we're registered at all - fetch the owner to find out.
@@ -254,7 +254,7 @@ func (c *ETHController) Renew(opts *bind.TransactOpts, domain string) (*types.Tr
 	// Calculate the duration given the rent cost and the value.
 	costPerSecond, err := c.RentCost(domain)
 	if err != nil {
-		return nil, errors.New("failed to obtain rent cost")
+		return nil, fmt.Errorf("failed to obtain rent cost: %w", err)
 	}
 	duration := new(big.Int).Div(opts.Value, costPerSecond)
 

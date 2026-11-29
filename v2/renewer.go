@@ -99,11 +99,7 @@ func (r *RenewerV1) IsRenewable(ctx context.Context, label string) (bool, error)
 	if err != nil {
 		return false, err
 	}
-	out, err := r.view(ctx, renewerV1Binding.PackIsRenewable(label))
-	if err != nil {
-		return false, err
-	}
-	return renewerV1Binding.UnpackIsRenewable(out)
+	return viewAs(ctx, r.client, r.addr, renewerV1Binding.PackIsRenewable(label), renewerV1Binding.UnpackIsRenewable)
 }
 
 // RenewPrice quotes a renewal in the given token.
@@ -112,11 +108,7 @@ func (r *RenewerV1) RenewPrice(ctx context.Context, label string, duration time.
 	if err != nil {
 		return nil, err
 	}
-	out, err := r.view(ctx, renewerV1Binding.PackGetRenewPrice(label, durationSeconds(duration), r.client.paymentToken(token)))
-	if err != nil {
-		return nil, err
-	}
-	return renewerV1Binding.UnpackGetRenewPrice(out)
+	return viewAs(ctx, r.client, r.addr, renewerV1Binding.PackGetRenewPrice(label, durationSeconds(duration), r.client.paymentToken(token)), renewerV1Binding.UnpackGetRenewPrice)
 }
 
 // RemainingGracePeriod returns how long the v1 name stays renewable.

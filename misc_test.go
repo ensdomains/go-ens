@@ -10,9 +10,8 @@ import (
 )
 
 func TestNormaliseDomain(t *testing.T) {
-	// ENSIP-15 rejects empty labels, so inputs that resolve to one (".", ".eth",
-	// "foo.eth.", ".wealdtech.eth", etc.) now error rather than silently
-	// round-trip the way the old IDNA-only normaliser allowed.
+	// ENSIP-15 rejects empty labels, so inputs that contain one (".", ".eth",
+	// "foo.eth.", ".wealdtech.eth", etc.) error.
 	tests := []struct {
 		input   string
 		output  string
@@ -96,11 +95,8 @@ func TestNormaliseDomainStrict(t *testing.T) {
 }
 
 func TestTld(t *testing.T) {
-	// Under ENSIP-15, inputs with leading dots (".eth", ".wealdtech.eth", ".")
-	// produce an empty label and NormaliseDomain errors. Tld currently returns
-	// "" when normalisation fails (NormaliseDomain returns "" on error). Pre-
-	// ENSIP-15 behaviour returned "eth" for ".eth" and ".wealdtech.eth"; that
-	// has been corrected.
+	// Inputs with a leading dot (".eth", ".wealdtech.eth", ".") contain an
+	// empty label, which ENSIP-15 rejects, so Tld returns "".
 	tests := []struct {
 		input  string
 		output string
@@ -134,7 +130,7 @@ func TestDomainPart(t *testing.T) {
 		{"", 2, "", true},
 		{"", -1, "", false},
 		{"", -2, "", true},
-		// ENSIP-15: a bare "." is an empty label and now errors.
+		// ENSIP-15: a bare "." is an empty label and errors.
 		{".", 1, "", true},
 		{".", 2, "", true},
 		{".", 3, "", true},
@@ -145,9 +141,9 @@ func TestDomainPart(t *testing.T) {
 		{"ETH", 2, "", true},
 		{"ETH", -1, "eth", false},
 		{"ETH", -2, "", true},
-		// ENSIP-15: a leading dot produces an empty label and now errors for
-		// every part index — including the negative indices that previously
-		// happened to land on a non-empty label.
+		// ENSIP-15: a leading dot produces an empty label, so every part
+		// index errors, including negative ones that would land on a
+		// non-empty label.
 		{".ETH", 1, "", true},
 		{".ETH", 2, "", true},
 		{".ETH", 3, "", true},

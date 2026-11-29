@@ -7,13 +7,13 @@
 package ccipread
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"sync"
 
+	"github.com/ensdomains/go-ens/v5/internal/abiutil"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
@@ -35,14 +35,19 @@ const maxBatchDepth = 2
 const maxBatchConcurrency = 8
 
 var (
-	batchQuerySelector = crypto.Keccak256([]byte("query((address,string[],bytes)[])"))[:4]
+	batchQuerySelector = selectorOf("query((address,string[],bytes)[])")
 	batchQueryArgs     abi.Arguments
 	batchResultArgs    abi.Arguments
-	httpErrorSelector  = crypto.Keccak256([]byte("HttpError(uint16,string)"))[:4]
-	errorSelector      = crypto.Keccak256([]byte("Error(string)"))[:4]
+	httpErrorSelector  = selectorOf("HttpError(uint16,string)")
+	errorSelector      = selectorOf("Error(string)")
 	httpErrorArgs      abi.Arguments
 	errorArgs          abi.Arguments
 )
+
+// selectorOf returns keccak256(sig)[:4], the 4-byte function or error selector.
+func selectorOf(sig string) [4]byte {
+	return [4]byte(crypto.Keccak256([]byte(sig)))
+}
 
 func init() {
 	reqT, err := abi.NewType("tuple[]", "", []abi.ArgumentMarshaling{
@@ -53,14 +58,16 @@ func init() {
 	if err != nil {
 		panic(err)
 	}
-	boolsT, _ := abi.NewType("bool[]", "", nil)
-	bytesArrT, _ := abi.NewType("bytes[]", "", nil)
-	uint16T, _ := abi.NewType("uint16", "", nil)
-	stringT, _ := abi.NewType("string", "", nil)
 	batchQueryArgs = abi.Arguments{{Name: "requests", Type: reqT}}
-	batchResultArgs = abi.Arguments{{Name: "failures", Type: boolsT}, {Name: "responses", Type: bytesArrT}}
-	httpErrorArgs = abi.Arguments{{Name: "status", Type: uint16T}, {Name: "message", Type: stringT}}
-	errorArgs = abi.Arguments{{Name: "message", Type: stringT}}
+	batchResultArgs = abi.Arguments{
+		{Name: "failures", Type: abiutil.Type("bool[]")},
+		{Name: "responses", Type: abiutil.Type("bytes[]")},
+	}
+	httpErrorArgs = abi.Arguments{
+		{Name: "status", Type: abiutil.Type("uint16")},
+		{Name: "message", Type: abiutil.Type("string")},
+	}
+	errorArgs = abi.Arguments{{Name: "message", Type: abiutil.Type("string")}}
 }
 
 type batchRequest struct {
@@ -84,7 +91,7 @@ func localBatch(ctx context.Context, client *http.Client, data []byte, depth int
 	if depth >= maxBatchDepth {
 		return nil, fmt.Errorf("ccipread: local batch gateway nested more than %d deep", maxBatchDepth)
 	}
-	if len(data) < 4 || !bytes.Equal(data[:4], batchQuerySelector) {
+	if len(data) < 4 || [4]byte(data[:4]) != batchQuerySelector {
 		return nil, errors.New("ccipread: local batch gateway: call data is not query((address,string[],bytes)[])")
 	}
 	values, err := batchQueryArgs.Unpack(data[4:])
@@ -133,12 +140,12 @@ func encodeBatchError(err error) []byte {
 	if errors.As(err, &he) && he.Status > 0 && he.Status <= 0xffff {
 		body, perr := httpErrorArgs.Pack(uint16(he.Status), truncate(he.Body, 256))
 		if perr == nil {
-			return append(append([]byte{}, httpErrorSelector...), body...)
+			return append(append([]byte{}, httpErrorSelector[:]...), body...)
 		}
 	}
 	body, perr := errorArgs.Pack(err.Error())
 	if perr != nil {
 		return nil
 	}
-	return append(append([]byte{}, errorSelector...), body...)
+	return append(append([]byte{}, errorSelector[:]...), body...)
 }

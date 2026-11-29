@@ -34,38 +34,22 @@ func (t *ERC20) Address() common.Address { return t.addr }
 
 // Allowance returns how much spender may pull from owner.
 func (t *ERC20) Allowance(ctx context.Context, owner, spender common.Address) (*big.Int, error) {
-	out, err := t.client.view(ctx, t.addr, erc20Binding.PackAllowance(owner, spender))
-	if err != nil {
-		return nil, err
-	}
-	return erc20Binding.UnpackAllowance(out)
+	return viewAs(ctx, t.client, t.addr, erc20Binding.PackAllowance(owner, spender), erc20Binding.UnpackAllowance)
 }
 
 // BalanceOf returns the balance of an account.
 func (t *ERC20) BalanceOf(ctx context.Context, account common.Address) (*big.Int, error) {
-	out, err := t.client.view(ctx, t.addr, erc20Binding.PackBalanceOf(account))
-	if err != nil {
-		return nil, err
-	}
-	return erc20Binding.UnpackBalanceOf(out)
+	return viewAs(ctx, t.client, t.addr, erc20Binding.PackBalanceOf(account), erc20Binding.UnpackBalanceOf)
 }
 
 // Decimals returns the token's decimals.
 func (t *ERC20) Decimals(ctx context.Context) (uint8, error) {
-	out, err := t.client.view(ctx, t.addr, erc20Binding.PackDecimals())
-	if err != nil {
-		return 0, err
-	}
-	return erc20Binding.UnpackDecimals(out)
+	return viewAs(ctx, t.client, t.addr, erc20Binding.PackDecimals(), erc20Binding.UnpackDecimals)
 }
 
 // Symbol returns the token's symbol.
 func (t *ERC20) Symbol(ctx context.Context) (string, error) {
-	out, err := t.client.view(ctx, t.addr, erc20Binding.PackSymbol())
-	if err != nil {
-		return "", err
-	}
-	return erc20Binding.UnpackSymbol(out)
+	return viewAs(ctx, t.client, t.addr, erc20Binding.PackSymbol(), erc20Binding.UnpackSymbol)
 }
 
 // BuildApprove packs approve(spender, amount).

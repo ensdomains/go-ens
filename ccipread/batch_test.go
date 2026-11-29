@@ -22,6 +22,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ensdomains/go-ens/v5/ccipread"
+	"github.com/ensdomains/go-ens/v5/internal/revert"
 )
 
 type batchReq struct {
@@ -51,16 +52,40 @@ func encodeBatchQuery(t *testing.T, reqs []batchReq) []byte {
 	return append(crypto.Keccak256([]byte("query((address,string[],bytes)[])"))[:4], body...)
 }
 
+// callbackResponse returns the response argument of a captured
+// callback(bytes response, bytes extraData) call.
+func callbackResponse(t *testing.T, callback []byte) []byte {
+	t.Helper()
+	require.GreaterOrEqual(t, len(callback), 4)
+	bytesT, _ := abi.NewType("bytes", "", nil)
+	cb, err := abi.Arguments{{Type: bytesT}, {Type: bytesT}}.Unpack(callback[4:])
+	require.NoError(t, err)
+	require.Len(t, cb, 2)
+	resp, ok := cb[0].([]byte)
+	require.True(t, ok, "callback response is %T", cb[0])
+	return resp
+}
+
+// decodeBatchResult decodes an IBatchGateway.query result (bool[], bytes[]).
+func decodeBatchResult(t *testing.T, data []byte) ([]bool, [][]byte) {
+	t.Helper()
+	_, result := batchTypes(t)
+	vals, err := result.Unpack(data)
+	require.NoError(t, err)
+	require.Len(t, vals, 2)
+	failures, ok := vals[0].([]bool)
+	require.True(t, ok, "failures is %T", vals[0])
+	responses, ok := vals[1].([][]byte)
+	require.True(t, ok, "responses is %T", vals[1])
+	require.Len(t, responses, len(failures))
+	return failures, responses
+}
+
 func offchainLookupWith(t *testing.T, sender common.Address, urls []string, callData []byte) *mockRevertErr {
 	t.Helper()
-	addrT, _ := abi.NewType("address", "", nil)
-	stringArrT, _ := abi.NewType("string[]", "", nil)
-	bytesT, _ := abi.NewType("bytes", "", nil)
-	bytes4T, _ := abi.NewType("bytes4", "", nil)
-	args := abi.Arguments{{Type: addrT}, {Type: stringArrT}, {Type: bytesT}, {Type: bytes4T}, {Type: bytesT}}
-	body, err := args.Pack(sender, urls, callData, [4]byte{0xaa, 0xbb, 0xcc, 0xdd}, []byte{})
+	data, err := revert.Encode("OffchainLookup(address,string[],bytes,bytes4,bytes)", sender, urls, callData, [4]byte{0xaa, 0xbb, 0xcc, 0xdd}, []byte{})
 	require.NoError(t, err)
-	return &mockRevertErr{data: "0x" + hex.EncodeToString(append([]byte{0x55, 0x6f, 0x18, 0x30}, body...))}
+	return &mockRevertErr{data: "0x" + hex.EncodeToString(data)}
 }
 
 // callbackCapture reverts once with a lookup, then records the callback.
@@ -111,14 +136,7 @@ func TestCall_LocalBatchGateway(t *testing.T) {
 	require.NoError(t, err)
 
 	// Callback is cb(bytes response, bytes extraData); response is (bool[], bytes[]).
-	bytesT, _ := abi.NewType("bytes", "", nil)
-	cb, err := abi.Arguments{{Type: bytesT}, {Type: bytesT}}.Unpack(backend.callback[4:])
-	require.NoError(t, err)
-	_, result := batchTypes(t)
-	vals, err := result.Unpack(cb[0].([]byte))
-	require.NoError(t, err)
-	failures := vals[0].([]bool)
-	responses := vals[1].([][]byte)
+	failures, responses := decodeBatchResult(t, callbackResponse(t, backend.callback))
 	require.Equal(t, []bool{false, true, false}, failures)
 	require.Equal(t, []byte{0x01, 0xff}, responses[0])
 	require.Equal(t, []byte{0x03, 0xff}, responses[2])
@@ -137,17 +155,11 @@ func TestCall_LocalBatchGatewayRejectsDeepNesting(t *testing.T) {
 	backend := &callbackCapture{first: offchainLookupWith(t, ur, []string{ccipread.LocalBatchGatewayURL}, outer)}
 	_, err := ccipread.Call(context.Background(), backend, ur, []byte{0x00}, nil)
 	require.NoError(t, err) // inner failures are reported in the batch, not as a call error
-	bytesT, _ := abi.NewType("bytes", "", nil)
-	cb, err := abi.Arguments{{Type: bytesT}, {Type: bytesT}}.Unpack(backend.callback[4:])
-	require.NoError(t, err)
-	_, result := batchTypes(t)
-	vals, err := result.Unpack(cb[0].([]byte))
-	require.NoError(t, err)
-	require.Equal(t, []bool{false}, vals[0].([]bool)) // the second level ran
-	vals, err = result.Unpack(vals[1].([][]byte)[0])
-	require.NoError(t, err)
-	require.Equal(t, []bool{true}, vals[0].([]bool)) // the third was refused
-	require.Contains(t, string(vals[1].([][]byte)[0]), "nested")
+	failures, responses := decodeBatchResult(t, callbackResponse(t, backend.callback))
+	require.Equal(t, []bool{false}, failures) // the second level ran
+	failures, responses = decodeBatchResult(t, responses[0])
+	require.Equal(t, []bool{true}, failures) // the third was refused
+	require.Contains(t, string(responses[0]), "nested")
 }
 
 // TestCall_LocalBatchGatewayRejectsWrongSelector checks that only

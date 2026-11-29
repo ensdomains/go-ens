@@ -121,6 +121,17 @@ func (c *Client) view(ctx context.Context, to common.Address, data []byte) ([]by
 	return out, nil
 }
 
+// viewAs runs a view call and decodes its result with unpack, typically a
+// binding's UnpackX method. Reverts are decoded as in view.
+func viewAs[T any](ctx context.Context, c *Client, to common.Address, data []byte, unpack func([]byte) (T, error)) (T, error) {
+	out, err := c.view(ctx, to, data)
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return unpack(out)
+}
+
 // viewRaw runs an eth_call and returns the backend's error undecoded, so
 // callers can tell a revert (revert.IsRevert) from a transport failure.
 // Decoding replaces the RPC error with a typed one that no longer carries

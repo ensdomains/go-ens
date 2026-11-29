@@ -68,13 +68,15 @@ func TestRecordsMulticall(t *testing.T) {
 		require.Equal(t, ens.Selector("resolve(bytes,bytes)"), [4]byte(msg.Data[:4]))
 		args, err := ur.GetABI().Methods["resolve"].Inputs.Unpack(msg.Data[4:])
 		require.NoError(t, err)
+		require.Len(t, args, 2)
 		inner, ok := args[1].([]byte)
-		require.True(t, ok)
+		require.True(t, ok, "resolve data argument is %T", args[1])
 		require.Equal(t, ens.Selector("multicall(bytes[])"), [4]byte(inner[:4]))
 		calls, err := abi.Arguments{{Type: mustABI(t, "bytes[]")}}.Unpack(inner[4:])
 		require.NoError(t, err)
+		require.Len(t, calls, 1)
 		items, ok := calls[0].([][]byte)
-		require.True(t, ok)
+		require.True(t, ok, "multicall argument is %T", calls[0])
 		require.Len(t, items, 4)
 
 		textOut, err := resABI.Methods["text"].Outputs.Pack("hello")
@@ -144,5 +146,8 @@ func TestResolveAddressThroughFakeBackend(t *testing.T) {
 	last := backend.calls[len(backend.calls)-1]
 	args, err := ur.GetABI().Methods["resolve"].Inputs.Unpack(last.Data[4:])
 	require.NoError(t, err)
-	require.Equal(t, "07766974616c696b0365746800", hex.EncodeToString(args[0].([]byte)))
+	require.Len(t, args, 2)
+	dnsName, ok := args[0].([]byte)
+	require.True(t, ok, "resolve name argument is %T", args[0])
+	require.Equal(t, "07766974616c696b0365746800", hex.EncodeToString(dnsName))
 }

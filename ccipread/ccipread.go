@@ -24,6 +24,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ensdomains/go-ens/v5/internal/abiutil"
+	"github.com/ensdomains/go-ens/v5/internal/revert"
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
@@ -67,34 +69,25 @@ func noRedirect(_ *http.Request, _ []*http.Request) error {
 	return http.ErrUseLastResponse
 }
 
-// offchainLookupSelector is the first 4 bytes of
-// keccak256("OffchainLookup(address,string[],bytes,bytes4,bytes)").
-var offchainLookupSelector = []byte{0x55, 0x6f, 0x18, 0x30}
+// offchainLookupSelector is the ERC-3668 OffchainLookup error selector,
+// 0x556f1830.
+var offchainLookupSelector = selectorOf("OffchainLookup(address,string[],bytes,bytes4,bytes)")
 
 // offchainLookupArgs is the ABI for the OffchainLookup error parameters,
 // used to decode the revert payload that follows the 4-byte selector.
-var offchainLookupArgs abi.Arguments
+var offchainLookupArgs = abi.Arguments{
+	{Name: "sender", Type: abiutil.Type("address")},
+	{Name: "urls", Type: abiutil.Type("string[]")},
+	{Name: "callData", Type: abiutil.Type("bytes")},
+	{Name: "callbackFunction", Type: abiutil.Type("bytes4")},
+	{Name: "extraData", Type: abiutil.Type("bytes")},
+}
 
 // callbackArgs is the ABI for the callback signature
 // callbackFunction(bytes response, bytes extraData).
-var callbackArgs abi.Arguments
-
-func init() {
-	addrT, _ := abi.NewType("address", "", nil)
-	stringArrT, _ := abi.NewType("string[]", "", nil)
-	bytesT, _ := abi.NewType("bytes", "", nil)
-	bytes4T, _ := abi.NewType("bytes4", "", nil)
-	offchainLookupArgs = abi.Arguments{
-		{Name: "sender", Type: addrT},
-		{Name: "urls", Type: stringArrT},
-		{Name: "callData", Type: bytesT},
-		{Name: "callbackFunction", Type: bytes4T},
-		{Name: "extraData", Type: bytesT},
-	}
-	callbackArgs = abi.Arguments{
-		{Name: "response", Type: bytesT},
-		{Name: "extraData", Type: bytesT},
-	}
+var callbackArgs = abi.Arguments{
+	{Name: "response", Type: abiutil.Type("bytes")},
+	{Name: "extraData", Type: abiutil.Type("bytes")},
 }
 
 // OffchainLookup is a decoded OffchainLookup revert.
@@ -179,7 +172,7 @@ func Call(ctx context.Context, backend Caller, to common.Address, data []byte, o
 // (selector + ABI-encoded args). It returns false if the data does not start
 // with the OffchainLookup selector.
 func DecodeOffchainLookup(revert []byte) (*OffchainLookup, bool) {
-	if len(revert) < 4 || !bytes.Equal(revert[:4], offchainLookupSelector) {
+	if len(revert) < 4 || [4]byte(revert[:4]) != offchainLookupSelector {
 		return nil, false
 	}
 	values, err := offchainLookupArgs.Unpack(revert[4:])
@@ -219,37 +212,11 @@ func DecodeOffchainLookup(revert []byte) (*OffchainLookup, bool) {
 // CallContract error. Backends expose the revert data via the rpc.DataError
 // interface; geth and ethclient both satisfy it.
 func decodeOffchainLookup(err error) (*OffchainLookup, bool) {
-	if err == nil {
-		return nil, false
-	}
-	type dataError interface{ ErrorData() interface{} }
-	var de dataError
-	if !errors.As(err, &de) {
-		return nil, false
-	}
-	revert, ok := normalizeErrorData(de.ErrorData())
+	data, ok := revert.Data(err)
 	if !ok {
 		return nil, false
 	}
-	return DecodeOffchainLookup(revert)
-}
-
-// normalizeErrorData accepts the various concrete types go-ethereum's
-// rpc.DataError implementers return for ErrorData(): a 0x-prefixed hex
-// string (the JSON-RPC case) or raw bytes (mocked / wrapped backends).
-func normalizeErrorData(v interface{}) ([]byte, bool) {
-	switch d := v.(type) {
-	case string:
-		raw, err := hex.DecodeString(strings.TrimPrefix(d, "0x"))
-		if err != nil {
-			return nil, false
-		}
-		return raw, true
-	case []byte:
-		return d, true
-	default:
-		return nil, false
-	}
+	return DecodeOffchainLookup(data)
 }
 
 func encodeCallback(selector [4]byte, response, extraData []byte) ([]byte, error) {
@@ -374,7 +341,7 @@ func queryGateway(ctx context.Context, client *http.Client, url, sender, data st
 	defer resp.Body.Close()
 	bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, MaxGatewayBodyBytes))
 	if err != nil {
-		return nil, resp.StatusCode, err
+		return nil, resp.StatusCode, fmt.Errorf("ccipread: gateway %s: read body: %w", url, err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, resp.StatusCode, &GatewayHTTPError{
