@@ -185,12 +185,18 @@ func (u *UniversalResolver) Records(ctx context.Context, name string, req Record
 			if len(values) != 2 {
 				return errors.New("unexpected ABI output arity")
 			}
-			ct, _ := values[0].(*big.Int)
-			raw, _ := values[1].([]byte)
+			ct, ok := values[0].(*big.Int)
+			if !ok {
+				return errors.New("ABI content type has unexpected type")
+			}
+			raw, ok := values[1].([]byte)
+			if !ok {
+				return errors.New("ABI data has unexpected type")
+			}
 			if len(raw) == 0 {
 				return nil
 			}
-			if ct != nil && ct.Uint64() == ABIContentTypeZlibJSON {
+			if ct.Uint64() == ABIContentTypeZlibJSON {
 				s, err := inflateJSON(raw)
 				if err != nil {
 					return err

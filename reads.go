@@ -235,13 +235,15 @@ func (u *UniversalResolver) NameRecord(ctx context.Context, name string) (string
 
 // dataSelector is keccak256("data(bytes32,string)")[:4] (ENSIP-24), which the
 // legacy PublicResolver ABI does not carry.
-var dataArgs, hasAddrArgs abi.Arguments
+var dataArgs, dataResultArgs, hasAddrArgs abi.Arguments
 
 func init() {
 	bytes32T, _ := abi.NewType("bytes32", "", nil)
 	stringT, _ := abi.NewType("string", "", nil)
+	bytesT, _ := abi.NewType("bytes", "", nil)
 	uint256T, _ := abi.NewType("uint256", "", nil)
 	dataArgs = abi.Arguments{{Type: bytes32T}, {Type: stringT}}
+	dataResultArgs = abi.Arguments{{Type: bytesT}}
 	hasAddrArgs = abi.Arguments{{Type: bytes32T}, {Type: uint256T}}
 }
 
@@ -265,12 +267,17 @@ func (u *UniversalResolver) Data(ctx context.Context, name, key string) ([]byte,
 	if err != nil || len(result) == 0 {
 		return nil, err
 	}
-	bytesT, _ := abi.NewType("bytes", "", nil)
-	values, err := abi.Arguments{{Type: bytesT}}.Unpack(result)
+	values, err := dataResultArgs.Unpack(result)
 	if err != nil {
 		return nil, fmt.Errorf("unpack data: %w", err)
 	}
-	out, _ := values[0].([]byte)
+	if len(values) != 1 {
+		return nil, errors.New("universal resolver: unexpected data output arity")
+	}
+	out, ok := values[0].([]byte)
+	if !ok {
+		return nil, errors.New("universal resolver: data value has unexpected type")
+	}
 	if len(out) == 0 {
 		return nil, nil
 	}
