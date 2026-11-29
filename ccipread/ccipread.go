@@ -68,9 +68,9 @@ func noRedirect(_ *http.Request, _ []*http.Request) error {
 	return http.ErrUseLastResponse
 }
 
-// offchainLookupSelector is the first 4 bytes of
-// keccak256("OffchainLookup(address,string[],bytes,bytes4,bytes)").
-var offchainLookupSelector = []byte{0x55, 0x6f, 0x18, 0x30}
+// offchainLookupSelector is the ERC-3668 OffchainLookup error selector,
+// 0x556f1830.
+var offchainLookupSelector = selectorOf("OffchainLookup(address,string[],bytes,bytes4,bytes)")
 
 // offchainLookupArgs is the ABI for the OffchainLookup error parameters,
 // used to decode the revert payload that follows the 4-byte selector.
@@ -180,7 +180,7 @@ func Call(ctx context.Context, backend Caller, to common.Address, data []byte, o
 // (selector + ABI-encoded args). It returns false if the data does not start
 // with the OffchainLookup selector.
 func DecodeOffchainLookup(revert []byte) (*OffchainLookup, bool) {
-	if len(revert) < 4 || !bytes.Equal(revert[:4], offchainLookupSelector) {
+	if len(revert) < 4 || [4]byte(revert[:4]) != offchainLookupSelector {
 		return nil, false
 	}
 	values, err := offchainLookupArgs.Unpack(revert[4:])
