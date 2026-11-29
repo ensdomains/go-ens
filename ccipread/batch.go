@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"sync"
 
+	"github.com/ensdomains/go-ens/v5/internal/abiutil"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
@@ -57,14 +58,16 @@ func init() {
 	if err != nil {
 		panic(err)
 	}
-	boolsT, _ := abi.NewType("bool[]", "", nil)
-	bytesArrT, _ := abi.NewType("bytes[]", "", nil)
-	uint16T, _ := abi.NewType("uint16", "", nil)
-	stringT, _ := abi.NewType("string", "", nil)
 	batchQueryArgs = abi.Arguments{{Name: "requests", Type: reqT}}
-	batchResultArgs = abi.Arguments{{Name: "failures", Type: boolsT}, {Name: "responses", Type: bytesArrT}}
-	httpErrorArgs = abi.Arguments{{Name: "status", Type: uint16T}, {Name: "message", Type: stringT}}
-	errorArgs = abi.Arguments{{Name: "message", Type: stringT}}
+	batchResultArgs = abi.Arguments{
+		{Name: "failures", Type: abiutil.Type("bool[]")},
+		{Name: "responses", Type: abiutil.Type("bytes[]")},
+	}
+	httpErrorArgs = abi.Arguments{
+		{Name: "status", Type: abiutil.Type("uint16")},
+		{Name: "message", Type: abiutil.Type("string")},
+	}
+	errorArgs = abi.Arguments{{Name: "message", Type: abiutil.Type("string")}}
 }
 
 type batchRequest struct {

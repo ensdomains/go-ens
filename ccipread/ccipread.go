@@ -24,13 +24,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ensdomains/go-ens/v5/internal/abiutil"
 	"github.com/ensdomains/go-ens/v5/internal/revert"
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
-
-	"github.com/ensdomains/go-ens/v5/internal/revert"
 )
 
 // MaxRedirects bounds the number of OffchainLookup hops a single call may chain.
@@ -76,28 +75,19 @@ var offchainLookupSelector = selectorOf("OffchainLookup(address,string[],bytes,b
 
 // offchainLookupArgs is the ABI for the OffchainLookup error parameters,
 // used to decode the revert payload that follows the 4-byte selector.
-var offchainLookupArgs abi.Arguments
+var offchainLookupArgs = abi.Arguments{
+	{Name: "sender", Type: abiutil.Type("address")},
+	{Name: "urls", Type: abiutil.Type("string[]")},
+	{Name: "callData", Type: abiutil.Type("bytes")},
+	{Name: "callbackFunction", Type: abiutil.Type("bytes4")},
+	{Name: "extraData", Type: abiutil.Type("bytes")},
+}
 
 // callbackArgs is the ABI for the callback signature
 // callbackFunction(bytes response, bytes extraData).
-var callbackArgs abi.Arguments
-
-func init() {
-	addrT, _ := abi.NewType("address", "", nil)
-	stringArrT, _ := abi.NewType("string[]", "", nil)
-	bytesT, _ := abi.NewType("bytes", "", nil)
-	bytes4T, _ := abi.NewType("bytes4", "", nil)
-	offchainLookupArgs = abi.Arguments{
-		{Name: "sender", Type: addrT},
-		{Name: "urls", Type: stringArrT},
-		{Name: "callData", Type: bytesT},
-		{Name: "callbackFunction", Type: bytes4T},
-		{Name: "extraData", Type: bytesT},
-	}
-	callbackArgs = abi.Arguments{
-		{Name: "response", Type: bytesT},
-		{Name: "extraData", Type: bytesT},
-	}
+var callbackArgs = abi.Arguments{
+	{Name: "response", Type: abiutil.Type("bytes")},
+	{Name: "extraData", Type: abiutil.Type("bytes")},
 }
 
 // OffchainLookup is a decoded OffchainLookup revert.

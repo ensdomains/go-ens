@@ -13,6 +13,7 @@ import (
 	"math/big"
 
 	"github.com/ensdomains/go-ens/v5/contracts/v1/resolver"
+	"github.com/ensdomains/go-ens/v5/internal/abiutil"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 )
@@ -235,17 +236,11 @@ func (u *UniversalResolver) NameRecord(ctx context.Context, name string) (string
 
 // dataSelector is keccak256("data(bytes32,string)")[:4] (ENSIP-24), which the
 // legacy PublicResolver ABI does not carry.
-var dataArgs, dataResultArgs, hasAddrArgs abi.Arguments
-
-func init() {
-	bytes32T, _ := abi.NewType("bytes32", "", nil)
-	stringT, _ := abi.NewType("string", "", nil)
-	bytesT, _ := abi.NewType("bytes", "", nil)
-	uint256T, _ := abi.NewType("uint256", "", nil)
-	dataArgs = abi.Arguments{{Type: bytes32T}, {Type: stringT}}
-	dataResultArgs = abi.Arguments{{Type: bytesT}}
-	hasAddrArgs = abi.Arguments{{Type: bytes32T}, {Type: uint256T}}
-}
+var (
+	dataArgs       = abiutil.Args("bytes32", "string")
+	hasAddrArgs    = abiutil.Args("bytes32", "uint256")
+	dataResultArgs = abiutil.Args("bytes")
+)
 
 var (
 	dataSelector    = selectorOf("data(bytes32,string)")

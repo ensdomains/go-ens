@@ -15,7 +15,7 @@ import (
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/permissionedregistry"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/verifiablefactory"
-	"github.com/ethereum/go-ethereum/accounts/abi"
+	"github.com/ensdomains/go-ens/v5/internal/abiutil"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
@@ -47,17 +47,10 @@ func RandomSalt() (*big.Int, error) {
 	return new(big.Int).SetBytes(b[:]), nil
 }
 
-var saltArgs abi.Arguments
-
-func init() {
-	b32, _ := abi.NewType("bytes32", "", nil)
-	addr, _ := abi.NewType("address", "", nil)
-	u, _ := abi.NewType("uint256", "", nil)
-	saltArgs = abi.Arguments{{Type: b32}, {Type: addr}, {Type: u}}
-	registrySaltArgs = abi.Arguments{{Type: b32}, {Type: b32}, {Type: u}}
-}
-
-var registrySaltArgs abi.Arguments
+var (
+	saltArgs         = abiutil.Args("bytes32", "address", "uint256")
+	registrySaltArgs = abiutil.Args("bytes32", "bytes32", "uint256")
+)
 
 // UserRegistrySalt is the deterministic salt convention of the ENS
 // deployment scripts for the registry of a name:

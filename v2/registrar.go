@@ -17,7 +17,7 @@ import (
 
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/ethregistrar"
-	"github.com/ethereum/go-ethereum/accounts/abi"
+	"github.com/ensdomains/go-ens/v5/internal/abiutil"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
@@ -50,26 +50,7 @@ type Commitment struct {
 	Referrer    [32]byte
 }
 
-var commitmentArgs abi.Arguments
-
-func init() {
-	mk := func(t string) abi.Type {
-		typ, err := abi.NewType(t, "", nil)
-		if err != nil {
-			panic(err)
-		}
-		return typ
-	}
-	commitmentArgs = abi.Arguments{
-		{Type: mk("string")},
-		{Type: mk("address")},
-		{Type: mk("bytes32")},
-		{Type: mk("address")},
-		{Type: mk("address")},
-		{Type: mk("uint64")},
-		{Type: mk("bytes32")},
-	}
-}
+var commitmentArgs = abiutil.Args("string", "address", "bytes32", "address", "address", "uint64", "bytes32")
 
 func durationSeconds(d time.Duration) uint64 {
 	if d <= 0 {

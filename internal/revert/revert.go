@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"strings"
 
+	"github.com/ensdomains/go-ens/v5/internal/abiutil"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/crypto"
 )
@@ -186,16 +187,9 @@ func (d *Decoder) TranslateData(data []byte) (error, bool) {
 var (
 	selError    = Selector("Error(string)")
 	selPanic    = Selector("Panic(uint256)")
-	argsString  abi.Arguments
-	argsUint256 abi.Arguments
+	argsString  = abiutil.Args("string")
+	argsUint256 = abiutil.Args("uint256")
 )
-
-func init() {
-	stringT, _ := abi.NewType("string", "", nil)
-	uintT, _ := abi.NewType("uint256", "", nil)
-	argsString = abi.Arguments{{Type: stringT}}
-	argsUint256 = abi.Arguments{{Type: uintT}}
-}
 
 // parseArgs builds abi.Arguments from the parameter list of a canonical
 // signature. Tuples are not supported; no ENS custom error uses them.

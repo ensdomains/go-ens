@@ -16,7 +16,7 @@ import (
 	"math/big"
 	"strconv"
 
-	"github.com/ethereum/go-ethereum/accounts/abi"
+	"github.com/ensdomains/go-ens/v5/internal/abiutil"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
 )
@@ -48,12 +48,7 @@ func selectorOf(sig string) [4]byte {
 // multicallSelector is keccak256("multicall(bytes[])")[:4].
 var multicallSelector = selectorOf("multicall(bytes[])")
 
-var bytesArrayArgs abi.Arguments
-
-func init() {
-	t, _ := abi.NewType("bytes[]", "", nil)
-	bytesArrayArgs = abi.Arguments{{Type: t}}
-}
+var bytesArrayArgs = abiutil.Args("bytes[]")
 
 // PackMulticall wraps several resolver profile calls into a single
 // multicall(bytes[]) payload suitable for Resolve.
