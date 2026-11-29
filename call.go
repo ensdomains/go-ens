@@ -60,8 +60,28 @@ func (c Call) CallMsg(from common.Address) ethereum.CallMsg {
 	return ethereum.CallMsg{From: from, To: &to, Data: c.Data, Value: c.Value}
 }
 
+// Gas margin added to an estimate. On a load-balanced RPC the node that
+// estimates can lag the chain, and a write estimated against state from
+// before a just-mined write can need more gas than estimated: each storage
+// slot the stale estimate saw as unchanged costs about 20,000 more. A
+// percentage alone does not cover that (revoking a just-granted resolver
+// role needs 1.7 times its stale estimate), so the margin has a fixed part.
+// Unused gas is not charged.
+const (
+	gasMarginPercent = 25
+	gasMarginFixed   = 50_000
+)
+
+// withGasMargin returns estimate plus the gas margin.
+func withGasMargin(estimate uint64) uint64 {
+	return estimate + estimate*gasMarginPercent/100 + gasMarginFixed
+}
+
 // Send signs and submits the call. Gas estimation reverts surface as typed
-// errors. opts.Value, if set, overrides call.Value.
+// errors. opts.Value, if set, overrides call.Value. When opts.GasLimit is
+// zero the estimate is raised by 25% plus 50,000 gas so that an estimate
+// from a lagging RPC node does not leave the transaction short of gas; set
+// opts.GasLimit to send with an exact limit.
 func (c *Client) Send(opts *bind.TransactOpts, call Call) (*types.Transaction, error) {
 	if opts == nil {
 		return nil, errors.New("ens: nil transact opts")
@@ -69,6 +89,19 @@ func (c *Client) Send(opts *bind.TransactOpts, call Call) (*types.Transaction, e
 	o := *opts
 	if o.Value == nil {
 		o.Value = call.Value
+	}
+	if o.GasLimit == 0 {
+		ctx := o.Context
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		msg := call.CallMsg(o.From)
+		msg.Value = o.Value
+		estimate, err := c.backend.EstimateGas(ctx, msg)
+		if err != nil {
+			return nil, call.Decode(fmt.Errorf("estimate gas: %w", err))
+		}
+		o.GasLimit = withGasMargin(estimate)
 	}
 	contract := bind.NewBoundContract(call.To, abiEmpty, c.backend, c.backend, c.backend)
 	tx, err := contract.RawTransact(&o, call.Data)
