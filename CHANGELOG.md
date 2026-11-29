@@ -13,6 +13,10 @@ ENS v2 support. The library now speaks the hierarchical v2 registries, the ERC-2
 
 This is a breaking major version relative to [v4.0.0](https://github.com/ensdomains/go-ens/releases/tag/v4.0.0).
 
+### Changes since v5.0.0-rc.4
+
+- **Fixed:** `Registrar.Register`, `Client.Renew` and `Client.RenewBatch` no longer fail right after an ERC-20 approve on a load-balanced RPC whose nodes lag. The payment pre-flight re-reads a short allowance or balance three times, two seconds apart, and a gas estimate that reverts with the token's allowance or balance error after the pre-flight passed is retried the same way (nothing is sent until the estimate succeeds). A genuine shortfall now takes about six seconds to report; bound `ctx` to fail sooner. `InsufficientAllowanceError` and `InsufficientBalanceError` decoded from a token revert now carry the token address.
+
 ### Changes since v5.0.0-rc.3
 
 - **Fixed:** offchain (CCIP-Read) names now resolve fully through `UniversalResolverV2`. It batches offchain lookups and asks the client to run the batch itself (`x-batch-gateway:true`); `ccipread` now does so, as viem and ethers do, so `Records` and `ResolveAddress` work for Basenames, `cb.id`, `uni.eth` and other offchain names, which failed in rc.3. `ccipread.LocalBatchGatewayURL` names the URL; nested batches are limited to two levels.

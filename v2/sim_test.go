@@ -33,6 +33,7 @@ import (
 // transfer the name.
 func TestSimulatedEndToEnd(t *testing.T) {
 	defer v2.SetCommitmentPollingForTest(5*time.Millisecond, 50*time.Millisecond)()
+	defer v2.SetPaymentPollingForTest(time.Millisecond, 3)()
 	chain := simchain.New(t)
 	ctx := context.Background()
 	c := v2.NewClient(chain.ENS)

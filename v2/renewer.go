@@ -296,7 +296,7 @@ func (c *Client) Renew(ctx context.Context, opts *bind.TransactOpts, rd RenewDat
 	if err := c.checkPayment(ctx, token, opts.From, renewer.Address(), amount); err != nil {
 		return nil, err
 	}
-	return renewer.Renew(opts, rd, token)
+	return c.sendPaid(ctx, token, func() (*types.Transaction, error) { return renewer.Renew(opts, rd, token) })
 }
 
 // RenewBatch renews several labels that all route to the same renewer. It
@@ -326,5 +326,5 @@ func (c *Client) RenewBatch(ctx context.Context, opts *bind.TransactOpts, rds []
 	if err := c.checkPayment(ctx, token, opts.From, renewer.Address(), total); err != nil {
 		return nil, err
 	}
-	return renewer.RenewBatch(opts, rds, token)
+	return c.sendPaid(ctx, token, func() (*types.Transaction, error) { return renewer.RenewBatch(opts, rds, token) })
 }

@@ -15,3 +15,11 @@ func SetCommitmentPollingForTest(interval, visibility time.Duration) func() {
 	commitmentPollInterval, commitmentVisibilityTimeout = interval, visibility
 	return func() { commitmentPollInterval, commitmentVisibilityTimeout = pi, vt }
 }
+
+// SetPaymentPollingForTest shortens the payment-visibility polling and
+// returns a function that restores it.
+func SetPaymentPollingForTest(interval time.Duration, retries int) func() {
+	pi, pr := paymentPollInterval, paymentVisibilityRetries
+	paymentPollInterval, paymentVisibilityRetries = interval, retries
+	return func() { paymentPollInterval, paymentVisibilityRetries = pi, pr }
+}

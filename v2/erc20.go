@@ -8,9 +8,11 @@ package v2
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/big"
 	"strings"
+	"time"
 
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/erc20"
@@ -97,11 +99,87 @@ func (c *Client) CheckPayment(ctx context.Context, token, payer, spender common.
 	}, nil
 }
 
-// checkPayment is CheckPayment as a pre-flight that returns typed errors.
+// Payment visibility. On a load-balanced RPC the node that answers a read or
+// a gas estimate can be a block or two behind the one that mined an approve
+// (or a token transfer), so a sufficient allowance or balance can read as too
+// low for a few seconds.
+var (
+	paymentPollInterval = 2 * time.Second
+	// paymentVisibilityRetries is how many extra attempts the payment
+	// pre-flight and the send make before reporting a shortfall.
+	paymentVisibilityRetries = 3
+)
+
+// isPaymentShortfall reports an allowance or balance that is too low.
+func isPaymentShortfall(err error) bool {
+	return errors.Is(err, ErrInsufficientAllowance) || errors.Is(err, ErrInsufficientBalance)
+}
+
+// waitPaymentPoll waits one payment poll interval or until ctx is done.
+func waitPaymentPoll(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(paymentPollInterval):
+		return nil
+	}
+}
+
+// checkPayment is CheckPayment as a pre-flight that returns typed errors. A
+// shortfall is re-read paymentVisibilityRetries times, paymentPollInterval
+// apart, before it is reported, so an approve mined just before the call is
+// not refused because of RPC lag. A genuine shortfall therefore takes a few
+// seconds to report; bound ctx to fail sooner.
 func (c *Client) checkPayment(ctx context.Context, token, payer, spender common.Address, required *big.Int) error {
 	if payer == (common.Address{}) {
 		return nil // no sender to check against (for example building offline)
 	}
+	for attempt := 0; ; attempt++ {
+		err := c.checkPaymentOnce(ctx, token, payer, spender, required)
+		if !isPaymentShortfall(err) || attempt >= paymentVisibilityRetries {
+			return err
+		}
+		if err := waitPaymentPoll(ctx); err != nil {
+			return err
+		}
+	}
+}
+
+// sendPaid sends a call that pulls token from the sender. When the gas
+// estimate fails with the token's allowance or balance error although the
+// pre-flight saw enough, the estimating node is lagging; nothing was sent
+// (the estimate precedes signing), so the send is retried. Decoded token
+// errors do not name the token, so it is filled in.
+func (c *Client) sendPaid(ctx context.Context, token common.Address, send func() (*types.Transaction, error)) (*types.Transaction, error) {
+	for attempt := 0; ; attempt++ {
+		tx, err := send()
+		if err == nil {
+			return tx, nil
+		}
+		if !isPaymentShortfall(err) || attempt >= paymentVisibilityRetries {
+			return nil, withPaymentToken(err, token)
+		}
+		if err := waitPaymentPoll(ctx); err != nil {
+			return nil, err
+		}
+	}
+}
+
+// withPaymentToken sets the token on a decoded allowance or balance error
+// that does not carry one.
+func withPaymentToken(err error, token common.Address) error {
+	var allowance *InsufficientAllowanceError
+	if errors.As(err, &allowance) && allowance.Token == (common.Address{}) {
+		allowance.Token = token
+	}
+	var balance *InsufficientBalanceError
+	if errors.As(err, &balance) && balance.Token == (common.Address{}) {
+		balance.Token = token
+	}
+	return err
+}
+
+func (c *Client) checkPaymentOnce(ctx context.Context, token, payer, spender common.Address, required *big.Int) error {
 	chk, err := c.CheckPayment(ctx, token, payer, spender, required)
 	if err != nil {
 		return err

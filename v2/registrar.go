@@ -507,7 +507,7 @@ func (r *Registrar) Register(ctx context.Context, opts *bind.TransactOpts, p Reg
 	if err != nil {
 		return nil, err
 	}
-	return r.client.send(opts, call)
+	return r.client.sendPaid(ctx, price.Token, func() (*types.Transaction, error) { return r.client.send(opts, call) })
 }
 
 // RegistrationResult is decoded from the NameRegistered event.
