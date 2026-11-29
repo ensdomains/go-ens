@@ -14,6 +14,7 @@ import (
 
 	"github.com/ensdomains/go-ens/v5/contracts/v1/resolver"
 	"github.com/ensdomains/go-ens/v5/internal/abiutil"
+	"github.com/ensdomains/go-ens/v5/internal/revert"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 )
@@ -243,8 +244,8 @@ var (
 )
 
 var (
-	dataSelector    = selectorOf("data(bytes32,string)")
-	hasAddrSelector = selectorOf("hasAddr(bytes32,uint256)")
+	dataSelector    = revert.Selector("data(bytes32,string)")
+	hasAddrSelector = revert.Selector("hasAddr(bytes32,uint256)")
 )
 
 // Data resolves an ENSIP-24 data(bytes32,string) record. An unset record

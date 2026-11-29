@@ -43,10 +43,15 @@ func NewCall(to common.Address, data []byte, value *big.Int, decoder *revert.Dec
 // Decode translates a revert error from this call into a typed error,
 // returning err unchanged when it carries no recognised payload.
 func (c Call) Decode(err error) error {
-	if c.decoder != nil {
-		return c.decoder.Translate(err)
+	return decoderOrDefault(c.decoder).Translate(err)
+}
+
+// decoderOrDefault returns d, or the UniversalResolver decoder when d is nil.
+func decoderOrDefault(d *revert.Decoder) *revert.Decoder {
+	if d != nil {
+		return d
 	}
-	return urDecoder.Translate(err)
+	return urDecoder
 }
 
 // CallMsg converts the call into an ethereum.CallMsg from the given sender.
@@ -102,10 +107,7 @@ func (c *Client) ExplainFailedTx(ctx context.Context, tx *types.Transaction, rec
 	if err == nil {
 		return nil
 	}
-	if decoder != nil {
-		return decoder.Translate(err)
-	}
-	return urDecoder.Translate(err)
+	return decoderOrDefault(decoder).Translate(err)
 }
 
 // WaitMinedOK waits for tx to be mined and returns an error if it failed.

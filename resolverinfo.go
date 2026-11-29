@@ -176,7 +176,7 @@ func (c *Client) resolverFamily(ctx context.Context, addr common.Address) (Resol
 	return ResolverFamilyUnknown, nil
 }
 
-var supportsInterfaceSelector = selectorOf("supportsInterface(bytes4)")
+var supportsInterfaceSelector = revert.Selector("supportsInterface(bytes4)")
 
 // supportsInterface runs an ERC-165 probe. A revert, or an answer shorter
 // than one word (an account without code, or a contract without ERC-165

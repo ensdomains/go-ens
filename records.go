@@ -17,8 +17,8 @@ import (
 	"strconv"
 
 	"github.com/ensdomains/go-ens/v5/internal/abiutil"
+	"github.com/ensdomains/go-ens/v5/internal/revert"
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/crypto"
 )
 
 // inflateJSON decompresses a zlib-compressed ABI record.
@@ -37,16 +37,10 @@ func inflateJSON(data []byte) (string, error) {
 
 // Selector returns the 4-byte function or error selector of a canonical
 // signature such as "addr(bytes32)".
-func Selector(sig string) [4]byte { return selectorOf(sig) }
-
-func selectorOf(sig string) [4]byte {
-	var s [4]byte
-	copy(s[:], crypto.Keccak256([]byte(sig))[:4])
-	return s
-}
+func Selector(sig string) [4]byte { return revert.Selector(sig) }
 
 // multicallSelector is keccak256("multicall(bytes[])")[:4].
-var multicallSelector = selectorOf("multicall(bytes[])")
+var multicallSelector = revert.Selector("multicall(bytes[])")
 
 var bytesArrayArgs = abiutil.Args("bytes[]")
 
