@@ -349,7 +349,7 @@ func queryGateway(ctx context.Context, client *http.Client, url, sender, data st
 	defer resp.Body.Close()
 	bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, MaxGatewayBodyBytes))
 	if err != nil {
-		return nil, resp.StatusCode, err
+		return nil, resp.StatusCode, fmt.Errorf("ccipread: gateway %s: read body: %w", url, err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, resp.StatusCode, &GatewayHTTPError{

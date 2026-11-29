@@ -54,7 +54,6 @@ func init() {
 	addr, _ := abi.NewType("address", "", nil)
 	u, _ := abi.NewType("uint256", "", nil)
 	saltArgs = abi.Arguments{{Type: b32}, {Type: addr}, {Type: u}}
-	_ = b32
 	registrySaltArgs = abi.Arguments{{Type: b32}, {Type: b32}, {Type: u}}
 }
 
