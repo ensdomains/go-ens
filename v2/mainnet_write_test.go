@@ -168,9 +168,10 @@ func TestMainnetWritePath(t *testing.T) {
 	require.NoError(t, err)
 	_, err = wait(ctx, tx)
 	require.NoError(t, err)
-	has, err := pr.HasRoles(ctx, scope.Resource(), v2.NewRoles(scope.Role()), delegate)
-	require.NoError(t, err)
-	require.True(t, has)
+	eventually(t, func() bool {
+		has, err := pr.HasRoles(ctx, scope.Resource(), v2.NewRoles(scope.Role()), delegate)
+		return err == nil && has
+	}, "delegate holds the scoped role")
 	hasRoot, err := pr.HasRootRoles(ctx, v2.NewRoles(scope.Role()), delegate)
 	require.NoError(t, err)
 	require.False(t, hasRoot)
@@ -278,8 +279,12 @@ func TestMainnetNameLifecycle(t *testing.T) {
 		id, err := reg.TokenID(ctx, label)
 		return err == nil && id.Cmp(idBefore) != 0
 	}, "token id regenerated after the grant")
-	chk, err := reg.CheckTransfer(ctx, label)
-	require.NoError(t, err)
+	var chk *v2.TransferCheck
+	eventually(t, func() bool {
+		var err error
+		chk, err = reg.CheckTransfer(ctx, label)
+		return err == nil && !chk.OnlyAssigneeStrict
+	}, "the delegate's role is visible to the transfer check")
 	t.Logf("check with a delegate: onlyAssignee=%v strict=%v safeOK=%v", chk.OnlyAssignee, chk.OnlyAssigneeStrict, chk.SafeTransferOK)
 	require.False(t, chk.OnlyAssigneeStrict)
 	nonce, err := livetest.MainnetRPC(t).PendingNonceAt(ctx, me)

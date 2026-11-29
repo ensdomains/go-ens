@@ -138,12 +138,14 @@ func TestSepoliaWritePath(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, label, res.Label)
 
-	addr, err := root.ResolveAddress(ctx, name)
-	require.NoError(t, err)
-	require.Equal(t, me, addr)
-	ms, err := root.MigrationStatus(ctx, name)
-	require.NoError(t, err)
-	require.Equal(t, ens.MigrationStateNativeV2, ms.State)
+	eventually(t, func() bool {
+		addr, err := root.ResolveAddress(ctx, name)
+		return err == nil && addr == me
+	}, "registered name resolves")
+	eventually(t, func() bool {
+		ms, err := root.MigrationStatus(ctx, name)
+		return err == nil && ms.State == ens.MigrationStateNativeV2
+	}, "registered name is native-v2")
 
 	// Primary name through the v1 reverse registrar (the EOA path).
 	rr, err := v1.NewClient(root).ReverseRegistrar()
@@ -182,9 +184,10 @@ func TestSepoliaWritePath(t *testing.T) {
 	require.NoError(t, err)
 	_, err = wait(ctx, tx)
 	require.NoError(t, err)
-	has, err := pr.HasRoles(ctx, scope.Resource(), v2.NewRoles(scope.Role()), delegate)
-	require.NoError(t, err)
-	require.True(t, has)
+	eventually(t, func() bool {
+		has, err := pr.HasRoles(ctx, scope.Resource(), v2.NewRoles(scope.Role()), delegate)
+		return err == nil && has
+	}, "delegate holds the scoped role")
 	hasRoot, err := pr.HasRootRoles(ctx, v2.NewRoles(scope.Role()), delegate)
 	require.NoError(t, err)
 	require.False(t, hasRoot)
@@ -192,9 +195,10 @@ func TestSepoliaWritePath(t *testing.T) {
 	require.NoError(t, err)
 	_, err = wait(ctx, tx)
 	require.NoError(t, err)
-	has, err = pr.HasRoles(ctx, scope.Resource(), v2.NewRoles(scope.Role()), delegate)
-	require.NoError(t, err)
-	require.False(t, has)
+	eventually(t, func() bool {
+		has, err := pr.HasRoles(ctx, scope.Resource(), v2.NewRoles(scope.Role()), delegate)
+		return err == nil && !has
+	}, "scoped role revoked")
 
 	// Records: set, link to the default record (clears), set again.
 	tx, err = pr.SetRecords(opts, name, v2.RecordSet{Texts: map[string]string{"description": "go-ens sepolia"}})
@@ -290,13 +294,14 @@ func TestSepoliaRenewReservedV1(t *testing.T) {
 	require.Len(t, renewals, 1)
 	require.Equal(t, st.Expiry.Add(duration), renewals[0].NewExpiry)
 
-	after, err := c.ETHRegistry().State(ctx, label)
-	require.NoError(t, err)
-	require.Equal(t, v2.StatusReserved, after.Status, "renewal keeps the reservation")
-	require.Equal(t, st.Expiry.Add(duration), after.Expiry)
-	v1After, err := br.Expiry(label + ".eth")
-	require.NoError(t, err)
-	require.Equal(t, 0, new(big.Int).Sub(v1After, v1Before).Cmp(big.NewInt(int64(duration/time.Second))), "v1 registrar expiry extended too")
+	eventually(t, func() bool {
+		after, err := c.ETHRegistry().State(ctx, label)
+		return err == nil && after.Status == v2.StatusReserved && after.Expiry.Equal(st.Expiry.Add(duration))
+	}, "renewal extends the reservation and keeps it reserved")
+	eventually(t, func() bool {
+		v1After, err := br.Expiry(label + ".eth")
+		return err == nil && new(big.Int).Sub(v1After, v1Before).Cmp(big.NewInt(int64(duration/time.Second))) == 0
+	}, "v1 registrar expiry extended too")
 	t.Logf("renewed %s.eth by %s through ETHRenewerV1 for %s USDC base units", label, duration, amount)
 }
 
