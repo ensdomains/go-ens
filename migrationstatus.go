@@ -187,7 +187,7 @@ func (c *Client) MigrationStatus(ctx context.Context, name string) (*MigrationSt
 			return nil, err
 		}
 		return st, nil
-	default: // available
+	case registryStatusAvailable:
 		if state.Expiry == 0 {
 			st.State = MigrationStateUnknown
 			return st, nil
@@ -208,6 +208,8 @@ func (c *Client) MigrationStatus(ctx context.Context, name string) (*MigrationSt
 		}
 		st.State = MigrationStateAvailable
 		return st, nil
+	default:
+		return nil, fmt.Errorf("eth registry: unknown status %d for %q", state.Status, label)
 	}
 }
 

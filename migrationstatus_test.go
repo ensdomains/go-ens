@@ -92,3 +92,30 @@ func TestMigrationStatusWrappedInV1Grace(t *testing.T) {
 	require.False(t, st.Wrapped)
 	require.Equal(t, common.Address{}, st.Owner)
 }
+
+// TestMigrationStatusUnknownRegistryStatus checks that a registry status
+// outside AVAILABLE, RESERVED and REGISTERED is an error, not "available".
+func TestMigrationStatusUnknownRegistryStatus(t *testing.T) {
+	cfg := ens.MainnetConfig()
+	backend := &fakeBackend{}
+	getState := string(crypto.Keccak256([]byte("getState(uint256)"))[:4])
+	backend.answer = func(msg ethereum.CallMsg) ([]byte, error) {
+		switch {
+		case *msg.To == cfg.V2.ETHRegistry && string(msg.Data[:4]) == getState:
+			var out []byte
+			out = append(out, common32(big.NewInt(3))...) // no such status
+			out = append(out, common32(big.NewInt(time.Now().Add(-time.Hour).Unix()))...)
+			out = append(out, make([]byte, 32)...)
+			out = append(out, common32(big.NewInt(7))...)
+			out = append(out, common32(big.NewInt(7))...)
+			return out, nil
+		case *msg.To == cfg.V2.ETHRegistrar:
+			return common32(big.NewInt(28 * 24 * 3600)), nil
+		}
+		return nil, errors.New("unexpected call")
+	}
+	c, err := ens.NewClient(context.Background(), backend, ens.WithChainID(ens.ChainIDMainnet))
+	require.NoError(t, err)
+	_, err = c.MigrationStatus(context.Background(), "example.eth")
+	require.ErrorContains(t, err, "unknown status 3")
+}
