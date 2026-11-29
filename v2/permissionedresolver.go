@@ -56,29 +56,17 @@ func (r *PermissionedResolver) Resolve(ctx context.Context, name string, callDat
 	if err != nil {
 		return nil, err
 	}
-	out, err := r.view(ctx, resolverBinding.PackResolve(dnsName, callData))
-	if err != nil {
-		return nil, err
-	}
-	return resolverBinding.UnpackResolve(out)
+	return viewAs(ctx, r.client, r.addr, resolverBinding.PackResolve(dnsName, callData), resolverBinding.UnpackResolve)
 }
 
 // RecordID returns the record a node is linked to (0 means the default).
 func (r *PermissionedResolver) RecordID(ctx context.Context, node [32]byte) (*big.Int, error) {
-	out, err := r.view(ctx, resolverBinding.PackGetRecordId(node))
-	if err != nil {
-		return nil, err
-	}
-	return resolverBinding.UnpackGetRecordId(out)
+	return viewAs(ctx, r.client, r.addr, resolverBinding.PackGetRecordId(node), resolverBinding.UnpackGetRecordId)
 }
 
 // RecordCount returns how many records the resolver holds.
 func (r *PermissionedResolver) RecordCount(ctx context.Context) (*big.Int, error) {
-	out, err := r.view(ctx, resolverBinding.PackGetRecordCount())
-	if err != nil {
-		return nil, err
-	}
-	return resolverBinding.UnpackGetRecordCount(out)
+	return viewAs(ctx, r.client, r.addr, resolverBinding.PackGetRecordCount(), resolverBinding.UnpackGetRecordCount)
 }
 
 // Setters.
@@ -457,20 +445,12 @@ func (r *PermissionedResolver) RootRoles(ctx context.Context, account common.Add
 
 // HasRoles reports whether an account holds every role on a resource.
 func (r *PermissionedResolver) HasRoles(ctx context.Context, resource *big.Int, roles Roles, account common.Address) (bool, error) {
-	out, err := r.view(ctx, resolverBinding.PackHasRoles(resource, roles.Big(), account))
-	if err != nil {
-		return false, err
-	}
-	return resolverBinding.UnpackHasRoles(out)
+	return viewAs(ctx, r.client, r.addr, resolverBinding.PackHasRoles(resource, roles.Big(), account), resolverBinding.UnpackHasRoles)
 }
 
 // HasRootRoles reports whether an account holds every role resolver-wide.
 func (r *PermissionedResolver) HasRootRoles(ctx context.Context, roles Roles, account common.Address) (bool, error) {
-	out, err := r.view(ctx, resolverBinding.PackHasRootRoles(roles.Big(), account))
-	if err != nil {
-		return false, err
-	}
-	return resolverBinding.UnpackHasRootRoles(out)
+	return viewAs(ctx, r.client, r.addr, resolverBinding.PackHasRootRoles(roles.Big(), account), resolverBinding.UnpackHasRootRoles)
 }
 
 // BuildGrantRootRoles packs grantRootRoles(roles, account).

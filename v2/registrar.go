@@ -205,11 +205,7 @@ func (r *Registrar) Constants(ctx context.Context) (Constants, error) {
 
 // OracleAddress returns the oracle the registrar currently prices with.
 func (r *Registrar) OracleAddress(ctx context.Context) (common.Address, error) {
-	out, err := r.view(ctx, registrarBinding.PackRentPriceOracle())
-	if err != nil {
-		return common.Address{}, err
-	}
-	return registrarBinding.UnpackRentPriceOracle(out)
+	return viewAs(ctx, r.client, r.addr, registrarBinding.PackRentPriceOracle(), registrarBinding.UnpackRentPriceOracle)
 }
 
 // IsAvailable reports whether a label can be registered: it is neither
@@ -219,11 +215,7 @@ func (r *Registrar) IsAvailable(ctx context.Context, label string) (bool, error)
 	if err != nil {
 		return false, err
 	}
-	out, err := r.view(ctx, registrarBinding.PackIsAvailable(label))
-	if err != nil {
-		return false, err
-	}
-	return registrarBinding.UnpackIsAvailable(out)
+	return viewAs(ctx, r.client, r.addr, registrarBinding.PackIsAvailable(label), registrarBinding.UnpackIsAvailable)
 }
 
 // IsValid reports whether the oracle accepts the label (length and
@@ -265,11 +257,7 @@ func (r *Registrar) RenewPrice(ctx context.Context, label string, duration time.
 	if err != nil {
 		return nil, err
 	}
-	out, err := r.view(ctx, registrarBinding.PackGetRenewPrice(label, durationSeconds(duration), r.client.paymentToken(token)))
-	if err != nil {
-		return nil, err
-	}
-	return registrarBinding.UnpackGetRenewPrice(out)
+	return viewAs(ctx, r.client, r.addr, registrarBinding.PackGetRenewPrice(label, durationSeconds(duration), r.client.paymentToken(token)), registrarBinding.UnpackGetRenewPrice)
 }
 
 // IsRenewable reports whether this registrar can renew the label: it is
@@ -279,11 +267,7 @@ func (r *Registrar) IsRenewable(ctx context.Context, label string) (bool, error)
 	if err != nil {
 		return false, err
 	}
-	out, err := r.view(ctx, registrarBinding.PackIsRenewable(label))
-	if err != nil {
-		return false, err
-	}
-	return registrarBinding.UnpackIsRenewable(out)
+	return viewAs(ctx, r.client, r.addr, registrarBinding.PackIsRenewable(label), registrarBinding.UnpackIsRenewable)
 }
 
 // RemainingGracePeriod returns how long an expired name stays renewable.

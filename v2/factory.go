@@ -78,11 +78,7 @@ func OwnedResolverSalt(owner common.Address, version uint64) *big.Int {
 // PredictProxyAddress asks the factory for the address a deployer's salt
 // yields.
 func (f *Factory) PredictProxyAddress(ctx context.Context, deployer common.Address, salt *big.Int) (common.Address, error) {
-	out, err := f.client.view(ctx, f.addr, factoryBinding.PackPredictProxyAddress(deployer, salt))
-	if err != nil {
-		return common.Address{}, err
-	}
-	return factoryBinding.UnpackPredictProxyAddress(out)
+	return viewAs(ctx, f.client, f.addr, factoryBinding.PackPredictProxyAddress(deployer, salt), factoryBinding.UnpackPredictProxyAddress)
 }
 
 // VerifyContract returns the implementation behind a proxy the factory

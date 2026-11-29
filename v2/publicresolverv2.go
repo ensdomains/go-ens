@@ -50,11 +50,7 @@ func (r *PublicResolverV2) CanModifyName(ctx context.Context, name string, accou
 	if err != nil {
 		return false, err
 	}
-	out, err := r.view(ctx, publicResolverBinding.PackCanModifyName(n, account))
-	if err != nil {
-		return false, err
-	}
-	return publicResolverBinding.UnpackCanModifyName(out)
+	return viewAs(ctx, r.client, r.addr, publicResolverBinding.PackCanModifyName(n, account), publicResolverBinding.UnpackCanModifyName)
 }
 
 // IsApprovedFor reports whether delegate may write records for owner's name.
@@ -63,21 +59,13 @@ func (r *PublicResolverV2) IsApprovedFor(ctx context.Context, owner common.Addre
 	if err != nil {
 		return false, err
 	}
-	out, err := r.view(ctx, publicResolverBinding.PackIsApprovedFor(owner, n, delegate))
-	if err != nil {
-		return false, err
-	}
-	return publicResolverBinding.UnpackIsApprovedFor(out)
+	return viewAs(ctx, r.client, r.addr, publicResolverBinding.PackIsApprovedFor(owner, n, delegate), publicResolverBinding.UnpackIsApprovedFor)
 }
 
 // IsApprovedForAll reports whether operator may write records for all of
 // owner's names.
 func (r *PublicResolverV2) IsApprovedForAll(ctx context.Context, owner, operator common.Address) (bool, error) {
-	out, err := r.view(ctx, publicResolverBinding.PackIsApprovedForAll(owner, operator))
-	if err != nil {
-		return false, err
-	}
-	return publicResolverBinding.UnpackIsApprovedForAll(out)
+	return viewAs(ctx, r.client, r.addr, publicResolverBinding.PackIsApprovedForAll(owner, operator), publicResolverBinding.UnpackIsApprovedForAll)
 }
 
 // Approve lets delegate write records for one of the sender's names.
@@ -102,11 +90,7 @@ func (r *PublicResolverV2) Addr(ctx context.Context, name string) (common.Addres
 	if err != nil {
 		return common.Address{}, err
 	}
-	out, err := r.view(ctx, publicResolverBinding.PackAddr(n))
-	if err != nil {
-		return common.Address{}, err
-	}
-	return publicResolverBinding.UnpackAddr(out)
+	return viewAs(ctx, r.client, r.addr, publicResolverBinding.PackAddr(n), publicResolverBinding.UnpackAddr)
 }
 
 // MultiAddr returns the address record of a coin type.
@@ -115,11 +99,7 @@ func (r *PublicResolverV2) MultiAddr(ctx context.Context, name string, coinType 
 	if err != nil {
 		return nil, err
 	}
-	out, err := r.view(ctx, publicResolverBinding.PackAddr0(n, new(big.Int).SetUint64(coinType)))
-	if err != nil {
-		return nil, err
-	}
-	return publicResolverBinding.UnpackAddr0(out)
+	return viewAs(ctx, r.client, r.addr, publicResolverBinding.PackAddr0(n, new(big.Int).SetUint64(coinType)), publicResolverBinding.UnpackAddr0)
 }
 
 // Text returns a text record.
@@ -128,11 +108,7 @@ func (r *PublicResolverV2) Text(ctx context.Context, name, key string) (string, 
 	if err != nil {
 		return "", err
 	}
-	out, err := r.view(ctx, publicResolverBinding.PackText(n, key))
-	if err != nil {
-		return "", err
-	}
-	return publicResolverBinding.UnpackText(out)
+	return viewAs(ctx, r.client, r.addr, publicResolverBinding.PackText(n, key), publicResolverBinding.UnpackText)
 }
 
 // Contenthash returns the contenthash record.
@@ -141,11 +117,7 @@ func (r *PublicResolverV2) Contenthash(ctx context.Context, name string) ([]byte
 	if err != nil {
 		return nil, err
 	}
-	out, err := r.view(ctx, publicResolverBinding.PackContenthash(n))
-	if err != nil {
-		return nil, err
-	}
-	return publicResolverBinding.UnpackContenthash(out)
+	return viewAs(ctx, r.client, r.addr, publicResolverBinding.PackContenthash(n), publicResolverBinding.UnpackContenthash)
 }
 
 // Pubkey returns the public key record.
@@ -172,11 +144,7 @@ func (r *PublicResolverV2) RecordVersion(ctx context.Context, name string) (uint
 	if err != nil {
 		return 0, err
 	}
-	out, err := r.view(ctx, publicResolverBinding.PackRecordVersions(n))
-	if err != nil {
-		return 0, err
-	}
-	return publicResolverBinding.UnpackRecordVersions(out)
+	return viewAs(ctx, r.client, r.addr, publicResolverBinding.PackRecordVersions(n), publicResolverBinding.UnpackRecordVersions)
 }
 
 // Node-keyed setters.
