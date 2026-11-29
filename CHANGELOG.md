@@ -16,6 +16,7 @@ This is a breaking major version relative to [v4.0.0](https://github.com/ensdoma
 ### Changes since v5.0.0-rc.3
 
 - Development only, no library changes: golangci-lint v2.12.2 → v2.15.0, run by `make lint` through `go run` so it is always built with the installed Go. v2.12.2 could not lint under Go 1.27 (its `golang.org/x/tools` could not read Go 1.27 export data), which is why rc.3 pinned lint and generation to Go 1.26.11; that pin is gone. `.golangci.yml` disables `exhaustruct_v5` as well as the deprecated `exhaustruct`. CI lints on Go 1.26.x and stable.
+- RPC failures are returned as errors where rc.3 read them as a negative answer. `Client.WritableResolver` no longer treats a failed ERC-165 probe as "unsupported", which could classify a resolver as Unknown and writable. `v1.BaseRegistrar.PriorAuctionContract` no longer reads any error as "no prior registrar". `v1.Resolver.ABI` no longer returns `""` for any failed call. A revert keeps its old meaning in all three. `v1.Resolver.ABI` also refuses a zlib record that decompresses beyond 1 MiB. `MigrationStatus` returns an error for a `.eth` registry status other than AVAILABLE, RESERVED or REGISTERED. v1 controller and auction-registrar errors wrap their cause.
 
 ### Changes since v5.0.0-rc.2
 
