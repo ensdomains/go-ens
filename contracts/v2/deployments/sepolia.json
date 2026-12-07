@@ -1,41 +1,41 @@
 {
   "chainId": 11155111,
-  "ref": "b2a640dec5386593b31c848b640f63c20733ab3b",
+  "ref": "2d1a5f274e412234055768ee10aa4aeb09f380b9",
   "contracts": {
     "BatchRegistrar": {
-      "address": "0x4a4c8b7cdab6b19dc2cdb417cdb53a2ccbaf5322",
+      "address": "0xd8b9a9238df9b3624089dec79ddd2ebe43f668b9",
       "constructorArgs": {
-        "ethRegistry_": "0xD4eBcbBdF463C9c45784603Db0dDD499BC44A8B4",
+        "ethRegistry_": "0x8883AD83d864B980E4E59616064435a3E4e13Da0",
         "owner_": "0x84D3a426D4E12E955d1DF95db0B24fe26afE39D3"
       }
     },
     "BoxedENSURIRenderer": {
-      "address": "0x0f5b101b6fc626b9b210bb5e70f60f3dd9ca0d96",
+      "address": "0x22f0e42acc9e5348c7029bb2b43ddddd9bee16f6",
       "constructorArgs": {
         "owner_": "0x84D3a426D4E12E955d1DF95db0B24fe26afE39D3",
-        "renderer_": "0x4D7f0349DfFB8e7BeD9fFBA1B9e45f7ECBD4f0f8"
+        "renderer_": "0xE0e7b79388A30Dfc4B7c32Dc6e9679bE35a732b7"
       }
     },
     "ContractNamer_Implementation": {
-      "address": "0x4b8263be7c522d8fb3fbca1f74b9c6e083b8d3e4"
+      "address": "0x4f4b7776329d683f8b38c11f387ec24ffe1e904e"
     },
     "ContractNamer_Proxy": {
-      "address": "0x606f2453484f4fa85b6e5fdb0e0bf777064bf9f3",
+      "address": "0x6f29ff272c31f69f2ae7f203b53aa078ff2059c5",
       "constructorArgs": {
         "_data": "0xc4d66de800000000000000000000000084d3a426d4e12e955d1df95db0b24fe26afe39d3",
-        "_logic": "0x4b8263BE7c522d8Fb3FBcA1F74B9C6e083B8D3e4"
+        "_logic": "0x4F4b7776329d683F8b38C11f387eC24Ffe1E904e"
       }
     },
     "DNSAliasResolver": {
-      "address": "0xe30c9374929de41b71b6fb999b945553f2194c5f",
+      "address": "0x9f86c1ae1a76b24c052d5a8600bd91b0e24e650b",
       "constructorArgs": {
         "batchGatewayProvider": "0xE4e7245716d12D0F6AeA01DFe0E635C43D7D083c",
-        "contractNamer": "0x606f2453484f4Fa85b6E5FDB0E0bf777064bf9F3",
-        "rootRegistry": "0xB458D6a3a77919449d03e7A6903C26827c1eC43f"
+        "contractNamer": "0x6f29fF272c31f69F2AE7F203B53Aa078ff2059c5",
+        "rootRegistry": "0x256E2630f8d137066320Be9c5cD8fa9766E428F0"
       }
     },
     "DNSSECGatewayProvider": {
-      "address": "0xd542a53982fdd0c456f02c5a54734c06073fa915",
+      "address": "0xc0f6d3f874ae97639895a4392c80aec3b1f25f1b",
       "constructorArgs": {
         "owner": "0x84D3a426D4E12E955d1DF95db0B24fe26afE39D3",
         "urls": [
@@ -44,33 +44,32 @@
       }
     },
     "DNSTLDResolver": {
-      "address": "0x0c9f5e9ae61165140b49919f0df13c0a6642e80d",
+      "address": "0x03c022ad16fac585aa876572dc57834dbfddb51f",
       "constructorArgs": {
         "batchGatewayProvider": "0xE4e7245716d12D0F6AeA01DFe0E635C43D7D083c",
-        "contractNamer": "0x606f2453484f4Fa85b6E5FDB0E0bf777064bf9F3",
-        "dnsTLDResolverV1": "0x179Be112b24Ad4cFC392eF8924DfA08C20Ad8583",
-        "dnssecOracle": "0xe62E4b6cE018Ad6e916fcC24545e20a33b9d8653",
+        "contractNamer": "0x6f29fF272c31f69F2AE7F203B53Aa078ff2059c5",
+        "dnssecOracle": "0xE634932Ea96ee07a3461C6C78968928A56bD39ec",
         "ensRegistryV1": "0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e",
-        "oracleGatewayProvider": "0xd542a53982FDd0c456F02c5a54734c06073fA915",
-        "rootRegistry": "0xB458D6a3a77919449d03e7A6903C26827c1eC43f"
+        "oracleGatewayProvider": "0xc0f6d3f874ae97639895A4392C80aEC3B1f25F1b",
+        "rootRegistry": "0x256E2630f8d137066320Be9c5cD8fa9766E428F0"
       }
     },
     "DNSTXTResolver": {
-      "address": "0x00263173b7de91594eb4140ad8dd3a723b8e4eb3",
+      "address": "0x132a93ab3088fa1afd9898d54473d8fe09e71d13",
       "constructorArgs": {
-        "contractNamer": "0x606f2453484f4Fa85b6E5FDB0E0bf777064bf9F3"
+        "contractNamer": "0x6f29fF272c31f69F2AE7F203B53Aa078ff2059c5"
       }
     },
     "DefaultReverseRegistrarAdapter": {
-      "address": "0x36f97328e843e37520cbf530e9402791c2754066",
+      "address": "0x5acba9ec61155bb73399fd10db66dd480419b9fa",
       "constructorArgs": {
-        "contractNamer": "0x606f2453484f4Fa85b6E5FDB0E0bf777064bf9F3",
+        "contractNamer": "0x6f29fF272c31f69F2AE7F203B53Aa078ff2059c5",
         "defaultReverseRegistrar": "0x4F382928805ba0e23B30cFB75fC9E848e82DFD47",
-        "standaloneHCAFactory": "0x6Bad0176236e97b346B5Dd13BCc8325B931EE8ab"
+        "standaloneHCAFactory": "0x28Fff1372621B49A54f21b68BAa77991BA7AbF5a"
       }
     },
     "ENSURIRenderer": {
-      "address": "0x4d7f0349dffb8e7bed9ffba1b9e45f7ecbd4f0f8",
+      "address": "0xe0e7b79388a30dfc4b7c32dc6e9679be35a732b7",
       "constructorArgs": {
         "afterRegistry": "/",
         "afterToken": ".json",
@@ -79,197 +78,189 @@
       }
     },
     "ENSV1Resolver": {
-      "address": "0x322b7581ca210a69c6d0e0d7c88a7688d2789cb0",
+      "address": "0x551480f1492c616526badad2c84ae3e13524c9f6",
       "constructorArgs": {
         "batchGatewayProvider": "0xE4e7245716d12D0F6AeA01DFe0E635C43D7D083c",
-        "contractNamer": "0x606f2453484f4Fa85b6E5FDB0E0bf777064bf9F3",
+        "contractNamer": "0x6f29fF272c31f69F2AE7F203B53Aa078ff2059c5",
         "registryV1": "0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e"
       }
     },
     "ENSV2Resolver": {
-      "address": "0x1cf3989ed3e5ec3cb1d731fc3777323813b61acf",
+      "address": "0x81cdbb344f99a3467f0c1e00a6a14b4998a68b11",
       "constructorArgs": {
         "batchGatewayProvider": "0xE4e7245716d12D0F6AeA01DFe0E635C43D7D083c",
-        "contractNamer": "0x606f2453484f4Fa85b6E5FDB0E0bf777064bf9F3",
+        "contractNamer": "0x6f29fF272c31f69F2AE7F203B53Aa078ff2059c5",
         "ethResolver": "0x60C7C2A24b5e86C38639Fd1586917a8FEF66a56d",
-        "rootRegistry": "0xB458D6a3a77919449d03e7A6903C26827c1eC43f"
+        "rootRegistry": "0x256E2630f8d137066320Be9c5cD8fa9766E428F0"
       }
     },
     "ETHRegistrar": {
-      "address": "0xf633e7fc17e2bbe0d0965d18ec1821dcb754a3d3",
+      "address": "0xcb652d346b20cddeccae9083bcf4b3a0a7999e4c",
       "constructorArgs": {
         "beneficiary": "0x84D3a426D4E12E955d1DF95db0B24fe26afE39D3",
-        "ethRegistry": "0xD4eBcbBdF463C9c45784603Db0dDD499BC44A8B4",
+        "ethRegistry": "0x8883AD83d864B980E4E59616064435a3E4e13Da0",
         "gracePeriod": 2419200,
         "maxCommitmentAge": 86400,
         "minCommitmentAge": 60,
         "minRegisterDuration": 2419200,
-        "oracle": "0x8196665D4ca7488B6474a9EC8E7d2719FB42263A",
+        "oracle": "0xf8Ab1Ff8590e48577AA37932efE504A68Af79998",
         "owner_": "0x84D3a426D4E12E955d1DF95db0B24fe26afE39D3"
       }
     },
     "ETHRegistry": {
-      "address": "0xd4ebcbbdf463c9c45784603db0ddd499bc44a8b4",
+      "address": "0x8883ad83d864b980e4e59616064435a3e4e13da0",
       "constructorArgs": {
-        "labelStore": "0xed8246FF02203a4d4cb262bD78bEAA7408A57cAE",
-        "roleBitmap": "452312848583266388373324183574235730989896496894242753832103786389058879744",
+        "labelStore": "0xE27bE035DF66c5B480f518b583A80B154A6d70a8",
+        "roleBitmap": "7689318425915528602346510746617229971840538186429336660264663699848114995456",
         "rootAccount": "0x84D3a426D4E12E955d1DF95db0B24fe26afE39D3"
       }
     },
     "ETHRenewerV1": {
-      "address": "0xf2ece44980778966b8a0fccb3a9e339440f6e045",
+      "address": "0x1deb5c9fbaeeaf507a812c955c62f456f439561c",
       "constructorArgs": {
         "beneficiary": "0x84D3a426D4E12E955d1DF95db0B24fe26afE39D3",
         "bonusPeriod": 5356801,
-        "ethRegistry": "0xD4eBcbBdF463C9c45784603Db0dDD499BC44A8B4",
+        "ethRegistry": "0x8883AD83d864B980E4E59616064435a3E4e13Da0",
         "gracePeriod": 2419200,
         "nameWrapper": "0x0635513f179D50A207757E05759CbD106d7dFcE8",
-        "oracle": "0x8196665D4ca7488B6474a9EC8E7d2719FB42263A",
+        "oracle": "0xf8Ab1Ff8590e48577AA37932efE504A68Af79998",
         "owner_": "0x84D3a426D4E12E955d1DF95db0B24fe26afE39D3",
         "wrappedController": "0xFED6a969AaA60E4961FCD3EBF1A2e8913ac65B72"
       }
     },
     "Graveyard": {
-      "address": "0xb58a90a39d13cce1d0e192b5da5c47640855b04d",
+      "address": "0x561645a7a1a12da2224fcafbce6f53ba12aa38d6",
       "constructorArgs": {
-        "contractNamer": "0x606f2453484f4Fa85b6E5FDB0E0bf777064bf9F3",
+        "contractNamer": "0x6f29fF272c31f69F2AE7F203B53Aa078ff2059c5",
         "nameWrapper": "0x0635513f179D50A207757E05759CbD106d7dFcE8"
       }
     },
     "HCAOwnerAndSessionValidator": {
-      "address": "0x4bf641590ab18e31b9f8789a3417a2620f860466",
+      "address": "0xd7b6f9a5778354791184ebdac88c68e8d737730a",
       "constructorArgs": {
-        "defaultReverseRegistrarHcaAdapter": "0x36f97328e843e37520cbF530e9402791c2754066",
-        "ethRegistry": "0xD4eBcbBdF463C9c45784603Db0dDD499BC44A8B4",
+        "defaultReverseRegistrarHcaAdapter": "0x5ACBA9eC61155bB73399fd10db66Dd480419B9Fa",
+        "ethRegistry": "0x8883AD83d864B980E4E59616064435a3E4e13Da0",
         "gasRefundPaymaster": "0x1d7df6Ddc7328Ac827EB4D7f171C60AFB7f9A599",
         "intentExecutor": "0x00000000005aD9ce1f5035FD62CA96CEf16AdAAF",
-        "permittedResolverImpl": "0x115eb53F0c60696633855F90b138178Fb40b2b2C",
-        "reverseRegistrarHcaAdapter": "0x56Bce5E727FAa9D237341Bb5B9E8a03D5919779d",
-        "verifiableFactory": "0xDa70306C98E97eCe36F997a21368e53298572991"
+        "permittedResolverImpl": "0x2D686e0a740E7bAE291e2eBb342f0222a1cCFE9c",
+        "reverseRegistrarHcaAdapter": "0xd882ee8e4FAE38eB6BA86dfb7C858c57a7548550",
+        "verifiableFactory": "0x85dd30ad2F0aB38a1e30512Ca086F2b64c37Ec2e"
       }
     },
     "HCAUpgradeSet": {
-      "address": "0xcde956d6e2949bc25a4273f93e0db6f68a1a6f34",
+      "address": "0xa927f37240538f30a60ff5dc721741a08c6babd4",
       "constructorArgs": {
         "rootAccount": "0x84D3a426D4E12E955d1DF95db0B24fe26afE39D3"
       }
     },
     "LabelStore": {
-      "address": "0xed8246ff02203a4d4cb262bd78beaa7408a57cae",
+      "address": "0xe27be035df66c5b480f518b583a80b154a6d70a8",
       "constructorArgs": {
-        "contractNamer": "0x606f2453484f4Fa85b6E5FDB0E0bf777064bf9F3"
+        "contractNamer": "0x6f29fF272c31f69F2AE7F203B53Aa078ff2059c5"
       }
     },
     "LockedMigrationController": {
-      "address": "0x6029a063d69b09d23c52a754a90e4fe43adac3a8",
-      "constructorArgs": {
-        "contractNamer": "0x606f2453484f4Fa85b6E5FDB0E0bf777064bf9F3",
-        "ethRegistry": "0xD4eBcbBdF463C9c45784603Db0dDD499BC44A8B4",
-        "graveyard": "0xB58A90a39D13CcE1D0E192B5da5c47640855B04D",
-        "nameWrapper": "0x0635513f179D50A207757E05759CbD106d7dFcE8",
-        "publicResolver": "0xdC4a563d00F5c3012b699794eB9e13A561Be386F",
-        "publicResolverSet": "0x5B2bd5208dac31905106d8e5a4973Ae1Cd7414F2",
-        "verifiableFactory": "0xDa70306C98E97eCe36F997a21368e53298572991",
-        "wrapperRegistryImpl": "0xBe768b63E5fBBFBB0Ae97E9064E0002dF8001880"
-      }
+      "address": "0x9d922711a70a824c56aeebf23cee08b016779d7f"
     },
     "ManagedUniversalResolverProxy": {
       "address": "0x6d80f2172cfdec5730fe683860c33d26fc42e6f1"
     },
     "MigrationHelper": {
-      "address": "0xa8f86ee5cdd28703bd876f3a8c10b1de70f36899",
+      "address": "0x20abfac81b953bf291422e167bd30de978c9a0af",
       "constructorArgs": {
-        "contractNamer": "0x606f2453484f4Fa85b6E5FDB0E0bf777064bf9F3",
-        "lockedController": "0x6029a063d69b09D23c52a754a90E4FE43aDac3A8",
-        "rootRegistry": "0xB458D6a3a77919449d03e7A6903C26827c1eC43f",
-        "standaloneHCAFactory": "0x6Bad0176236e97b346B5Dd13BCc8325B931EE8ab",
-        "unlockedController": "0x2a35B94DF22cc7354570be2284655E2CDC0e64A2"
+        "contractNamer": "0x6f29fF272c31f69F2AE7F203B53Aa078ff2059c5",
+        "lockedController": "0x9D922711A70A824c56aEeBF23CEe08b016779D7F",
+        "rootRegistry": "0x256E2630f8d137066320Be9c5cD8fa9766E428F0",
+        "standaloneHCAFactory": "0x28Fff1372621B49A54f21b68BAa77991BA7AbF5a",
+        "unlockedController": "0x2EF97622168416501795149d14Ca7c7ae9f5BD47"
       }
     },
     "MockDAI": {
-      "address": "0xf6fac8a58a0be13b9197f27c41b73162fe32572b",
+      "address": "0x2a1bbd2b307672e848de4b3de9360b0e3407155e",
       "constructorArgs": {
         "decimals_": 18,
         "symbol": "DAI"
       }
     },
     "MockUSDC": {
-      "address": "0x240b0316df57887dbbe58b586508b19e633a14aa",
+      "address": "0xf1ec463d35890e30a0cc58250db3d10da59966d6",
       "constructorArgs": {
         "decimals_": 6,
+        "maxSupply_": "100000000000000",
+        "mintLimit_": "10000000000",
         "symbol": "USDC"
       }
     },
     "PermissionedResolverImpl": {
-      "address": "0x115eb53f0c60696633855f90b138178fb40b2b2c",
+      "address": "0x2d686e0a740e7bae291e2ebb342f0222a1ccfe9c",
       "constructorArgs": {
         "namer": "0x84D3a426D4E12E955d1DF95db0B24fe26afE39D3"
       }
     },
     "PublicResolverSet": {
-      "address": "0x5b2bd5208dac31905106d8e5a4973ae1cd7414f2",
+      "address": "0xbec5cda9e4fa356680779ef7a7a94b7743a0a56e",
       "constructorArgs": {
         "rootAccount": "0x84D3a426D4E12E955d1DF95db0B24fe26afE39D3"
       }
     },
     "PublicResolverV2": {
-      "address": "0xdc4a563d00f5c3012b699794eb9e13a561be386f",
+      "address": "0x744da9061f3bfb2e4fbfbc76d312b590126b471c",
       "constructorArgs": {
-        "contractNamer": "0x606f2453484f4Fa85b6E5FDB0E0bf777064bf9F3",
+        "contractNamer": "0x6f29fF272c31f69F2AE7F203B53Aa078ff2059c5",
         "nameWrapper": "0x0635513f179D50A207757E05759CbD106d7dFcE8",
-        "rootRegistry": "0xB458D6a3a77919449d03e7A6903C26827c1eC43f"
+        "rootRegistry": "0x256E2630f8d137066320Be9c5cD8fa9766E428F0"
       }
     },
     "RegistryUpgradeSet": {
-      "address": "0xf0a6f68c28603bdf2881ca17476ee477c72cd2fe",
+      "address": "0xdd03050e430610faa55c0da52eb6577fa03279c3",
       "constructorArgs": {
         "rootAccount": "0x84D3a426D4E12E955d1DF95db0B24fe26afE39D3"
       }
     },
     "ReverseRegistrarAdapter": {
-      "address": "0x56bce5e727faa9d237341bb5b9e8a03d5919779d",
+      "address": "0xd882ee8e4fae38eb6ba86dfb7c858c57a7548550",
       "constructorArgs": {
-        "contractNamer": "0x606f2453484f4Fa85b6E5FDB0E0bf777064bf9F3",
+        "contractNamer": "0x6f29fF272c31f69F2AE7F203B53Aa078ff2059c5",
         "reverseRegistrar": "0xA0a1AbcDAe1a2a4A2EF8e9113Ff0e02DD81DC0C6",
-        "standaloneHCAFactory": "0x6Bad0176236e97b346B5Dd13BCc8325B931EE8ab"
+        "standaloneHCAFactory": "0x28Fff1372621B49A54f21b68BAa77991BA7AbF5a"
       }
     },
     "RootBatchRegistrar": {
-      "address": "0x4cdedc6b514a6bc9b64854dfe2d6849d5b1369a6",
+      "address": "0x4fb3a04e33f403bb2a9598091f73b72f3e6ef662",
       "constructorArgs": {
-        "ethRegistry_": "0xB458D6a3a77919449d03e7A6903C26827c1eC43f",
+        "ethRegistry_": "0x256E2630f8d137066320Be9c5cD8fa9766E428F0",
         "owner_": "0x84D3a426D4E12E955d1DF95db0B24fe26afE39D3"
       }
     },
     "RootRegistry": {
-      "address": "0xb458d6a3a77919449d03e7a6903c26827c1ec43f",
+      "address": "0x256e2630f8d137066320be9c5cd8fa9766e428f0",
       "constructorArgs": {
-        "labelStore": "0xed8246FF02203a4d4cb262bD78bEAA7408A57cAE",
-        "roleBitmap": "452312848583266388373324183574235730989896496894242753832103786389058945297",
+        "labelStore": "0xE27bE035DF66c5B480f518b583A80B154A6d70a8",
+        "roleBitmap": "7689318425915528602346510746617229971840538186429336660264663699848115061009",
         "rootAccount": "0x84D3a426D4E12E955d1DF95db0B24fe26afE39D3"
       }
     },
     "StandaloneHCAFactory": {
-      "address": "0x6bad0176236e97b346b5dd13bcc8325b931ee8ab",
+      "address": "0x28fff1372621b49a54f21b68baa77991ba7abf5a",
       "constructorArgs": {
         "owner_": "0x84D3a426D4E12E955d1DF95db0B24fe26afE39D3",
-        "verifiableFactory": "0xDa70306C98E97eCe36F997a21368e53298572991"
+        "verifiableFactory": "0x85dd30ad2F0aB38a1e30512Ca086F2b64c37Ec2e"
       }
     },
     "StandaloneHCAImplementation": {
-      "address": "0xc940e5c5bf263c0e097054aecf73826769a72cee",
+      "address": "0x33a32aecf5309da11d03bf21478e6b7c41d9f75e",
       "constructorArgs": {
-        "defaultValidator_": "0x4bF641590ab18E31B9F8789A3417A2620f860466",
+        "defaultValidator_": "0xD7B6F9a5778354791184EBdaC88C68e8D737730a",
         "entryPoint_": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
         "intentExecutor_": "0x00000000005aD9ce1f5035FD62CA96CEf16AdAAF",
-        "ownerRegistry_": "0x6Bad0176236e97b346B5Dd13BCc8325B931EE8ab",
+        "ownerRegistry_": "0x28Fff1372621B49A54f21b68BAa77991BA7AbF5a",
         "predecessorUpgradeSet_": "0x0000000000000000000000000000000000000000",
-        "upgradeSet_": "0xCde956D6E2949Bc25a4273F93E0db6f68A1a6f34",
+        "upgradeSet_": "0xA927f37240538F30A60ff5DC721741A08C6babd4",
         "validatorInitData_": "0x"
       }
     },
     "StandardRentPriceOracle": {
-      "address": "0x8196665d4ca7488b6474a9ec8e7d2719fb42263a",
+      "address": "0xf8ab1ff8590e48577aa37932efe504a68af79998",
       "constructorArgs": {
         "baseRatePerCp": [
           "0",
@@ -297,12 +288,12 @@
           {
             "denom": "1000000",
             "numer": "1",
-            "paymentToken": "0x240b0316Df57887DBBE58b586508b19e633a14aa"
+            "paymentToken": "0xF1ec463D35890E30A0cC58250DB3D10Da59966D6"
           },
           {
             "denom": "1",
             "numer": "1000000",
-            "paymentToken": "0xF6faC8A58a0BE13b9197f27C41B73162Fe32572b"
+            "paymentToken": "0x2a1Bbd2b307672E848De4b3de9360B0E3407155e"
           },
           {
             "denom": "1000000",
@@ -316,27 +307,45 @@
         "rootAccount": "0x84D3a426D4E12E955d1DF95db0B24fe26afE39D3"
       }
     },
-    "UniversalHelper": {
-      "address": "0xd453e5bdb62cc3bea84341b1e306319c8ffd7dfe",
+    "TemporaryDNSRegistrar": {
+      "address": "0x63f2e39ce06851185eba8cd85d7a2ca249a35d63",
       "constructorArgs": {
-        "contractNamer": "0x606f2453484f4Fa85b6E5FDB0E0bf777064bf9F3",
-        "rootRegistry": "0xB458D6a3a77919449d03e7A6903C26827c1eC43f"
+        "owner_": "0x84D3a426D4E12E955d1DF95db0B24fe26afE39D3",
+        "publicSuffixList": "0x378079741D25489F7c131968b3CEaf93614F02a7",
+        "resolver": "0x03c022AD16fAC585aa876572Dc57834DbFDdB51F",
+        "rootRegistry": "0x256E2630f8d137066320Be9c5cD8fa9766E428F0",
+        "tokenOwner": "0x84D3a426D4E12E955d1DF95db0B24fe26afE39D3"
+      }
+    },
+    "UniversalHelper": {
+      "address": "0x11965c28990f0004ee4bc83a00421bd6e1b8e4f1",
+      "constructorArgs": {
+        "contractNamer": "0x6f29fF272c31f69F2AE7F203B53Aa078ff2059c5",
+        "rootRegistry": "0x256E2630f8d137066320Be9c5cD8fa9766E428F0"
+      }
+    },
+    "UniversalResolverV1": {
+      "address": "0x1a5865c41a14a0865a5465d97c4c6168a12516d7",
+      "constructorArgs": {
+        "_batchGatewayProvider": "0xE4e7245716d12D0F6AeA01DFe0E635C43D7D083c",
+        "ens": "0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e",
+        "namer": "0x84D3a426D4E12E955d1DF95db0B24fe26afE39D3"
       }
     },
     "UniversalResolverV2": {
-      "address": "0x24e1d8e068620b647ca097f961a61055f4f42d72",
+      "address": "0x9dbc433205fb8611bd8a31d1b7d851e29a3e02ee",
       "constructorArgs": {
         "batchGatewayProvider": "0xE4e7245716d12D0F6AeA01DFe0E635C43D7D083c",
-        "contractNamer": "0x606f2453484f4Fa85b6E5FDB0E0bf777064bf9F3",
-        "rootRegistry": "0xB458D6a3a77919449d03e7A6903C26827c1eC43f"
+        "contractNamer": "0x6f29fF272c31f69F2AE7F203B53Aa078ff2059c5",
+        "rootRegistry": "0x256E2630f8d137066320Be9c5cD8fa9766E428F0"
       }
     },
     "UnlockedMigrationController": {
-      "address": "0x2a35b94df22cc7354570be2284655e2cdc0e64a2",
+      "address": "0x2ef97622168416501795149d14ca7c7ae9f5bd47",
       "constructorArgs": {
-        "contractNamer": "0x606f2453484f4Fa85b6E5FDB0E0bf777064bf9F3",
-        "ethRegistry": "0xD4eBcbBdF463C9c45784603Db0dDD499BC44A8B4",
-        "graveyard": "0xB58A90a39D13CcE1D0E192B5da5c47640855B04D",
+        "contractNamer": "0x6f29fF272c31f69F2AE7F203B53Aa078ff2059c5",
+        "ethRegistry": "0x8883AD83d864B980E4E59616064435a3E4e13Da0",
+        "graveyard": "0x561645a7A1a12DA2224FcaFbCE6f53BA12aA38D6",
         "nameWrapper": "0x0635513f179D50A207757E05759CbD106d7dFcE8"
       }
     },
@@ -344,31 +353,34 @@
       "address": "0xeeeeeeee14d718c2b47d9923deab1335e144eeee"
     },
     "UserRegistryImpl": {
-      "address": "0x0822d199699f0a9d378617817a1439663234a126",
+      "address": "0xfbf40d9eb1938c88609144c0307343a0ff42d1f1",
       "constructorArgs": {
-        "labelStore": "0xed8246FF02203a4d4cb262bD78bEAA7408A57cAE",
-        "namer": "0x606f2453484f4Fa85b6E5FDB0E0bf777064bf9F3",
-        "upgradeSet": "0xF0a6f68c28603bDF2881Ca17476Ee477C72cD2fE",
+        "labelStore": "0xE27bE035DF66c5B480f518b583A80B154A6d70a8",
+        "namer": "0x84D3a426D4E12E955d1DF95db0B24fe26afE39D3",
+        "upgradeSet": "0xDd03050e430610faA55c0DA52eb6577fA03279c3",
         "upgradeable": [],
-        "uriRenderer": "0x0f5B101b6Fc626b9b210bB5E70f60F3dd9cA0d96"
+        "uriRenderer": "0x22F0E42acC9E5348C7029bb2B43DDDDd9BeE16F6"
       }
     },
     "VerifiableFactory": {
-      "address": "0xda70306c98e97ece36f997a21368e53298572991"
+      "address": "0x85dd30ad2f0ab38a1e30512ca086f2b64c37ec2e"
     },
     "WrapperRegistryImpl": {
-      "address": "0xbe768b63e5fbbfbb0ae97e9064e0002df8001880",
+      "address": "0x5e3f47539c2f3792a8ebf71e420f957ddf07f5dc",
       "constructorArgs": {
-        "ensV1Resolver": "0x322B7581cA210a69c6D0e0D7c88a7688D2789Cb0",
-        "graveyard": "0xB58A90a39D13CcE1D0E192B5da5c47640855B04D",
-        "labelStore": "0xed8246FF02203a4d4cb262bD78bEAA7408A57cAE",
-        "nameWrapper": "0x0635513f179D50A207757E05759CbD106d7dFcE8",
-        "namer": "0x84D3a426D4E12E955d1DF95db0B24fe26afE39D3",
-        "publicResolver": "0xdC4a563d00F5c3012b699794eB9e13A561Be386F",
-        "publicResolverSet": "0x5B2bd5208dac31905106d8e5a4973Ae1Cd7414F2",
-        "upgradeSet": "0xF0a6f68c28603bDF2881Ca17476Ee477C72cD2fE",
-        "uriRenderer": "0x0f5B101b6Fc626b9b210bB5E70f60F3dd9cA0d96",
-        "verifiableFactory": "0xDa70306C98E97eCe36F997a21368e53298572991"
+        "ca": {
+          "ensV1Resolver": "0x551480F1492C616526BaDad2C84AE3E13524C9f6",
+          "graveyard": "0x561645a7A1a12DA2224FcaFbCE6f53BA12aA38D6",
+          "labelStore": "0xE27bE035DF66c5B480f518b583A80B154A6d70a8",
+          "nameWrapper": "0x0635513f179D50A207757E05759CbD106d7dFcE8",
+          "namer": "0x84D3a426D4E12E955d1DF95db0B24fe26afE39D3",
+          "publicResolver": "0x744dA9061F3Bfb2e4FBfBC76d312B590126b471C",
+          "publicResolverSet": "0xBEc5CDa9e4fA356680779Ef7a7A94b7743A0a56E",
+          "upgradeSet": "0xDd03050e430610faA55c0DA52eb6577fA03279c3",
+          "upgradeable": [],
+          "uriRenderer": "0x22F0E42acC9E5348C7029bb2B43DDDDd9BeE16F6",
+          "verifiableFactory": "0x85dd30ad2F0aB38a1e30512Ca086F2b64c37Ec2e"
+        }
       }
     }
   }

@@ -81,14 +81,48 @@ func (f *Factory) PredictProxyAddress(ctx context.Context, deployer common.Addre
 	return viewAs(ctx, f.client, f.addr, factoryBinding.PackPredictProxyAddress(deployer, salt), factoryBinding.UnpackPredictProxyAddress)
 }
 
-// VerifyContract returns the implementation behind a proxy the factory
-// deployed, or *VerificationFailedError.
+// VerifyContract returns the implementation behind a proxy this factory
+// deployed, or *VerificationFailedError. A proxy from an earlier factory is
+// unknown to it; Client.VerifyProxy checks those too.
 func (f *Factory) VerifyContract(ctx context.Context, proxy common.Address) (common.Address, error) {
 	impl, err := f.verifyContractRaw(ctx, proxy)
 	if err != nil {
 		return common.Address{}, DecodeRevert(err)
 	}
 	return impl, nil
+}
+
+// ProxyVerification is the result of Client.VerifyProxy.
+type ProxyVerification struct {
+	// Factory is the factory that deployed the proxy.
+	Factory common.Address
+	// Implementation is what that factory reports the proxy runs.
+	Implementation common.Address
+	// Legacy is true when Factory is one of
+	// ens.ChainConfig.LegacyVerifiableFactories. A legacy factory does not
+	// check the implementation after initialisation, so its answer is only
+	// as trustworthy as the account that deployed the proxy.
+	Legacy bool
+}
+
+// VerifyProxy asks the current factory, then each legacy one, whether it
+// deployed proxy. It returns *VerificationFailedError when none did.
+func (c *Client) VerifyProxy(ctx context.Context, proxy common.Address) (*ProxyVerification, error) {
+	factories := append([]common.Address{c.cfg.V2.VerifiableFactory}, c.cfg.LegacyVerifiableFactories...)
+	for i, addr := range factories {
+		if addr == (common.Address{}) {
+			continue
+		}
+		impl, err := c.FactoryAt(addr).VerifyContract(ctx, proxy)
+		if err == nil {
+			return &ProxyVerification{Factory: addr, Implementation: impl, Legacy: i > 0}, nil
+		}
+		var failed *VerificationFailedError
+		if !errors.As(err, &failed) {
+			return nil, err
+		}
+	}
+	return nil, &VerificationFailedError{Proxy: proxy}
 }
 
 // verifyContractRaw is VerifyContract with the backend's error undecoded.

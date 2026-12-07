@@ -105,6 +105,12 @@ type ChainConfig struct {
 	// address.
 	PaymentTokens       []PaymentToken
 	DefaultPaymentToken common.Address
+	// LegacyVerifiableFactories lists earlier VerifiableFactory deployments.
+	// They do not check that a proxy ends up on the implementation it was
+	// deployed with, so a proxy one of them vouches for is only as
+	// trustworthy as whoever deployed it. Proxies they deployed are not
+	// known to V2.VerifiableFactory.
+	LegacyVerifiableFactories []common.Address
 	// AffectedUserRegistryImpls lists earlier UserRegistry implementations
 	// affected by an upstream security advisory (contracts-v2
 	// GHSA-67r7-3h9v-xpwx, GHSA-m38m-f6mf-qm3f). Registries running one of

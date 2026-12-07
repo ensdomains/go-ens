@@ -10,13 +10,14 @@ import "github.com/ethereum/go-ethereum/common"
 
 // SepoliaConfig returns the Sepolia testnet configuration.
 //
-// v2 addresses come from contracts-v2 deployments/sepolia (the current
+// v2 addresses come from contracts-v2 deployments/sepolia (the fresh
+// deployment of 2026-12-07, which retired the 2026-10-01 one; it is the current
 // namespace; the dated directories beside it are immutable archives) and are
 // cross-checked by chains_test.go. The v1 set is taken from ensjs
 // clients/chain.ts, which is the only published source for it. Payment
 // tokens are the mock USDC and DAI the Sepolia oracle accepts, plus Circle USDC.
 func SepoliaConfig() ChainConfig {
-	usdc := common.HexToAddress("0x240b0316df57887dbbe58b586508b19e633a14aa")
+	usdc := common.HexToAddress("0xf1ec463d35890e30a0cc58250db3d10da59966d6")
 	return ChainConfig{
 		ChainID: ChainIDSepolia,
 		Name:    "sepolia",
@@ -37,45 +38,51 @@ func SepoliaConfig() ChainConfig {
 		V2: V2Contracts{
 			UniversalResolver:        common.HexToAddress(UniversalResolverContractAddress),
 			ManagedUniversalResolver: common.HexToAddress("0x6d80f2172cfdec5730fe683860c33d26fc42e6f1"),
-			UniversalResolverV2:      common.HexToAddress("0x24e1d8e068620b647ca097f961a61055f4f42d72"),
-			UniversalHelper:          common.HexToAddress("0xd453e5bdb62cc3bea84341b1e306319c8ffd7dfe"),
+			UniversalResolverV2:      common.HexToAddress("0x9dbc433205fb8611bd8a31d1b7d851e29a3e02ee"),
+			UniversalHelper:          common.HexToAddress("0x11965c28990f0004ee4bc83a00421bd6e1b8e4f1"),
 
-			RootRegistry:    common.HexToAddress("0xb458d6a3a77919449d03e7a6903c26827c1ec43f"),
-			ETHRegistry:     common.HexToAddress("0xd4ebcbbdf463c9c45784603db0ddd499bc44a8b4"),
-			ETHRegistrar:    common.HexToAddress("0xf633e7fc17e2bbe0d0965d18ec1821dcb754a3d3"),
-			ETHRenewerV1:    common.HexToAddress("0xf2ece44980778966b8a0fccb3a9e339440f6e045"),
-			RentPriceOracle: common.HexToAddress("0x8196665d4ca7488b6474a9ec8e7d2719fb42263a"),
+			RootRegistry:    common.HexToAddress("0x256e2630f8d137066320be9c5cd8fa9766e428f0"),
+			ETHRegistry:     common.HexToAddress("0x8883ad83d864b980e4e59616064435a3e4e13da0"),
+			ETHRegistrar:    common.HexToAddress("0xcb652d346b20cddeccae9083bcf4b3a0a7999e4c"),
+			ETHRenewerV1:    common.HexToAddress("0x1deb5c9fbaeeaf507a812c955c62f456f439561c"),
+			RentPriceOracle: common.HexToAddress("0xf8ab1ff8590e48577aa37932efe504a68af79998"),
 
-			VerifiableFactory:        common.HexToAddress("0xda70306c98e97ece36f997a21368e53298572991"),
-			UserRegistryImpl:         common.HexToAddress("0x0822d199699f0a9d378617817a1439663234a126"),
-			WrapperRegistryImpl:      common.HexToAddress("0xbe768b63e5fbbfbb0ae97e9064e0002df8001880"),
-			PermissionedResolverImpl: common.HexToAddress("0x115eb53f0c60696633855f90b138178fb40b2b2c"),
-			PublicResolverV2:         common.HexToAddress("0xdc4a563d00f5c3012b699794eb9e13a561be386f"),
+			VerifiableFactory:        common.HexToAddress("0x85dd30ad2f0ab38a1e30512ca086f2b64c37ec2e"),
+			UserRegistryImpl:         common.HexToAddress("0xfbf40d9eb1938c88609144c0307343a0ff42d1f1"),
+			WrapperRegistryImpl:      common.HexToAddress("0x5e3f47539c2f3792a8ebf71e420f957ddf07f5dc"),
+			PermissionedResolverImpl: common.HexToAddress("0x2d686e0a740e7bae291e2ebb342f0222a1ccfe9c"),
+			PublicResolverV2:         common.HexToAddress("0x744da9061f3bfb2e4fbfbc76d312b590126b471c"),
 
-			ENSV1Resolver:  common.HexToAddress("0x322b7581ca210a69c6d0e0d7c88a7688d2789cb0"),
-			ENSV2Resolver:  common.HexToAddress("0x1cf3989ed3e5ec3cb1d731fc3777323813b61acf"),
-			DNSTLDResolver: common.HexToAddress("0x0c9f5e9ae61165140b49919f0df13c0a6642e80d"),
-			LabelStore:     common.HexToAddress("0xed8246ff02203a4d4cb262bd78beaa7408a57cae"),
+			ENSV1Resolver:  common.HexToAddress("0x551480f1492c616526badad2c84ae3e13524c9f6"),
+			ENSV2Resolver:  common.HexToAddress("0x81cdbb344f99a3467f0c1e00a6a14b4998a68b11"),
+			DNSTLDResolver: common.HexToAddress("0x03c022ad16fac585aa876572dc57834dbfddb51f"),
+			LabelStore:     common.HexToAddress("0xe27be035df66c5b480f518b583a80b154a6d70a8"),
 
-			ReverseRegistrarAdapter:        common.HexToAddress("0x56bce5e727faa9d237341bb5b9e8a03d5919779d"),
-			DefaultReverseRegistrarAdapter: common.HexToAddress("0x36f97328e843e37520cbf530e9402791c2754066"),
+			ReverseRegistrarAdapter:        common.HexToAddress("0xd882ee8e4fae38eb6ba86dfb7c858c57a7548550"),
+			DefaultReverseRegistrarAdapter: common.HexToAddress("0x5acba9ec61155bb73399fd10db66dd480419b9fa"),
 
-			BatchRegistrar:              common.HexToAddress("0x4a4c8b7cdab6b19dc2cdb417cdb53a2ccbaf5322"),
-			MigrationHelper:             common.HexToAddress("0xa8f86ee5cdd28703bd876f3a8c10b1de70f36899"),
-			LockedMigrationController:   common.HexToAddress("0x6029a063d69b09d23c52a754a90e4fe43adac3a8"),
-			UnlockedMigrationController: common.HexToAddress("0x2a35b94df22cc7354570be2284655e2cdc0e64a2"),
-			Graveyard:                   common.HexToAddress("0xb58a90a39d13cce1d0e192b5da5c47640855b04d"),
+			BatchRegistrar:              common.HexToAddress("0xd8b9a9238df9b3624089dec79ddd2ebe43f668b9"),
+			MigrationHelper:             common.HexToAddress("0x20abfac81b953bf291422e167bd30de978c9a0af"),
+			LockedMigrationController:   common.HexToAddress("0x9d922711a70a824c56aeebf23cee08b016779d7f"),
+			UnlockedMigrationController: common.HexToAddress("0x2ef97622168416501795149d14ca7c7ae9f5bd47"),
+			Graveyard:                   common.HexToAddress("0x561645a7a1a12da2224fcafbce6f53ba12aa38d6"),
 		},
 		PaymentTokens: []PaymentToken{
 			{Symbol: "USDC", Address: usdc, Decimals: 6},
-			{Symbol: "DAI", Address: common.HexToAddress("0xf6fac8a58a0be13b9197f27c41b73162fe32572b"), Decimals: 18},
+			{Symbol: "DAI", Address: common.HexToAddress("0x2a1bbd2b307672e848de4b3de9360b0e3407155e"), Decimals: 18},
 			// Circle's Sepolia USDC is accepted too; the mock is the default
 			// because it exposes mint() for tests.
 			{Symbol: "CircleUSDC", Address: common.HexToAddress("0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238"), Decimals: 6},
 		},
 		DefaultPaymentToken: usdc,
+		LegacyVerifiableFactories: []common.Address{
+			common.HexToAddress("0xda70306c98e97ece36f997a21368e53298572991"),
+		},
 		AffectedUserRegistryImpls: []common.Address{
 			common.HexToAddress("0x9bd8a88719068d09ecee662f36c0e3856708366a"),
+		},
+		SupersededUserRegistryImpls: []common.Address{
+			common.HexToAddress("0x0822d199699f0a9d378617817a1439663234a126"),
 		},
 	}
 }

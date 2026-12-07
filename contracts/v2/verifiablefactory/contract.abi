@@ -5,6 +5,11 @@
     "type": "constructor"
   },
   {
+    "inputs": [],
+    "name": "InitializationFailed",
+    "type": "error"
+  },
+  {
     "inputs": [
       {
         "internalType": "address",

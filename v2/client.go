@@ -89,6 +89,10 @@ func (c *Client) Token(addr common.Address) *ERC20 { return newERC20(c, addr) }
 // Factory returns the VerifiableFactory.
 func (c *Client) Factory() *Factory { return newFactory(c, c.cfg.V2.VerifiableFactory) }
 
+// FactoryAt binds a VerifiableFactory at an address, for example one of
+// ens.ChainConfig.LegacyVerifiableFactories.
+func (c *Client) FactoryAt(addr common.Address) *Factory { return newFactory(c, addr) }
+
 // Helper returns the UniversalHelper.
 func (c *Client) Helper() *UniversalHelper { return newHelper(c, c.cfg.V2.UniversalHelper) }
 

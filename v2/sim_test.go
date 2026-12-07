@@ -83,6 +83,25 @@ func TestSimulatedEndToEnd(t *testing.T) {
 	impl, err := c.Factory().VerifyContract(ctx, resolverAddr)
 	require.NoError(t, err)
 	require.Equal(t, chain.Config.V2.PermissionedResolverImpl, impl)
+	// VerifyProxy names the factory that vouches for a proxy and marks an
+	// earlier factory as legacy.
+	verified, err := c.VerifyProxy(ctx, resolverAddr)
+	require.NoError(t, err)
+	require.Equal(t, &v2.ProxyVerification{Factory: chain.Config.V2.VerifiableFactory, Implementation: impl}, verified)
+	legacyCfg := chain.Config
+	legacyCfg.LegacyVerifiableFactories = []common.Address{chain.Config.V2.VerifiableFactory}
+	legacyCfg.V2.VerifiableFactory = common.Address{}
+	legacyENS, err := ens.NewClient(ctx, chain.Client, ens.WithChainConfig(legacyCfg))
+	require.NoError(t, err)
+	verified, err = v2.NewClient(legacyENS).VerifyProxy(ctx, resolverAddr)
+	require.NoError(t, err)
+	require.True(t, verified.Legacy)
+	require.Equal(t, impl, verified.Implementation)
+	var notVerified *v2.VerificationFailedError
+	_, err = c.VerifyProxy(ctx, chain.Config.V2.ETHRegistry)
+	require.ErrorAs(t, err, &notVerified)
+	_, err = c.VerifyProxy(ctx, alice.Address)
+	require.ErrorAs(t, err, &notVerified)
 	hasRoot, err := pr.HasRootRoles(ctx, v2.ResolverAllRoles, alice.Address)
 	require.NoError(t, err)
 	require.True(t, hasRoot)

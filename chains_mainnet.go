@@ -44,7 +44,7 @@ func MainnetConfig() ChainConfig {
 			ETHRenewerV1:    common.HexToAddress("0x56c447f308f463a01121c41e72b0e7e7557fcb68"),
 			RentPriceOracle: common.HexToAddress("0x76f29609a363a8a1a2a6abe2e859c0f8916af469"),
 
-			VerifiableFactory:        common.HexToAddress("0x77510ba162dfea3d8989e3f0928a691b345730d2"),
+			VerifiableFactory:        common.HexToAddress("0x6b9bcaad92b05ed24d3e01950048b73e8633053f"),
 			UserRegistryImpl:         common.HexToAddress("0x3269b830b61b3186dc6d2f57cab118e2fbc3e2df"),
 			WrapperRegistryImpl:      common.HexToAddress("0xe86a4ef4d7a210aaa1d6a9594fc7add7cd2cf888"),
 			PermissionedResolverImpl: common.HexToAddress("0x565b0f456a04ac9b48758190e90030623cff57c5"),
@@ -69,6 +69,9 @@ func MainnetConfig() ChainConfig {
 			{Symbol: "DAI", Address: common.HexToAddress("0x6B175474E89094C44Da98b954EedeAC495271d0F"), Decimals: 18},
 		},
 		DefaultPaymentToken: usdc,
+		LegacyVerifiableFactories: []common.Address{
+			common.HexToAddress("0x77510ba162dfea3d8989e3f0928a691b345730d2"),
+		},
 		AffectedUserRegistryImpls: []common.Address{
 			common.HexToAddress("0xfaa23592aca10a6d8875b18ea86954e8eb6d8d72"),
 			common.HexToAddress("0x75ff9adbcfce2469b097ac68f6ae650eae1351bb"),

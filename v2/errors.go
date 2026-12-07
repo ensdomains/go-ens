@@ -40,6 +40,7 @@ var (
 	ErrInvalidContentType       = errors.New("ABI content type must be a single bit")
 	ErrInvalidEVMAddress        = errors.New("EVM address must be empty or 20 bytes")
 	ErrVerificationFailed       = errors.New("proxy verification failed")
+	ErrInitializationFailed     = errors.New("proxy did not initialise to the requested implementation")
 	ErrSaltInUse                = errors.New("proxy salt already used by this deployer")
 	ErrUnauthorizedNamer        = errors.New("caller may not name this account")
 	ErrNoSubregistry            = errors.New("name has no subregistry")
@@ -525,6 +526,7 @@ func buildDecoder() *revert.Decoder {
 	d.Register("InvalidEVMAddress(bytes)", func(a []any) error { return &InvalidEVMAddressError{Data: bytesArg(a, 0)} })
 	// Factory and OpenZeppelin proxies.
 	d.Register("VerificationFailed(address)", func(a []any) error { return &VerificationFailedError{Proxy: addrArg(a, 0)} })
+	d.Register("InitializationFailed()", func([]any) error { return ErrInitializationFailed })
 	for _, sig := range []string{
 		"InvalidInitialization()", "NotInitializing()", "FailedCall()", "FailedDeployment()", "AddressEmptyCode(address)",
 		"ERC1967InvalidImplementation(address)", "ERC1967NonPayable()", "UUPSUnauthorizedCallContext()",

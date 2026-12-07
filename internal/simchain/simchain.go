@@ -223,7 +223,9 @@ func (c *Chain) deploy(t *testing.T) {
 	eth := c.deployRaw(t, opts, "ETHRegistry", regArgs)
 
 	// Mock USDC with mint().
-	c.USDC = c.deployRaw(t, opts, "MockUSDC", mustArgs(t, []string{"string", "uint8"}, "USDC", uint8(6)))
+	// Constructor: symbol, decimals, max supply, per-call mint limit.
+	usdcUnits := func(n int64) *big.Int { return new(big.Int).Mul(big.NewInt(n), big.NewInt(1_000_000)) }
+	c.USDC = c.deployRaw(t, opts, "MockUSDC", mustArgs(t, []string{"string", "uint8", "uint256", "uint256"}, "USDC", uint8(6), usdcUnits(100_000_000), usdcUnits(10_000)))
 
 	// Oracle with the mainnet parameters, priced in the mock USDC.
 	oracleB := rentpriceoracle.NewStandardRentPriceOracle()

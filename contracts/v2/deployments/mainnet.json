@@ -1,6 +1,6 @@
 {
   "chainId": 1,
-  "ref": "b2a640dec5386593b31c848b640f63c20733ab3b",
+  "ref": "2d1a5f274e412234055768ee10aa4aeb09f380b9",
   "contracts": {
     "BatchRegistrar": {
       "address": "0xf0ccfbf6dba1e01ccb833ced6d551a8f000e9721",
@@ -346,7 +346,7 @@
       }
     },
     "VerifiableFactory": {
-      "address": "0x77510ba162dfea3d8989e3f0928a691b345730d2"
+      "address": "0x6b9bcaad92b05ed24d3e01950048b73e8633053f"
     },
     "WrapperRegistryImpl": {
       "address": "0xe86a4ef4d7a210aaa1d6a9594fc7add7cd2cf888",

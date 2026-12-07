@@ -307,13 +307,14 @@ type storageReader interface {
 // VerifiableFactory deployed the proxy and does not trust the factory's
 // verifyContract answer (GHSA-gfm5-ccc7-cvf9). It does not prove the
 // contract is a factory proxy either: any contract can store an address in
-// that slot while running its own code. Use Factory.VerifyContract when
+// that slot while running its own code. Use Client.VerifyProxy when
 // provenance matters. Transport errors are returned, never treated as "not
 // a proxy".
 //
 // Backends without StorageAt fall back to VerifiableFactory.verifyContract
-// on the configured factory. On that path a contract the factory does not
-// recognise (a proxy from another factory, or no proxy at all) returns
+// on the configured factory and then the legacy ones. On that path a
+// contract none of them recognises (a proxy from another factory, or no
+// proxy at all) returns
 // ErrImplementationUnknown, except for the configured root and .eth
 // registries, which are known not to be proxies.
 func (r *Registry) Implementation(ctx context.Context) (common.Address, error) {
@@ -324,17 +325,20 @@ func (r *Registry) Implementation(ctx context.Context) (common.Address, error) {
 		}
 		return common.BytesToAddress(raw), nil
 	}
-	impl, err := r.client.Factory().verifyContractRaw(ctx, r.addr)
-	if err == nil {
-		return impl, nil
-	}
-	if !revert.IsRevert(err) {
-		return common.Address{}, DecodeRevert(err)
+	factories := append([]common.Address{r.client.cfg.V2.VerifiableFactory}, r.client.cfg.LegacyVerifiableFactories...)
+	for _, factory := range factories {
+		impl, err := r.client.FactoryAt(factory).verifyContractRaw(ctx, r.addr)
+		if err == nil {
+			return impl, nil
+		}
+		if !revert.IsRevert(err) {
+			return common.Address{}, DecodeRevert(err)
+		}
 	}
 	if r.addr == r.client.cfg.V2.RootRegistry || r.addr == r.client.cfg.V2.ETHRegistry {
 		return common.Address{}, nil
 	}
-	return common.Address{}, fmt.Errorf("%s: %w: the backend has no StorageAt and the configured VerifiableFactory does not recognise it", r.addr.Hex(), ErrImplementationUnknown)
+	return common.Address{}, fmt.Errorf("%s: %w: the backend has no StorageAt and no configured VerifiableFactory recognises it", r.addr.Hex(), ErrImplementationUnknown)
 }
 
 // IsAffected reports whether this registry runs a UserRegistry

@@ -142,6 +142,9 @@ func TestDecodeRevert_EACAndTransfer(t *testing.T) {
 
 	err = v2.DecodeRevert(revertOf(t, "TransferDisallowed(uint256,address)", big.NewInt(9), common.HexToAddress("0x04")))
 	require.True(t, errors.Is(err, v2.ErrTransferDisallowed))
+
+	err = v2.DecodeRevert(revertOf(t, "InitializationFailed()"))
+	require.ErrorIs(t, err, v2.ErrInitializationFailed)
 }
 
 func TestDecodeRevert_TokensAndStrings(t *testing.T) {
