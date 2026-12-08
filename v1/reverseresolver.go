@@ -22,7 +22,6 @@ import (
 	ens "github.com/ensdomains/go-ens/v5"
 
 	"github.com/ensdomains/go-ens/v5/contracts/v1/reverseresolver"
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 )
 
@@ -39,7 +38,7 @@ type ReverseResolver struct {
 //
 // Deprecated: direct name(bytes32) reads skip the Universal Resolver and
 // fail against a PermissionedResolver. Use ens.Client.ReverseResolve.
-func NewReverseResolverFor(backend bind.ContractBackend, address common.Address) (*ReverseResolver, error) {
+func NewReverseResolverFor(backend ens.Backend, address common.Address) (*ReverseResolver, error) {
 	registry, err := NewRegistry(backend)
 	if err != nil {
 		return nil, err
@@ -58,7 +57,7 @@ func NewReverseResolverFor(backend bind.ContractBackend, address common.Address)
 //
 // Deprecated: direct name(bytes32) reads skip the Universal Resolver and
 // fail against a PermissionedResolver. Use ens.Client.ReverseResolve.
-func NewReverseResolver(backend bind.ContractBackend) (*ReverseResolver, error) {
+func NewReverseResolver(backend ens.Backend) (*ReverseResolver, error) {
 	reverseRegistrar, err := NewReverseRegistrar(backend)
 	if err != nil {
 		return nil, err
@@ -77,7 +76,7 @@ func NewReverseResolver(backend bind.ContractBackend) (*ReverseResolver, error) 
 //
 // Deprecated: direct name(bytes32) reads skip the Universal Resolver and
 // fail against a PermissionedResolver. Use ens.Client.ReverseResolve.
-func NewReverseResolverAt(backend bind.ContractBackend, address common.Address) (*ReverseResolver, error) {
+func NewReverseResolverAt(backend ens.Backend, address common.Address) (*ReverseResolver, error) {
 	// Instantiate the reverse registrar contract.
 	contract, err := reverseresolver.NewContract(address, backend)
 	if err != nil {
@@ -113,7 +112,7 @@ func (r *ReverseResolver) Name(address common.Address) (string, error) {
 }
 
 // Format provides a string version of an address, reverse resolving it if possible.
-func Format(ctx context.Context, backend bind.ContractBackend, address common.Address) string {
+func Format(ctx context.Context, backend ens.Backend, address common.Address) string {
 	result, err := ReverseResolve(ctx, backend, address)
 	if err != nil {
 		result = address.Hex()
@@ -130,7 +129,7 @@ func Format(ctx context.Context, backend bind.ContractBackend, address common.Ad
 // CCIP-Read hops.
 //
 // This will return an error if no primary name is set for the address.
-func ReverseResolve(ctx context.Context, backend bind.ContractBackend, address common.Address) (string, error) {
+func ReverseResolve(ctx context.Context, backend ens.Backend, address common.Address) (string, error) {
 	ur, err := ens.NewUniversalResolver(ctx, backend)
 	if err != nil {
 		return "", err

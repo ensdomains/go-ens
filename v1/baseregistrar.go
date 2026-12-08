@@ -32,14 +32,14 @@ import (
 
 // BaseRegistrar is the structure for the registrar.
 type BaseRegistrar struct {
-	backend      bind.ContractBackend
+	backend      ens.Backend
 	domain       string
 	Contract     *baseregistrar.Contract
 	ContractAddr common.Address
 }
 
 // NewBaseRegistrar obtains the registrar contract for a given domain.
-func NewBaseRegistrar(backend bind.ContractBackend, domain string) (*BaseRegistrar, error) {
+func NewBaseRegistrar(backend ens.Backend, domain string) (*BaseRegistrar, error) {
 	address, err := RegistrarContractAddress(backend, domain)
 	if err != nil {
 		return nil, err
@@ -53,11 +53,11 @@ func NewBaseRegistrar(backend bind.ContractBackend, domain string) (*BaseRegistr
 }
 
 // NewBaseRegistrarAt binds the registrar contract at a known address.
-func NewBaseRegistrarAt(backend bind.ContractBackend, domain string, address common.Address) (*BaseRegistrar, error) {
+func NewBaseRegistrarAt(backend ens.Backend, domain string, address common.Address) (*BaseRegistrar, error) {
 	return newBaseRegistrarAt(backend, domain, address)
 }
 
-func newBaseRegistrarAt(backend bind.ContractBackend, domain string, address common.Address) (*BaseRegistrar, error) {
+func newBaseRegistrarAt(backend ens.Backend, domain string, address common.Address) (*BaseRegistrar, error) {
 	contract, err := baseregistrar.NewContract(address, backend)
 	if err != nil {
 		return nil, err

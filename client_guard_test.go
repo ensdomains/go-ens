@@ -8,11 +8,9 @@ package ens_test
 
 import (
 	"context"
-	"math/big"
 	"testing"
 
 	ens "github.com/ensdomains/go-ens/v5"
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/require"
 )
@@ -43,26 +41,4 @@ func TestResolveLiteralAddress(t *testing.T) {
 		require.Error(t, err, in)
 		require.Equal(t, common.Address{}, got, in)
 	}
-}
-
-// wrappedBackend is how callers add metrics or retries to an ethclient: by
-// embedding the interface, which drops the concrete type's ChainID method.
-type wrappedBackend struct{ bind.ContractBackend }
-
-// TestNewClientRequiresChainID checks that a backend that cannot report its
-// chain is refused instead of being given the mainnet address table.
-func TestNewClientRequiresChainID(t *testing.T) {
-	ctx := context.Background()
-	sepolia := &chainIDBackend{chainID: big.NewInt(int64(ens.ChainIDSepolia))}
-
-	_, err := ens.NewClient(ctx, wrappedBackend{sepolia})
-	require.ErrorIs(t, err, ens.ErrNoChainID)
-
-	c, err := ens.NewClient(ctx, wrappedBackend{sepolia}, ens.WithChainID(ens.ChainIDSepolia))
-	require.NoError(t, err)
-	require.Equal(t, ens.ChainIDSepolia, c.ChainID())
-
-	c, err = ens.NewClient(ctx, sepolia)
-	require.NoError(t, err)
-	require.Equal(t, ens.ChainIDSepolia, c.ChainID())
 }

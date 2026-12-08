@@ -9,6 +9,7 @@ package ens_test
 import (
 	"context"
 	"errors"
+	"math/big"
 	"strings"
 	"testing"
 
@@ -151,4 +152,36 @@ func TestLiveUnknownChainErrorMessage(t *testing.T) {
 	var e error = &ens.UnknownChainError{ChainID: 8453}
 	var typed *ens.UnknownChainError
 	require.True(t, errors.As(e, &typed))
+}
+
+// TestLivePinnedReads checks that a client pinned a few blocks behind the
+// head resolves, reads migration state and tells the time at that block.
+func TestLivePinnedReads(t *testing.T) {
+	ctx := context.Background()
+	rpc := livetest.MainnetRPC(t)
+	head, err := rpc.HeaderByNumber(ctx, nil)
+	require.NoError(t, err)
+	block := new(big.Int).Sub(head.Number, big.NewInt(3))
+	old, err := rpc.HeaderByNumber(ctx, block)
+	require.NoError(t, err)
+
+	latest, err := ens.NewClient(ctx, rpc)
+	require.NoError(t, err)
+	c := latest.At(block)
+
+	now, err := c.ChainTime(ctx)
+	require.NoError(t, err)
+	require.Equal(t, int64(old.Time), now.Unix())
+
+	addr, err := c.ResolveAddress(ctx, "vitalik.eth")
+	require.NoError(t, err)
+	require.Equal(t, vitalikAddr, addr)
+
+	st, err := c.MigrationStatus(ctx, "vitalik.eth")
+	require.NoError(t, err)
+	require.NotEqual(t, ens.MigrationStateUnknown, st.State)
+
+	info, err := c.WritableResolver(ctx, "vitalik.eth")
+	require.NoError(t, err)
+	require.NotEqual(t, common.Address{}, info.Underlying)
 }

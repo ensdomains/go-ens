@@ -19,7 +19,6 @@ import (
 	"github.com/ensdomains/go-ens/v5/contracts/v2/ethregistrar"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/permissionedregistry"
 	"github.com/ensdomains/go-ens/v5/internal/revert"
-	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 )
@@ -152,7 +151,10 @@ func (c *Client) MigrationStatus(ctx context.Context, name string) (*MigrationSt
 	if !st.Expiry.IsZero() {
 		st.GraceEnds = st.Expiry.Add(grace)
 	}
-	now := time.Now()
+	now, err := c.ChainTime(ctx)
+	if err != nil {
+		return nil, err
+	}
 
 	switch state.Status {
 	case registryStatusRegistered:
@@ -227,7 +229,7 @@ func (c *Client) fillV1Owner(ctx context.Context, st *MigrationStatus, label str
 	if err != nil {
 		return err
 	}
-	opts := &bind.CallOpts{Context: ctx}
+	opts := &bind.CallOpts{Context: ctx, BlockNumber: c.block}
 	owner, err := br.OwnerOf(opts, new(big.Int).SetBytes(labelHash[:]))
 	if err != nil {
 		if !revert.IsRevert(err) {
@@ -276,7 +278,7 @@ func (c *Client) v1WrappedOwner(ctx context.Context, node [32]byte) (common.Addr
 	if err != nil {
 		return common.Address{}, err
 	}
-	owner, err := reg.Owner(&bind.CallOpts{Context: ctx}, node)
+	owner, err := reg.Owner(&bind.CallOpts{Context: ctx, BlockNumber: c.block}, node)
 	if err != nil {
 		return common.Address{}, fmt.Errorf("v1 registry owner: %w", err)
 	}
@@ -292,9 +294,9 @@ func (c *Client) v1WrappedOwner(ctx context.Context, node [32]byte) (common.Addr
 // only guards the cached value, never the RPC, so a slow or failing node
 // cannot hold one caller past its own context deadline while another reads.
 func (c *Client) gracePeriod(ctx context.Context) (time.Duration, error) {
-	c.graceMu.Lock()
-	cached := c.grace
-	c.graceMu.Unlock()
+	c.grace.mu.Lock()
+	cached := c.grace.value
+	c.grace.mu.Unlock()
 	if cached != 0 {
 		return cached, nil
 	}
@@ -314,14 +316,14 @@ func (c *Client) gracePeriod(ctx context.Context) (time.Duration, error) {
 		}
 		grace = time.Duration(secs) * time.Second
 	}
-	c.graceMu.Lock()
-	c.grace = grace
-	c.graceMu.Unlock()
+	c.grace.mu.Lock()
+	c.grace.value = grace
+	c.grace.mu.Unlock()
 	return grace, nil
 }
 
 func (c *Client) ethCall(ctx context.Context, to common.Address, data []byte) ([]byte, error) {
-	out, err := c.backend.CallContract(ctx, ethereum.CallMsg{To: &to, Data: data}, nil)
+	out, err := c.Call(ctx, to, data)
 	if err != nil {
 		return nil, urDecoder.Translate(err)
 	}

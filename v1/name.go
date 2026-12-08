@@ -32,7 +32,7 @@ import (
 
 // Name represents an ENS name, for example 'foo.bar.eth'.
 type Name struct {
-	backend bind.ContractBackend
+	backend ens.Backend
 	// Name is the fully-qualified name of an ENS domain e.g. foo.bar.eth
 	Name string
 	// ens.Domain is the domain of an ENS domain e.g. bar.eth
@@ -53,7 +53,7 @@ type Name struct {
 // Deprecated: v1 registration and renewal stop working once the ENS DAO
 // disables the v1 controllers (migration phase 3). Use the v2 package for
 // name management; reads through ens.Client keep working for every name.
-func NewName(backend bind.ContractBackend, name string) (*Name, error) {
+func NewName(backend ens.Backend, name string) (*Name, error) {
 	name, err := ens.NormaliseDomain(name)
 	if err != nil {
 		return nil, err

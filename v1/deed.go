@@ -15,6 +15,7 @@
 package v1
 
 import (
+	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/contracts/v1/deed"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
@@ -27,7 +28,7 @@ type Deed struct {
 }
 
 // NewDeed obtains the deed contract for a given domain.
-func NewDeed(backend bind.ContractBackend, domain string) (*Deed, error) {
+func NewDeed(backend ens.Backend, domain string) (*Deed, error) {
 	// Obtain the auction registrar for the deed.
 	auctionRegistrar, err := NewAuctionRegistrar(backend, domain)
 	if err != nil {
@@ -43,7 +44,7 @@ func NewDeed(backend bind.ContractBackend, domain string) (*Deed, error) {
 }
 
 // NewDeedAt creates a deed contract at a given address.
-func NewDeedAt(backend bind.ContractBackend, address common.Address) (*Deed, error) {
+func NewDeedAt(backend ens.Backend, address common.Address) (*Deed, error) {
 	contract, err := deed.NewContract(address, backend)
 	if err != nil {
 		return nil, err

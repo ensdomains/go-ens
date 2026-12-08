@@ -29,7 +29,7 @@ import (
 
 // AuctionRegistrar is the structure for the auction registrar contract.
 type AuctionRegistrar struct {
-	backend      bind.ContractBackend
+	backend      ens.Backend
 	domain       string
 	Contract     *auctionregistrar.Contract
 	ContractAddr common.Address
@@ -45,7 +45,7 @@ type AuctionEntry struct {
 }
 
 // NewAuctionRegistrar creates a new auction registrar for a given domain.
-func NewAuctionRegistrar(backend bind.ContractBackend, domain string) (*AuctionRegistrar, error) {
+func NewAuctionRegistrar(backend ens.Backend, domain string) (*AuctionRegistrar, error) {
 	address, err := RegistrarContractAddress(backend, domain)
 	if err != nil {
 		return nil, err
@@ -55,7 +55,7 @@ func NewAuctionRegistrar(backend bind.ContractBackend, domain string) (*AuctionR
 }
 
 // NewAuctionRegistrarAt creates an auction registrar for a given domain at a given address.
-func NewAuctionRegistrarAt(backend bind.ContractBackend, domain string, address common.Address) (*AuctionRegistrar, error) {
+func NewAuctionRegistrarAt(backend ens.Backend, domain string, address common.Address) (*AuctionRegistrar, error) {
 	contract, err := auctionregistrar.NewContract(address, backend)
 	if err != nil {
 		return nil, err

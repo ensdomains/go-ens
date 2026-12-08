@@ -262,7 +262,11 @@ func (c *Client) ChooseRenewer(ctx context.Context, label string) (Renewer, *Sta
 		if err != nil {
 			return nil, st, err
 		}
-		if time.Now().After(st.Expiry.Add(grace)) {
+		now, err := c.ens.ChainTime(ctx)
+		if err != nil {
+			return nil, st, err
+		}
+		if now.After(st.Expiry.Add(grace)) {
 			return nil, st, &NameNotRenewableError{Label: label}
 		}
 		if st.LatestOwner != (common.Address{}) {

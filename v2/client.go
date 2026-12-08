@@ -17,10 +17,10 @@ package v2
 
 import (
 	"context"
+	"math/big"
 	"sync"
 
 	ens "github.com/ensdomains/go-ens/v5"
-	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
@@ -40,6 +40,10 @@ func NewClient(c *ens.Client) *Client {
 	return &Client{ens: c, cfg: c.Config()}
 }
 
+// At returns a v2 client whose reads are all made at the given block; see
+// ens.Client.At.
+func (c *Client) At(block *big.Int) *Client { return NewClient(c.ens.At(block)) }
+
 // ENS returns the underlying root client.
 func (c *Client) ENS() *ens.Client { return c.ens }
 
@@ -47,7 +51,7 @@ func (c *Client) ENS() *ens.Client { return c.ens }
 func (c *Client) Config() ens.ChainConfig { return c.cfg }
 
 // Backend returns the contract backend.
-func (c *Client) Backend() bind.ContractBackend { return c.ens.Backend() }
+func (c *Client) Backend() ens.Backend { return c.ens.Backend() }
 
 // RootRegistry returns the root registry.
 func (c *Client) RootRegistry() *Registry { return c.Registry(c.cfg.V2.RootRegistry) }
@@ -144,7 +148,7 @@ func (c *Client) viewRaw(ctx context.Context, to common.Address, data []byte) ([
 	if to == (common.Address{}) {
 		return nil, ens.ErrNotConfigured
 	}
-	return c.ens.Backend().CallContract(ctx, ethereum.CallMsg{To: &to, Data: data}, nil)
+	return c.ens.Call(ctx, to, data)
 }
 
 // call builds an ens.Call that decodes reverts into v2 typed errors.
@@ -162,7 +166,7 @@ func (c *Client) send(opts *bind.TransactOpts, call ens.Call) (*types.Transactio
 
 // CodeAt reports whether a contract exists at an address.
 func (c *Client) hasCode(ctx context.Context, addr common.Address) (bool, error) {
-	code, err := c.ens.Backend().CodeAt(ctx, addr, nil)
+	code, err := c.ens.Backend().CodeAt(ctx, addr, c.ens.Block())
 	if err != nil {
 		return false, err
 	}

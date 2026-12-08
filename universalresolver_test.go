@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	ens "github.com/ensdomains/go-ens/v5"
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/require"
 )
@@ -22,7 +21,7 @@ import (
 // constructor's type-assertion fires but no method outside ChainID can be
 // called (which is fine because the guardrail returns before any other call).
 type chainIDBackend struct {
-	bind.ContractBackend
+	ens.Backend
 	chainID *big.Int
 }
 
@@ -65,7 +64,7 @@ func TestNewUniversalResolverAt_AcceptsAnyChain(t *testing.T) {
 // Used to assert that NewUniversalResolverContext propagates ctx cancellation
 // into the chain-ID probe instead of relying on context.Background().
 type slowChainIDBackend struct {
-	bind.ContractBackend
+	ens.Backend
 	chainID *big.Int
 	release chan struct{}
 }

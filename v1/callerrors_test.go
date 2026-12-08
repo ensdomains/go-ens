@@ -14,18 +14,19 @@ import (
 	"math/big"
 	"testing"
 
+	ens "github.com/ensdomains/go-ens/v5"
+
 	"github.com/ensdomains/go-ens/v5/contracts/v1/baseregistrar"
 	"github.com/ensdomains/go-ens/v5/contracts/v1/resolver"
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/accounts/abi"
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/require"
 )
 
 // stubBackend answers every eth_call with answer.
 type stubBackend struct {
-	bind.ContractBackend
+	ens.Backend
 	answer func() ([]byte, error)
 }
 

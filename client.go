@@ -8,13 +8,15 @@ package ens
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"math/big"
 	"net/http"
 	"sync"
 	"time"
 
 	"github.com/ensdomains/go-ens/v5/ccipread"
-	"github.com/ensdomains/go-ens/v5/internal/chainid"
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
+	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
 )
 
@@ -24,15 +26,24 @@ import (
 // reverse resolution, record reads, resolver and owner discovery and
 // migration status. The v1 and v2 packages build their clients on top of it.
 type Client struct {
-	backend  bind.ContractBackend
+	backend  Backend
 	cfg      ChainConfig
 	ur       *UniversalResolver
 	http     *http.Client
 	maxHops  int
 	gateways []string
 
-	graceMu sync.Mutex
-	grace   time.Duration // zero until read successfully
+	// block pins every read to one block; nil reads the latest.
+	block *big.Int
+
+	grace *graceCache
+}
+
+// graceCache holds the registrar grace period, shared by every pinned copy
+// of a Client: it is a contract constant.
+type graceCache struct {
+	mu    sync.Mutex
+	value time.Duration // zero until read successfully
 }
 
 // Option configures NewClient.
@@ -87,11 +98,8 @@ func WithGatewayURLs(urls []string) Option {
 // NewClient creates a client for the chain reached through backend. Unless
 // WithChainConfig or WithChainID is given, it probes the backend's chain ID
 // (honouring ctx) and selects the baked-in configuration, returning
-// *UnknownChainError when there is none and ErrNoChainID when the backend has
-// no ChainID method. A type that wraps an ethclient.Client by embedding the
-// bind.ContractBackend interface loses that method; it is never assumed to be
-// mainnet.
-func NewClient(ctx context.Context, backend bind.ContractBackend, opts ...Option) (*Client, error) {
+// *UnknownChainError when there is none.
+func NewClient(ctx context.Context, backend Backend, opts ...Option) (*Client, error) {
 	var o clientOptions
 	for _, opt := range opts {
 		opt(&o)
@@ -107,12 +115,9 @@ func NewClient(ctx context.Context, backend bind.ContractBackend, opts ...Option
 		}
 		cfg = c
 	default:
-		id, ok, err := chainid.Probe(ctx, backend)
+		id, err := chainID(ctx, backend)
 		if err != nil {
 			return nil, err
-		}
-		if !ok || id == nil {
-			return nil, ErrNoChainID
 		}
 		c, known := ConfigForChain(id.Uint64())
 		if !known {
@@ -133,11 +138,56 @@ func NewClient(ctx context.Context, backend bind.ContractBackend, opts ...Option
 		http:     o.http,
 		maxHops:  o.maxHops,
 		gateways: o.gateways,
+		grace:    &graceCache{},
 	}, nil
 }
 
+// At returns a copy of the client whose reads are all made at the given
+// block, so that several calls describe one state of the chain. A nil block
+// follows the latest block, which is what NewClient returns. The node must
+// still hold state for the block: a full node keeps only recent blocks, and
+// behind a load balancer a lagging node may not have reached it yet.
+//
+// Pinning applies to reads. Transactions are always sent against the head.
+func (c *Client) At(block *big.Int) *Client {
+	pinned := *c
+	if block != nil {
+		block = new(big.Int).Set(block)
+	}
+	pinned.block = block
+	ur := *c.ur
+	ur.block = block
+	pinned.ur = &ur
+	return &pinned
+}
+
+// Block returns the block the client's reads are pinned to, or nil when they
+// follow the latest block.
+func (c *Client) Block() *big.Int {
+	if c.block == nil {
+		return nil
+	}
+	return new(big.Int).Set(c.block)
+}
+
+// Call runs an eth_call at the client's block and returns the backend's
+// result and error unchanged.
+func (c *Client) Call(ctx context.Context, to common.Address, data []byte) ([]byte, error) {
+	return c.backend.CallContract(ctx, ethereum.CallMsg{To: &to, Data: data}, c.block)
+}
+
+// ChainTime returns the timestamp of the client's block: the chain's own
+// clock, which is what contracts compare expiries and commitment ages with.
+func (c *Client) ChainTime(ctx context.Context) (time.Time, error) {
+	header, err := c.backend.HeaderByNumber(ctx, c.block)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("ens: read block header: %w", err)
+	}
+	return time.Unix(int64(header.Time), 0).UTC(), nil
+}
+
 // Backend returns the contract backend.
-func (c *Client) Backend() bind.ContractBackend { return c.backend }
+func (c *Client) Backend() Backend { return c.backend }
 
 // Config returns the active chain configuration.
 func (c *Client) Config() ChainConfig { return c.cfg }
@@ -233,4 +283,20 @@ func (c *Client) Records(ctx context.Context, name string, req RecordsRequest) (
 // the address the client uses.
 func (c *Client) IsENSv2(ctx context.Context) (bool, error) {
 	return c.ur.IsENSv2(ctx)
+}
+
+// chainID reads the backend's chain ID, returning ctx's error when ctx is
+// what stopped the read.
+func chainID(ctx context.Context, backend Backend) (*big.Int, error) {
+	id, err := backend.ChainID(ctx)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, fmt.Errorf("ens: read chain ID: %w", err)
+	}
+	if id == nil {
+		return nil, errors.New("ens: backend returned no chain ID")
+	}
+	return id, nil
 }

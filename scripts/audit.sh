@@ -47,6 +47,7 @@ forbid names "${module}\$" "names is the bottom layer"
 forbid ccipread "${module}\$" "ccipread sits below the root package"
 forbid ccipread "${module}/(v1|v2)" "ccipread sits below the contract packages"
 forbid internal/revert "${module}\$" "internal packages sit below the root package"
+forbid internal/chain "${module}\$" "internal packages sit below the root package"
 echo "checked"
 
 if [ "${AUDIT_STRICT:-0}" = 1 ] && [ "$fail" -ne 0 ]; then

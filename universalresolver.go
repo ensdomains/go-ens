@@ -14,7 +14,6 @@ import (
 
 	"github.com/ensdomains/go-ens/v5/ccipread"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/universalresolver"
-	"github.com/ensdomains/go-ens/v5/internal/chainid"
 	"github.com/ensdomains/go-ens/v5/internal/revert"
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
@@ -55,16 +54,17 @@ type UniversalResolver struct {
 	httpClient *http.Client
 	maxHops    int
 	gateways   []string
+	block      *big.Int // nil reads the latest block
 }
 
 // NewUniversalResolver returns a UniversalResolver for the chain reached
 // through backend. It honours ctx for the chain-ID probe.
 //
-// By default it binds to the canonical proxy address and, when the backend
-// exposes a chain ID, verifies the chain has a baked-in configuration,
-// returning *UnknownChainError otherwise. Supply WithAddress to target any
+// By default it binds to the canonical proxy address and verifies that the
+// backend's chain has a baked-in configuration, returning *UnknownChainError
+// otherwise. Supply WithAddress to target any
 // other deployment, which also skips the guardrail.
-func NewUniversalResolver(ctx context.Context, backend bind.ContractBackend, params ...Parameter) (*UniversalResolver, error) {
+func NewUniversalResolver(ctx context.Context, backend Backend, params ...Parameter) (*UniversalResolver, error) {
 	var o clientOptions
 	for _, param := range params {
 		param(&o)
@@ -82,14 +82,12 @@ func NewUniversalResolver(ctx context.Context, backend bind.ContractBackend, par
 		}
 		addr = cfg.V2.UniversalResolver
 	default:
-		id, ok, err := chainid.Probe(ctx, backend)
-		if err != nil && ctx.Err() != nil {
-			return nil, ctx.Err()
+		id, err := chainID(ctx, backend)
+		if err != nil {
+			return nil, err
 		}
-		if err == nil && ok && id != nil {
-			if _, known := ConfigForChain(id.Uint64()); !known {
-				return nil, &UnknownChainError{ChainID: id.Uint64()}
-			}
+		if _, known := ConfigForChain(id.Uint64()); !known {
+			return nil, &UnknownChainError{ChainID: id.Uint64()}
 		}
 	}
 	return newUniversalResolver(backend, addr, o.http, o.maxHops, o.gateways), nil
@@ -109,10 +107,10 @@ func newUniversalResolver(backend bind.ContractBackend, addr common.Address, htt
 // callOptions builds the ccipread options from the resolver's configuration,
 // returning nil when nothing has been customised so ccipread uses its defaults.
 func (u *UniversalResolver) callOptions() *ccipread.Options {
-	if u.httpClient == nil && u.maxHops == 0 {
+	if u.httpClient == nil && u.maxHops == 0 && u.block == nil {
 		return nil
 	}
-	return &ccipread.Options{HTTPClient: u.httpClient, MaxRedirects: u.maxHops}
+	return &ccipread.Options{HTTPClient: u.httpClient, MaxRedirects: u.maxHops, BlockNumber: u.block}
 }
 
 // Address returns the on-chain address of the bound Universal Resolver.
@@ -132,7 +130,7 @@ func (u *UniversalResolver) call(ctx context.Context, input []byte) ([]byte, err
 
 // view runs a plain eth_call (no CCIP-Read) for view functions.
 func (u *UniversalResolver) view(ctx context.Context, input []byte) ([]byte, error) {
-	out, err := u.backend.CallContract(ctx, ethereum.CallMsg{To: &u.addr, Data: input}, nil)
+	out, err := u.backend.CallContract(ctx, ethereum.CallMsg{To: &u.addr, Data: input}, u.block)
 	if err != nil {
 		return nil, translateURRevert(err)
 	}
@@ -257,7 +255,7 @@ func (u *UniversalResolver) FindResolver(ctx context.Context, name string) (comm
 // UniversalResolverV1 returns false; both map to false with a nil error.
 // Transport and node failures are returned as errors, not as false.
 func (u *UniversalResolver) IsENSv2(ctx context.Context) (bool, error) {
-	out, err := u.backend.CallContract(ctx, ethereum.CallMsg{To: &u.addr, Data: u.c.PackIsENSv2()}, nil)
+	out, err := u.backend.CallContract(ctx, ethereum.CallMsg{To: &u.addr, Data: u.c.PackIsENSv2()}, u.block)
 	if err != nil {
 		if ctx.Err() != nil {
 			return false, ctx.Err()

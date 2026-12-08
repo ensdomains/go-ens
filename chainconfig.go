@@ -157,10 +157,6 @@ func (c ChainConfig) IsSupersededUserRegistryImpl(impl common.Address) bool {
 // address is zero in the active ChainConfig.
 var ErrNotConfigured = errors.New("contract not configured for this chain")
 
-// ErrNoChainID is returned by NewClient when the backend cannot report its
-// chain ID and no configuration was supplied.
-var ErrNoChainID = errors.New("ens: backend does not report a chain ID; supply WithChainID or WithChainConfig")
-
 // Validate reports the fields every Client needs.
 func (c ChainConfig) Validate() error {
 	if c.ChainID == 0 {

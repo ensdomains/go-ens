@@ -30,7 +30,7 @@ import (
 
 // ETHController is the structure for the .eth controller contract.
 type ETHController struct {
-	backend      bind.ContractBackend
+	backend      ens.Backend
 	Contract     *ethcontroller.Contract
 	ContractAddr common.Address
 	domain       string
@@ -44,7 +44,7 @@ type ETHController struct {
 // which stops working once the v1 .eth resolver is repointed at the v2
 // mirror. On mainnet the legacy controller answers reads but can no longer
 // register or renew: the ENS DAO removed it from the BaseRegistrar.
-func NewETHController(backend bind.ContractBackend, domain string) (*ETHController, error) {
+func NewETHController(backend ens.Backend, domain string) (*ETHController, error) {
 	if cfg, ok := configFor(backend); ok && cfg.V1.LegacyETHRegistrarController != (common.Address{}) {
 		return NewETHControllerAt(backend, domain, cfg.V1.LegacyETHRegistrarController)
 	}
@@ -65,7 +65,7 @@ func NewETHController(backend bind.ContractBackend, domain string) (*ETHControll
 
 // NewETHControllerAt creates a .eth controller at a given address, which
 // must implement the legacy controller ABI.
-func NewETHControllerAt(backend bind.ContractBackend, domain string, address common.Address) (*ETHController, error) {
+func NewETHControllerAt(backend ens.Backend, domain string, address common.Address) (*ETHController, error) {
 	contract, err := ethcontroller.NewContract(address, backend)
 	if err != nil {
 		return nil, err

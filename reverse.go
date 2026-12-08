@@ -10,7 +10,6 @@ import (
 	"context"
 	"encoding/hex"
 
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 )
 
@@ -84,7 +83,7 @@ func (c *Client) FormatCoin(ctx context.Context, address []byte, coinType uint64
 // contains no dot it must be a literal address of exactly 40 hex digits (with
 // or without 0x), which is returned without any network call; anything else
 // without a dot is an error.
-func Resolve(ctx context.Context, backend bind.ContractBackend, input string) (common.Address, error) {
+func Resolve(ctx context.Context, backend Backend, input string) (common.Address, error) {
 	if !containsDot(input) {
 		return parseAddress(input)
 	}
@@ -99,7 +98,7 @@ func Resolve(ctx context.Context, backend bind.ContractBackend, input string) (c
 }
 
 // ReverseResolve returns the primary name of an address, or ErrNoPrimaryName.
-func ReverseResolve(ctx context.Context, backend bind.ContractBackend, address common.Address) (string, error) {
+func ReverseResolve(ctx context.Context, backend Backend, address common.Address) (string, error) {
 	c, err := NewClient(ctx, backend)
 	if err != nil {
 		return "", err
@@ -109,7 +108,7 @@ func ReverseResolve(ctx context.Context, backend bind.ContractBackend, address c
 
 // Format returns the primary name of an address if it has one, otherwise
 // the checksummed address.
-func Format(ctx context.Context, backend bind.ContractBackend, address common.Address) string {
+func Format(ctx context.Context, backend Backend, address common.Address) string {
 	name, err := ReverseResolve(ctx, backend, address)
 	if err != nil {
 		return address.Hex()

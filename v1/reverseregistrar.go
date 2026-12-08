@@ -32,7 +32,7 @@ type ReverseRegistrar struct {
 }
 
 // NewReverseRegistrar obtains the reverse registrar.
-func NewReverseRegistrar(backend bind.ContractBackend) (*ReverseRegistrar, error) {
+func NewReverseRegistrar(backend ens.Backend) (*ReverseRegistrar, error) {
 	registry, err := NewRegistry(backend)
 	if err != nil {
 		return nil, err
@@ -50,7 +50,7 @@ func NewReverseRegistrar(backend bind.ContractBackend) (*ReverseRegistrar, error
 }
 
 // NewReverseRegistrarAt obtains the reverse registrar at a given address.
-func NewReverseRegistrarAt(backend bind.ContractBackend, address common.Address) (*ReverseRegistrar, error) {
+func NewReverseRegistrarAt(backend ens.Backend, address common.Address) (*ReverseRegistrar, error) {
 	contract, err := reverseregistrar.NewContract(address, backend)
 	if err != nil {
 		return nil, err

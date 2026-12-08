@@ -29,14 +29,14 @@ import (
 
 // DNSResolver is the structure for the DNS resolver contract.
 type DNSResolver struct {
-	backend      bind.ContractBackend
+	backend      ens.Backend
 	domain       string
 	Contract     *dnsresolver.Contract
 	ContractAddr common.Address
 }
 
 // NewDNSResolver creates a new DNS resolver for a given domain.
-func NewDNSResolver(backend bind.ContractBackend, domain string) (*DNSResolver, error) {
+func NewDNSResolver(backend ens.Backend, domain string) (*DNSResolver, error) {
 	registry, err := NewRegistry(backend)
 	if err != nil {
 		return nil, err
@@ -50,7 +50,7 @@ func NewDNSResolver(backend bind.ContractBackend, domain string) (*DNSResolver, 
 }
 
 // NewDNSResolverAt creates a new DNS resolver for a given domain at a given address.
-func NewDNSResolverAt(backend bind.ContractBackend, domain string, address common.Address) (*DNSResolver, error) {
+func NewDNSResolverAt(backend ens.Backend, domain string, address common.Address) (*DNSResolver, error) {
 	contract, err := dnsresolver.NewContract(address, backend)
 	if err != nil {
 		return nil, err

@@ -10,6 +10,8 @@ import (
 	"context"
 	"math/big"
 
+	ens "github.com/ensdomains/go-ens/v5"
+
 	"github.com/ensdomains/go-ens/v5/contracts/v1/defaultreverseregistrar"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
@@ -20,13 +22,13 @@ import (
 // set here is the primary name for every EVM chain that has no
 // chain-specific reverse record.
 type DefaultReverseRegistrar struct {
-	backend      bind.ContractBackend
+	backend      ens.Backend
 	Contract     *defaultreverseregistrar.Contract
 	ContractAddr common.Address
 }
 
 // NewDefaultReverseRegistrarAt binds the registrar at an address.
-func NewDefaultReverseRegistrarAt(backend bind.ContractBackend, address common.Address) (*DefaultReverseRegistrar, error) {
+func NewDefaultReverseRegistrarAt(backend ens.Backend, address common.Address) (*DefaultReverseRegistrar, error) {
 	contract, err := defaultreverseregistrar.NewContract(address, backend)
 	if err != nil {
 		return nil, err

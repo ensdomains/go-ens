@@ -18,7 +18,6 @@ import (
 	"github.com/ensdomains/go-ens/v5/internal/simchain"
 	v2 "github.com/ensdomains/go-ens/v5/v2"
 	"github.com/ethereum/go-ethereum"
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/ethclient/simulated"
@@ -331,20 +330,6 @@ func TestSimulatedEndToEnd(t *testing.T) {
 	require.True(t, isSuperseded)
 	_, err = superseded.PlanCreateSubname(ctx, alice.Address, v2.SubnameParams{Name: "other.example.eth", Owner: chain.Bob.Address})
 	require.NoError(t, err)
-	// Without StorageAt the configured factory answers: its own proxies
-	// resolve, the root and .eth registries are not proxies, and anything
-	// else is unknown rather than "not affected".
-	noSlotENS, err := ens.NewClient(ctx, noStorage{chain.Client}, ens.WithChainConfig(chain.Config))
-	require.NoError(t, err)
-	noSlot := v2.NewClient(noSlotENS)
-	viaFactory, err := noSlot.Registry(subReg.Address()).Implementation(ctx)
-	require.NoError(t, err)
-	require.Equal(t, chain.Config.V2.UserRegistryImpl, viaFactory)
-	viaFactory, err = noSlot.ETHRegistry().Implementation(ctx)
-	require.NoError(t, err)
-	require.Equal(t, common.Address{}, viaFactory)
-	_, err = noSlot.Registry(chain.USDC).IsAffected(ctx)
-	require.ErrorIs(t, err, v2.ErrImplementationUnknown)
 	// A custom-error revert from getParent is a revert, not a transport
 	// failure: the plan skips the parent check instead of failing.
 	parentENS, err := ens.NewClient(ctx, parentReverts{chain.Client}, ens.WithChainConfig(chain.Config))
@@ -434,10 +419,6 @@ type failingStorage struct{ simulated.Client }
 func (failingStorage) StorageAt(context.Context, common.Address, common.Hash, *big.Int) ([]byte, error) {
 	return nil, errors.New("storage unavailable")
 }
-
-// noStorage hides StorageAt, as a backend that implements only
-// bind.ContractBackend would.
-type noStorage struct{ bind.ContractBackend }
 
 // parentReverts makes getParent() revert with a registered custom error.
 type parentReverts struct{ simulated.Client }

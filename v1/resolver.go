@@ -44,7 +44,7 @@ type Resolver struct {
 }
 
 // NewResolver obtains an ENS resolver for a given domain.
-func NewResolver(backend bind.ContractBackend, domain string) (*Resolver, error) {
+func NewResolver(backend ens.Backend, domain string) (*Resolver, error) {
 	registry, err := NewRegistry(backend)
 	if err != nil {
 		return nil, err
@@ -68,7 +68,7 @@ func NewResolver(backend bind.ContractBackend, domain string) (*Resolver, error)
 }
 
 // NewResolverAt obtains an ENS resolver at a given address.
-func NewResolverAt(backend bind.ContractBackend, domain string, address common.Address) (*Resolver, error) {
+func NewResolverAt(backend ens.Backend, domain string, address common.Address) (*Resolver, error) {
 	contract, err := resolver.NewContract(address, backend)
 	if err != nil {
 		return nil, err
@@ -95,7 +95,7 @@ func NewResolverAt(backend bind.ContractBackend, domain string, address common.A
 }
 
 // PublicResolverAddress obtains the address of the public resolver for a chain.
-func PublicResolverAddress(ctx context.Context, backend bind.ContractBackend) (common.Address, error) {
+func PublicResolverAddress(ctx context.Context, backend ens.Backend) (common.Address, error) {
 	return Resolve(ctx, backend, "resolver.eth")
 }
 
@@ -206,14 +206,14 @@ func (r *Resolver) InterfaceImplementer(interfaceID [4]byte) (common.Address, er
 //
 // It returns an error if the name is not found or otherwise resolves to the
 // zero address.
-func Resolve(ctx context.Context, backend bind.ContractBackend, input string) (common.Address, error) {
+func Resolve(ctx context.Context, backend ens.Backend, input string) (common.Address, error) {
 	if strings.Contains(input, ".") {
 		return resolveName(ctx, backend, input)
 	}
 	return ens.Resolve(ctx, backend, input)
 }
 
-func resolveName(ctx context.Context, backend bind.ContractBackend, input string) (common.Address, error) {
+func resolveName(ctx context.Context, backend ens.Backend, input string) (common.Address, error) {
 	if _, err := ens.NameHash(input); err != nil {
 		return UnknownAddress, err
 	}

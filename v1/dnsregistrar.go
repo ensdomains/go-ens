@@ -20,20 +20,19 @@ import (
 	ens "github.com/ensdomains/go-ens/v5"
 
 	"github.com/ensdomains/go-ens/v5/contracts/v1/dnsregistrar"
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 )
 
 // DNSRegistrar is the structure for the registrar.
 type DNSRegistrar struct {
-	backend      bind.ContractBackend
+	backend      ens.Backend
 	domain       string
 	Contract     *dnsregistrar.Contract
 	ContractAddr common.Address
 }
 
 // NewDNSRegistrar obtains the registrar contract for a given domain.
-func NewDNSRegistrar(backend bind.ContractBackend, domain string) (*DNSRegistrar, error) {
+func NewDNSRegistrar(backend ens.Backend, domain string) (*DNSRegistrar, error) {
 	address, err := RegistrarContractAddress(backend, domain)
 	if err != nil {
 		return nil, err
