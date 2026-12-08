@@ -34,11 +34,6 @@ var (
 	// ErrNoPrimaryName is returned by reverse resolution when the address has
 	// no primary name. The message is kept from earlier releases.
 	ErrNoPrimaryName = errors.New("no resolution")
-	// ErrLabelTooLong is returned when a label exceeds 255 bytes, which the
-	// DNS wire format used by the Universal Resolver cannot carry.
-	ErrLabelTooLong = errors.New("label exceeds 255 bytes")
-	// ErrEmptyLabel is returned when a name contains an empty label.
-	ErrEmptyLabel = errors.New("empty label")
 	// ErrNot2LD is returned when an operation that only applies to
 	// second-level .eth names is given another name.
 	ErrNot2LD = errors.New("name is not a second-level .eth name")
@@ -72,20 +67,3 @@ type (
 
 // RevertData extracts the raw revert payload from an RPC error, if any.
 func RevertData(err error) ([]byte, bool) { return revert.Data(err) }
-
-// LabelTooLongError reports a label longer than 255 bytes.
-type LabelTooLongError struct{ Label string }
-
-func (e *LabelTooLongError) Error() string {
-	return "label " + truncateLabel(e.Label) + " exceeds 255 bytes"
-}
-
-// Unwrap returns ErrLabelTooLong.
-func (e *LabelTooLongError) Unwrap() error { return ErrLabelTooLong }
-
-func truncateLabel(s string) string {
-	if len(s) <= 32 {
-		return `"` + s + `"`
-	}
-	return `"` + s[:32] + `..."`
-}

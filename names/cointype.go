@@ -4,12 +4,19 @@
 //
 //     http://www.apache.org/licenses/LICENSE-2.0
 
-package ens
+package names
 
 import (
 	"encoding/hex"
 	"strconv"
 )
+
+// CoinTypeETH is SLIP-0044 coin type 60: native Ethereum addresses.
+const CoinTypeETH = uint64(60)
+
+// mainnetChainID is the chain whose ENSIP-11 coin type is CoinTypeETH rather
+// than a flagged chain ID.
+const mainnetChainID = uint64(1)
 
 // CoinTypeDefault is the ENSIP-19 coin type of the default EVM address
 // record, which v2 resolvers fall back to for any EVM chain.
@@ -21,7 +28,7 @@ const evmCoinTypeFlag = uint64(0x80000000)
 // EVMCoinType returns the SLIP-0044 coin type ENSIP-11 assigns to an EVM
 // chain: 60 for Ethereum mainnet, 0x80000000 | chainID otherwise.
 func EVMCoinType(chainID uint64) uint64 {
-	if chainID == ChainIDMainnet {
+	if chainID == mainnetChainID {
 		return CoinTypeETH
 	}
 	return evmCoinTypeFlag | chainID
@@ -41,7 +48,7 @@ func IsEVMCoinType(coinType uint64) bool {
 func ChainIDFromCoinType(coinType uint64) (uint64, bool) {
 	switch {
 	case coinType == CoinTypeETH:
-		return ChainIDMainnet, true
+		return mainnetChainID, true
 	case coinType == CoinTypeDefault:
 		return 0, false
 	case IsEVMCoinType(coinType):
