@@ -71,6 +71,16 @@ jobs:
       # can type-check that Go's standard library; lint and fmt --diff.
       - run: make lint
 
+  audit:
+    name: structural audit (report only)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make audit
+
   live-mainnet:
     name: live reads against mainnet
     runs-on: ubuntu-latest

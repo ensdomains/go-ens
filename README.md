@@ -131,6 +131,7 @@ c, err := ens.NewClient(ctx, client, ens.WithUniversalResolver(cfg.V2.UniversalR
 make test        # unit tests plus the in-process simulated chain
 make test-live   # read tests against mainnet (GO_ENS_TEST_RPC, public fallback)
 make lint        # golangci-lint v2.15.0, built with the installed Go
+make audit       # untested functions, weak types and layering violations (report only)
 make generate    # re-vendor ABIs from contracts-v2 and regenerate bindings
 ```
 
