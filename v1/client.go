@@ -19,8 +19,6 @@ import (
 	"context"
 
 	ens "github.com/ensdomains/go-ens/v5"
-	"github.com/ensdomains/go-ens/v5/internal/chainid"
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 )
 
@@ -138,9 +136,9 @@ func (c *Client) Name(name string) (*Name, error) {
 
 // configFor returns the baked-in configuration for the backend's chain, if
 // the backend exposes a chain ID with one.
-func configFor(backend bind.ContractBackend) (ens.ChainConfig, bool) {
-	id, ok, err := chainid.Probe(context.Background(), backend)
-	if err != nil || !ok || id == nil {
+func configFor(backend ens.Backend) (ens.ChainConfig, bool) {
+	id, err := backend.ChainID(context.Background())
+	if err != nil || id == nil {
 		return ens.ChainConfig{}, false
 	}
 	return ens.ConfigForChain(id.Uint64())

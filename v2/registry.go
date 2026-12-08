@@ -15,7 +15,6 @@ import (
 
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/permissionedregistry"
-	"github.com/ensdomains/go-ens/v5/internal/revert"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
@@ -292,12 +291,6 @@ func (r *Registry) IsOnlyAssignee(ctx context.Context, label string, roles Roles
 // where every VerifiableFactory proxy keeps its implementation.
 var eip1967ImplementationSlot = common.HexToHash("0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc")
 
-// storageReader is the part of ethclient.Client and simulated.Client that
-// bind.ContractBackend leaves out.
-type storageReader interface {
-	StorageAt(ctx context.Context, account common.Address, key common.Hash, blockNumber *big.Int) ([]byte, error)
-}
-
 // Implementation returns the implementation behind this registry when it is
 // a proxy, or the zero address when it is not (the root and .eth
 // registries, or a foreign contract).
@@ -310,35 +303,12 @@ type storageReader interface {
 // that slot while running its own code. Use Client.VerifyProxy when
 // provenance matters. Transport errors are returned, never treated as "not
 // a proxy".
-//
-// Backends without StorageAt fall back to VerifiableFactory.verifyContract
-// on the configured factory and then the legacy ones. On that path a
-// contract none of them recognises (a proxy from another factory, or no
-// proxy at all) returns
-// ErrImplementationUnknown, except for the configured root and .eth
-// registries, which are known not to be proxies.
 func (r *Registry) Implementation(ctx context.Context) (common.Address, error) {
-	if sr, ok := r.client.Backend().(storageReader); ok {
-		raw, err := sr.StorageAt(ctx, r.addr, eip1967ImplementationSlot, nil)
-		if err != nil {
-			return common.Address{}, fmt.Errorf("read implementation slot of %s: %w", r.addr.Hex(), err)
-		}
-		return common.BytesToAddress(raw), nil
+	raw, err := r.client.Backend().StorageAt(ctx, r.addr, eip1967ImplementationSlot, r.client.ens.Block())
+	if err != nil {
+		return common.Address{}, fmt.Errorf("read implementation slot of %s: %w", r.addr.Hex(), err)
 	}
-	factories := append([]common.Address{r.client.cfg.V2.VerifiableFactory}, r.client.cfg.LegacyVerifiableFactories...)
-	for _, factory := range factories {
-		impl, err := r.client.FactoryAt(factory).verifyContractRaw(ctx, r.addr)
-		if err == nil {
-			return impl, nil
-		}
-		if !revert.IsRevert(err) {
-			return common.Address{}, DecodeRevert(err)
-		}
-	}
-	if r.addr == r.client.cfg.V2.RootRegistry || r.addr == r.client.cfg.V2.ETHRegistry {
-		return common.Address{}, nil
-	}
-	return common.Address{}, fmt.Errorf("%s: %w: the backend has no StorageAt and no configured VerifiableFactory recognises it", r.addr.Hex(), ErrImplementationUnknown)
+	return common.BytesToAddress(raw), nil
 }
 
 // IsAffected reports whether this registry runs a UserRegistry

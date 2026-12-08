@@ -13,7 +13,6 @@ import (
 	"github.com/ensdomains/go-ens/v5/ccipread"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/compositeresolver"
 	"github.com/ensdomains/go-ens/v5/internal/revert"
-	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
 )
 
@@ -185,7 +184,7 @@ func (c *Client) supportsInterface(ctx context.Context, addr common.Address, id 
 	data := make([]byte, 4+32)
 	copy(data[:4], supportsInterfaceSelector[:])
 	copy(data[4:8], id[:])
-	out, err := c.backend.CallContract(ctx, ethereum.CallMsg{To: &addr, Data: data}, nil)
+	out, err := c.Call(ctx, addr, data)
 	if err != nil {
 		if ctx.Err() == nil && revert.IsRevert(err) {
 			return false, nil

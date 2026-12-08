@@ -19,12 +19,11 @@ import (
 
 	ens "github.com/ensdomains/go-ens/v5"
 
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 )
 
 // RegistrarContractAddress obtains the registrar contract address for a given domain.
-func RegistrarContractAddress(backend bind.ContractBackend, domain string) (common.Address, error) {
+func RegistrarContractAddress(backend ens.Backend, domain string) (common.Address, error) {
 	// Obtain a registry contract.
 	registry, err := NewRegistry(backend)
 	if err != nil {

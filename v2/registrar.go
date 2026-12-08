@@ -422,19 +422,13 @@ func (r *Registrar) WaitForCommitment(ctx context.Context, commitment common.Has
 	}
 }
 
-// chainTime returns the latest block timestamp when the backend exposes
-// headers, else the local clock.
+// chainTime returns the latest block timestamp.
 func (r *Registrar) chainTime(ctx context.Context) (time.Time, error) {
-	if hb, ok := r.client.Backend().(interface {
-		HeaderByNumber(context.Context, *big.Int) (*types.Header, error)
-	}); ok {
-		h, err := hb.HeaderByNumber(ctx, nil)
-		if err != nil {
-			return time.Time{}, err
-		}
-		return time.Unix(int64(h.Time), 0).UTC(), nil
+	h, err := r.client.Backend().HeaderByNumber(ctx, nil)
+	if err != nil {
+		return time.Time{}, err
 	}
-	return time.Now().UTC(), nil
+	return time.Unix(int64(h.Time), 0).UTC(), nil
 }
 
 // BuildCommit packs commit(hash) and returns the hash.

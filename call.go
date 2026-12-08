@@ -144,13 +144,8 @@ func (c *Client) ExplainFailedTx(ctx context.Context, tx *types.Transaction, rec
 }
 
 // WaitMinedOK waits for tx to be mined and returns an error if it failed.
-// The backend must expose TransactionReceipt (ethclient.Client does).
-func WaitMinedOK(ctx context.Context, backend any, tx *types.Transaction) (*types.Receipt, error) {
-	db, ok := backend.(bind.DeployBackend)
-	if !ok {
-		return nil, errors.New("ens: backend cannot fetch transaction receipts")
-	}
-	receipt, err := bind.WaitMined(ctx, db, tx)
+func WaitMinedOK(ctx context.Context, backend Backend, tx *types.Transaction) (*types.Receipt, error) {
+	receipt, err := bind.WaitMined(ctx, backend, tx)
 	if err != nil {
 		return nil, err
 	}

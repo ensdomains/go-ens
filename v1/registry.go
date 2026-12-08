@@ -31,13 +31,13 @@ import (
 
 // Registry is the structure for the registry contract.
 type Registry struct {
-	backend      bind.ContractBackend
+	backend      ens.Backend
 	Contract     *registry.Contract
 	ContractAddr common.Address
 }
 
 // NewRegistry obtains the ENS registry.
-func NewRegistry(backend bind.ContractBackend) (*Registry, error) {
+func NewRegistry(backend ens.Backend) (*Registry, error) {
 	address, err := RegistryContractAddress(backend)
 	if err != nil {
 		return nil, err
@@ -46,7 +46,7 @@ func NewRegistry(backend bind.ContractBackend) (*Registry, error) {
 }
 
 // NewRegistryAt obtains the ENS registry at a given address.
-func NewRegistryAt(backend bind.ContractBackend, address common.Address) (*Registry, error) {
+func NewRegistryAt(backend ens.Backend, address common.Address) (*Registry, error) {
 	contract, err := registry.NewContract(address, backend)
 	if err != nil {
 		return nil, err
@@ -118,14 +118,14 @@ func (r *Registry) SetSubdomainOwner(opts *bind.TransactOpts, name string, subna
 
 // RegistryContractAddress obtains the address of the registry contract for a chain.
 // This is (currently) the same for all chains.
-func RegistryContractAddress(_ bind.ContractBackend) (common.Address, error) {
+func RegistryContractAddress(_ ens.Backend) (common.Address, error) {
 	// Instantiate the registry contract.  The same for all chains.
 	return common.HexToAddress("00000000000C2E074eC69A0dFb2997BA6C7d2e1e"), nil
 }
 
 // RegistryContractFromRegistrar obtains the registry contract given an
 // existing registrar contract.
-func RegistryContractFromRegistrar(backend bind.ContractBackend, registrar *auctionregistrar.Contract) (*registry.Contract, error) {
+func RegistryContractFromRegistrar(backend ens.Backend, registrar *auctionregistrar.Contract) (*registry.Contract, error) {
 	if registrar == nil {
 		return nil, errors.New("no registrar contract")
 	}

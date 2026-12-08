@@ -85,13 +85,13 @@ type WrapperData struct {
 // NameWrapper is a read handle on the v1 NameWrapper, plus the approval
 // setter the v2 migration helper needs.
 type NameWrapper struct {
-	backend      bind.ContractBackend
+	backend      ens.Backend
 	Contract     *namewrapper.Contract
 	ContractAddr common.Address
 }
 
 // NewNameWrapperAt binds the NameWrapper at an address.
-func NewNameWrapperAt(backend bind.ContractBackend, address common.Address) (*NameWrapper, error) {
+func NewNameWrapperAt(backend ens.Backend, address common.Address) (*NameWrapper, error) {
 	contract, err := namewrapper.NewContract(address, backend)
 	if err != nil {
 		return nil, err

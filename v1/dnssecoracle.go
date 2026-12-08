@@ -15,21 +15,21 @@
 package v1
 
 import (
+	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/contracts/v1/dnssecoracle"
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 )
 
 // DNSSECOracle is the structure for the DNSSEC oracle.
 type DNSSECOracle struct {
-	backend      bind.ContractBackend
+	backend      ens.Backend
 	domain       string
 	Contract     *dnssecoracle.Contract
 	ContractAddr common.Address
 }
 
 // NewDNSSECOracle obtains the DNSSEC oracle contract for a given domain.
-func NewDNSSECOracle(backend bind.ContractBackend, domain string) (*DNSSECOracle, error) {
+func NewDNSSECOracle(backend ens.Backend, domain string) (*DNSSECOracle, error) {
 	registrar, err := NewDNSRegistrar(backend, domain)
 	if err != nil {
 		return nil, err

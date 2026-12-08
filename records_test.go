@@ -11,13 +11,13 @@ import (
 	"encoding/hex"
 	"math/big"
 	"testing"
+	"time"
 
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/contracts/v1/resolver"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/universalresolver"
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/accounts/abi"
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/crypto"
@@ -25,10 +25,10 @@ import (
 )
 
 // fakeBackend answers eth_call with a function of the calldata and records
-// what it was asked. It satisfies bind.ContractBackend; transaction methods
+// what it was asked. It satisfies ens.Backend; transaction methods
 // are unused.
 type fakeBackend struct {
-	bind.ContractBackend
+	ens.Backend
 	calls  []ethereum.CallMsg
 	answer func(msg ethereum.CallMsg) ([]byte, error)
 }
@@ -43,7 +43,7 @@ func (f *fakeBackend) CodeAt(context.Context, common.Address, *big.Int) ([]byte,
 }
 
 func (f *fakeBackend) HeaderByNumber(context.Context, *big.Int) (*types.Header, error) {
-	return &types.Header{Number: big.NewInt(1)}, nil
+	return &types.Header{Number: big.NewInt(1), Time: uint64(time.Now().Unix())}, nil
 }
 
 func mustABI(t *testing.T, typ string) abi.Type {

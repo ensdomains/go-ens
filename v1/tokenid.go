@@ -21,14 +21,12 @@ import (
 	"math/big"
 
 	ens "github.com/ensdomains/go-ens/v5"
-
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 )
 
 // DeriveTokenID derive tokenID from the ENS domain.
 //
 // The tokenID of the ENS name is simply the uint256 representation of the tokenID of ERC721.
-func DeriveTokenID(ctx context.Context, backend bind.ContractBackend, domain string) (string, error) {
+func DeriveTokenID(ctx context.Context, backend ens.Backend, domain string) (string, error) {
 	if domain == "" {
 		return "", errors.New("empty domain")
 	}
