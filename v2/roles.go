@@ -22,11 +22,26 @@ import (
 // roles (regular role shifted left by 128 bits).
 type Role uint8
 
-// Bit returns the role's bit in the bitmap: 1 << (4 * r).
-func (r Role) Bit() *big.Int { return new(big.Int).Lsh(big.NewInt(1), uint(4*r)) }
+// roleCount is the number of role indexes a 256-bit bitmap holds.
+const roleCount = 64
 
-// Admin returns the admin role that may grant and revoke r.
-func (r Role) Admin() Role { return r + 32 }
+// Valid reports whether r is an index the bitmap holds (0 to 63). An invalid
+// role has no bit: Bit returns zero, and NewRoles, With, Without and Has
+// treat it as absent.
+func (r Role) Valid() bool { return r < roleCount }
+
+// Bit returns the role's bit in the bitmap: 1 << (4 * r), or zero when r is
+// not valid.
+func (r Role) Bit() *big.Int { return bitOf(r).ToBig() }
+
+// Admin returns the admin role that may grant and revoke r. An admin role
+// has no admin of its own and is returned unchanged.
+func (r Role) Admin() Role {
+	if r.IsAdmin() {
+		return r
+	}
+	return r + 32
+}
 
 // IsAdmin reports whether r is an admin role.
 func (r Role) IsAdmin() bool { return r >= 32 }
@@ -82,8 +97,13 @@ func NewRoles(roles ...Role) Roles {
 	return r
 }
 
+// bitOf widens before multiplying: 4*role in uint8 wraps for role >= 64 and
+// would land on another role's bit.
 func bitOf(role Role) *uint256.Int {
-	return new(uint256.Int).Lsh(uint256.NewInt(1), uint(4*role))
+	if !role.Valid() {
+		return new(uint256.Int)
+	}
+	return new(uint256.Int).Lsh(uint256.NewInt(1), 4*uint(role))
 }
 
 // RolesFromBig converts a bitmap read from a contract. It rejects bitmaps
@@ -169,7 +189,7 @@ func (r Roles) WithAdmins() Roles {
 // List returns the roles in the set, ascending.
 func (r Roles) List() []Role {
 	var out []Role
-	for i := 0; i < 64; i++ {
+	for i := 0; i < roleCount; i++ {
 		if r.Has(Role(i)) {
 			out = append(out, Role(i))
 		}

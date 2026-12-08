@@ -26,14 +26,15 @@ import (
 	"github.com/ethereum/go-ethereum/crypto"
 )
 
-// KeySigner generates a signer using a private key.
+// KeySigner generates a signer using a private key. It signs every
+// transaction type the chain accepts, including EIP-1559 ones.
 func KeySigner(chainID *big.Int, key *ecdsa.PrivateKey) bind.SignerFn {
 	return func(address common.Address, tx *types.Transaction) (*types.Transaction, error) {
 		keyAddr := crypto.PubkeyToAddress(key.PublicKey)
 		if address != keyAddr {
 			return nil, errors.New("not authorized to sign this account")
 		}
-		return types.SignTx(tx, types.NewEIP155Signer(chainID), key)
+		return types.SignTx(tx, types.LatestSignerForChainID(chainID), key)
 	}
 }
 

@@ -78,12 +78,11 @@ func TestResolveAddress(t *testing.T) {
 	assert.Equal(t, expected, hex.EncodeToString(actual[:]), "Did not receive expected result")
 }
 
+// A short hex string is refused, not left-padded into an address.
 func TestResolveShortAddress(t *testing.T) {
 	client := mainnetClient(t)
-	expected := "0000000000000000000000000000000000000001"
-	actual, err := Resolve(context.Background(), client, "0x1")
-	require.Nil(t, err, "Error resolving address")
-	assert.Equal(t, expected, hex.EncodeToString(actual[:]), "Did not receive expected result")
+	_, err := Resolve(context.Background(), client, "0x1")
+	require.Error(t, err, "Resolved a short hex string")
 }
 
 func TestResolveHexString(t *testing.T) {
