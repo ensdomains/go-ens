@@ -196,9 +196,9 @@ func (r *Resolver) InterfaceImplementer(interfaceID [4]byte) (common.Address, er
 // If input contains a dot it is treated as an ENS name and resolved through
 // the ENS ens.UniversalResolver, so ENSIP-10 wildcard resolution and ERC-3668
 // CCIP-Read are followed transparently — names backed by offchain or L2 data
-// resolve the same way as fully on-chain names. If input contains no dot it is
-// treated as a literal hex address and returned after validation, without any
-// on-chain lookup.
+// resolve the same way as fully on-chain names. If input contains no dot it
+// must be a literal address of exactly 40 hex digits (with or without 0x),
+// which is returned without any on-chain lookup.
 //
 // ctx is honoured for cancellation and deadline propagation, flowing through
 // the CCIP-Read hops, so a caller that sets a per-request deadline can cap the
@@ -210,15 +210,7 @@ func Resolve(ctx context.Context, backend bind.ContractBackend, input string) (c
 	if strings.Contains(input, ".") {
 		return resolveName(ctx, backend, input)
 	}
-	if (strings.HasPrefix(input, "0x") && len(input) > 42) || (!strings.HasPrefix(input, "0x") && len(input) > 40) {
-		return UnknownAddress, errors.New("address too long")
-	}
-	address := common.HexToAddress(input)
-	if address == UnknownAddress {
-		return UnknownAddress, errors.New("could not parse address")
-	}
-
-	return address, nil
+	return ens.Resolve(ctx, backend, input)
 }
 
 func resolveName(ctx context.Context, backend bind.ContractBackend, input string) (common.Address, error) {

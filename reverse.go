@@ -8,6 +8,7 @@ package ens
 
 import (
 	"context"
+	"encoding/hex"
 
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
@@ -80,8 +81,9 @@ func (c *Client) FormatCoin(ctx context.Context, address []byte, coinType uint64
 
 // Resolve resolves a name to an Ethereum address through the Universal
 // Resolver, following ENSIP-10 wildcards and ERC-3668 CCIP-Read. If input
-// contains no dot it is treated as a literal hex address and returned after
-// validation without any network call.
+// contains no dot it must be a literal address of exactly 40 hex digits (with
+// or without 0x), which is returned without any network call; anything else
+// without a dot is an error.
 func Resolve(ctx context.Context, backend bind.ContractBackend, input string) (common.Address, error) {
 	if !containsDot(input) {
 		return parseAddress(input)
@@ -124,12 +126,25 @@ func containsDot(s string) bool {
 	return false
 }
 
+// parseAddress accepts exactly 40 hex digits with an optional 0x prefix.
+// Anything shorter is refused instead of left-padded: a mistyped name without
+// a dot ("cafe", "eth") is valid hex and must not become an address.
 func parseAddress(input string) (common.Address, error) {
-	hasPrefix := len(input) >= 2 && input[0] == '0' && (input[1] == 'x' || input[1] == 'X')
-	if (hasPrefix && len(input) > 42) || (!hasPrefix && len(input) > 40) {
+	digits := input
+	if len(digits) >= 2 && digits[0] == '0' && (digits[1] == 'x' || digits[1] == 'X') {
+		digits = digits[2:]
+	}
+	if len(digits) > 2*common.AddressLength {
 		return UnknownAddress, errAddressTooLong
 	}
-	address := common.HexToAddress(input)
+	if len(digits) != 2*common.AddressLength {
+		return UnknownAddress, errAddressUnparseable
+	}
+	raw, err := hex.DecodeString(digits)
+	if err != nil {
+		return UnknownAddress, errAddressUnparseable
+	}
+	address := common.BytesToAddress(raw)
 	if address == UnknownAddress {
 		return UnknownAddress, errAddressUnparseable
 	}

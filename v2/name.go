@@ -62,9 +62,19 @@ func NewName(c *Client, parentRegistry common.Address, fqdn string) (*Name, erro
 	return &Name{FQDN: n, Label: label, Registry: c.Registry(parentRegistry), client: c}, nil
 }
 
-// ETHName binds a second-level .eth name to the .eth registry.
-func (c *Client) ETHName(label string) (*Name, error) {
-	return NewName(c, c.cfg.V2.ETHRegistry, strings.TrimSuffix(label, ".eth")+".eth")
+// ETHName binds a second-level .eth name, given as "label" or "label.eth",
+// to the .eth registry. Any other name returns ens.ErrNot2LD: bound here, a
+// subname's first label would address an unrelated second-level name.
+func (c *Client) ETHName(name string) (*Name, error) {
+	n, err := ens.Normalize(strings.TrimSuffix(name, "."))
+	if err != nil {
+		return nil, err
+	}
+	label := strings.TrimSuffix(n, ".eth")
+	if label == "" || strings.Contains(label, ".") {
+		return nil, fmt.Errorf("%q: %w", name, ens.ErrNot2LD)
+	}
+	return NewName(c, c.cfg.V2.ETHRegistry, label+".eth")
 }
 
 // State returns the registry's record of the name.

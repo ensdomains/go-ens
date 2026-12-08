@@ -128,3 +128,24 @@ func TestSetterScopeResource(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "b4436dde", hex.EncodeToString(setter[:4]), "setAddress(bytes,uint256,bytes) selector")
 }
+
+// TestRoleIndexOutOfRange checks that an index past 63 has no bit. The
+// shift was computed in uint8, so Role(64) wrapped onto ROLE_REGISTRAR and
+// the admin of an admin role onto its base role.
+func TestRoleIndexOutOfRange(t *testing.T) {
+	for _, r := range []v2.Role{64, 65, 71, 127, 128, 255} {
+		require.False(t, r.Valid(), "role %d", r)
+		require.Zero(t, r.Bit().Sign(), "role %d", r)
+		require.True(t, v2.NewRoles(r).IsZero(), "role %d", r)
+		require.False(t, v2.AllRoles.Has(r), "role %d", r)
+		require.Equal(t, v2.RegistrationRoles, v2.RegistrationRoles.With(r), "role %d", r)
+		require.Equal(t, v2.AllRoles, v2.AllRoles.Without(r), "role %d", r)
+	}
+	require.True(t, v2.Role(63).Valid())
+	require.Equal(t, 0, v2.Role(63).Bit().Cmp(new(big.Int).Lsh(big.NewInt(1), 252)))
+
+	admin := v2.RoleCanTransfer.Admin()
+	require.Equal(t, admin, admin.Admin())
+	require.Equal(t, v2.NewRoles(admin), v2.NewRoles(admin.Admin()))
+	require.False(t, v2.NewRoles(admin.Admin()).Has(v2.RoleCanTransfer))
+}

@@ -87,7 +87,10 @@ func WithGatewayURLs(urls []string) Option {
 // NewClient creates a client for the chain reached through backend. Unless
 // WithChainConfig or WithChainID is given, it probes the backend's chain ID
 // (honouring ctx) and selects the baked-in configuration, returning
-// *UnknownChainError when there is none.
+// *UnknownChainError when there is none and ErrNoChainID when the backend has
+// no ChainID method. A type that wraps an ethclient.Client by embedding the
+// bind.ContractBackend interface loses that method; it is never assumed to be
+// mainnet.
 func NewClient(ctx context.Context, backend bind.ContractBackend, opts ...Option) (*Client, error) {
 	var o clientOptions
 	for _, opt := range opts {
@@ -109,9 +112,7 @@ func NewClient(ctx context.Context, backend bind.ContractBackend, opts ...Option
 			return nil, err
 		}
 		if !ok || id == nil {
-			// Backends without a chain ID (mocks) default to mainnet addresses.
-			cfg = MainnetConfig()
-			break
+			return nil, ErrNoChainID
 		}
 		c, known := ConfigForChain(id.Uint64())
 		if !known {
