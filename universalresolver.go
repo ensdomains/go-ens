@@ -21,9 +21,6 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 )
 
-// CoinTypeETH is SLIP-0044 coin type 60: native Ethereum addresses.
-const CoinTypeETH = uint64(60)
-
 // addrSelector is keccak256("addr(bytes32)")[:4]: the legacy ETH-address
 // resolver profile.
 var addrSelector = [4]byte{0x3b, 0x3b, 0x57, 0xde}

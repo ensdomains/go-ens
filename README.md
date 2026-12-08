@@ -16,6 +16,7 @@ This is the ENS Go library, the continuation of [`wealdtech/go-ens`](https://git
 | `github.com/ensdomains/go-ens/v5` | Version-agnostic: `Client`, chain configuration, resolution and reverse resolution through the Universal Resolver, record reads, resolver and owner discovery, migration status, normalisation and hashing. Works for every name, v1 or v2. |
 | `github.com/ensdomains/go-ens/v5/v2` | ENS v2: hierarchical registries, the ERC-20 priced `.eth` registrar and renewers, `PermissionedResolver` and `PublicResolverV2`, the proxy factory, subnames, roles, reverse adapters. |
 | `github.com/ensdomains/go-ens/v5/v1` | ENS v1: the legacy registry, `BaseRegistrar`, controller, `PublicResolver`, reverse registrars and NameWrapper reads, for names that have not migrated. |
+| `github.com/ensdomains/go-ens/v5/names` | Everything that needs no chain access: ENSIP-15 normalisation, namehash, DNS encoding, coin types, reverse names, contenthash. No go-ethereum dependency. |
 | `github.com/ensdomains/go-ens/v5/ccipread` | ERC-3668 CCIP-Read client. |
 
 ## Install
