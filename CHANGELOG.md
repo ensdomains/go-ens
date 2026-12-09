@@ -56,6 +56,7 @@ Fixed:
 - An unknown resolver family was reported as writable. Fallbacks that hid a failure are errors: `HasAddr` on a resolver without the profile, an undecodable `isENSv2` answer, a label `IsValid` cannot normalise, an unknown registry status.
 - A setter scope with an unknown kind was treated as an interface scope. Scopes are built with `resolver.TextScope`, `AddressScope`, `DataScope`, `ABIScope` and `InterfaceScope`, so an invalid one cannot be expressed.
 - `names.EVMCoinType` returns an error for a chain ID ENSIP-11 cannot encode instead of a colliding coin type. `LabelHash` rejects a dotted name. `NameHash` ignores one trailing dot, as `DNSEncode` does. `DNSDecode` rejects a label holding a dot, and an onion contenthash must be base32.
+- A mirror resolver's `UnreachableName(bytes)` is decoded as `*UnreachableNameError`, which unwraps to `ErrUnregistered`. A DNS name without a record under a synced TLD, or a name the v1 mirror does not have, was reported as `resolver reverted: 0x5fe9a5df…`. `ResolverRevertError` prints the decoded inner error when it has one.
 - `Client.Config` returns a copy that shares no slice with the client.
 - `Send` raises a gas estimate by 25% plus 50,000 gas unless `WithGasLimit` is given: a node that lags the chain can estimate a write against state from before a just-mined one.
 

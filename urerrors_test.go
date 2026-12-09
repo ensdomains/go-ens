@@ -218,3 +218,18 @@ func TestDecodeRevertKnowsEveryUniversalResolverError(t *testing.T) {
 		require.False(t, errors.As(got, &rpc), "%s was not decoded", sig)
 	}
 }
+
+// TestUnreachableNameDecodes checks that a mirror resolver's
+// UnreachableName, nested in the Universal Resolver's ResolverError, is a
+// typed error that reads as an unregistered name.
+func TestUnreachableNameDecodes(t *testing.T) {
+	dns, err := names.DNSEncode("argent.xyz")
+	require.NoError(t, err)
+	inner, err := reverttest.Encode("UnreachableName(bytes)", dns)
+	require.NoError(t, err)
+	got := DecodeRevert(revertErr(t, "ResolverError(bytes)", inner))
+	var unreachable *UnreachableNameError
+	require.ErrorAs(t, got, &unreachable)
+	require.ErrorIs(t, got, ErrUnregistered)
+	require.Equal(t, `ens: resolver reverted: name "argent.xyz" is not reachable through its parent's resolver`, got.Error())
+}
