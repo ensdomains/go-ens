@@ -97,9 +97,11 @@ func TestLiveClientV2Direct(t *testing.T) {
 	_, err = c.FindResolver(ctx, "eth")
 	require.ErrorIs(t, err, ens.ErrUnregistered)
 
-	// Default-record reverse lookups are accepted (and may be empty).
-	_, err = c.Reverse(ctx, nickAddr.Bytes(), names.CoinTypeDefault)
-	require.NoError(t, err)
+	// Default-record reverse lookups are accepted; an address without a
+	// default primary name is ErrNotSet.
+	if _, err = c.Reverse(ctx, nickAddr.Bytes(), names.CoinTypeDefault); err != nil {
+		require.ErrorIs(t, err, ens.ErrNotSet)
+	}
 }
 
 // TestLiveCutoverStatus records whether the canonical proxy serves v2 yet.
