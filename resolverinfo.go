@@ -11,7 +11,7 @@ import (
 	"fmt"
 
 	"github.com/ensdomains/go-ens/v5/ccipread"
-	"github.com/ensdomains/go-ens/v5/contracts/v2/compositeresolver"
+	"github.com/ensdomains/go-ens/v5/internal/bindings/v2/compositeresolver"
 	"github.com/ensdomains/go-ens/v5/internal/revert"
 	"github.com/ethereum/go-ethereum/common"
 )
@@ -117,7 +117,7 @@ func (c *Client) WritableResolver(ctx context.Context, name string) (*ResolverIn
 		to := info.Resolver
 		// getResolver may answer through CCIP-Read (DNSTLDResolver does
 		// for DNSSEC names not imported on chain), so follow it.
-		out, err := ccipread.Call(ctx, c.backend, to, cr.PackGetResolver(dnsName), c.CCIPOptions())
+		out, err := ccipread.Call(ctx, c.conn.Backend, to, cr.PackGetResolver(dnsName), c.CCIPOptions())
 		if err != nil {
 			return nil, fmt.Errorf("unwrapping composite resolver %s: %w", to.Hex(), err)
 		}
@@ -159,10 +159,10 @@ func (c *Client) resolverFamily(ctx context.Context, addr common.Address) (Resol
 		// reached directly: either way nothing is writable here.
 		return ResolverFamilyMirror, nil
 	}
-	if addr == c.cfg.V2.ENSV1Resolver || addr == c.cfg.V2.ENSV2Resolver || addr == c.cfg.V2.DNSTLDResolver {
+	if addr == c.conn.Config.V2.ENSV1Resolver || addr == c.conn.Config.V2.ENSV2Resolver || addr == c.conn.Config.V2.DNSTLDResolver {
 		return ResolverFamilyMirror, nil
 	}
-	if addr == c.cfg.V2.PublicResolverV2 || addr == c.cfg.V1.PublicResolver {
+	if addr == c.conn.Config.V2.PublicResolverV2 || addr == c.conn.Config.V1.PublicResolver {
 		return ResolverFamilyNodeKeyed, nil
 	}
 	nodeKeyed, err := c.supportsInterface(ctx, addr, InterfaceIDAddr)

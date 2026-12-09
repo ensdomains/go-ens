@@ -147,10 +147,10 @@ func TestTranslateURRevert_V2Errors(t *testing.T) {
 }
 
 func TestTranslateURRevert_StringAndPanic(t *testing.T) {
-	got := translateURRevert(revertErr(t, "Error(string)", "ERC20: transfer amount exceeds allowance"))
+	got := translateURRevert(revertErr(t, "Error(string)", "resolver refused"))
 	var s *StringRevertError
 	require.True(t, errors.As(got, &s))
-	require.Equal(t, "ERC20: transfer amount exceeds allowance", s.Reason)
+	require.Equal(t, "resolver refused", s.Reason)
 
 	got = translateURRevert(revertErr(t, "Panic(uint256)", big.NewInt(0x11)))
 	var p *PanicError

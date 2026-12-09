@@ -17,7 +17,6 @@ import (
 
 	"github.com/ensdomains/go-ens/v5/ccipread"
 	"github.com/ensdomains/go-ens/v5/internal/chain"
-	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
 )
 
@@ -27,18 +26,11 @@ import (
 // reverse resolution, record reads, resolver and owner discovery and
 // migration status. The v1 and v2 packages build their clients on top of it.
 type Client struct {
-	backend  Backend
-	cfg      ChainConfig
+	conn     chain.Conn
 	ur       *UniversalResolver
 	http     *http.Client
 	maxHops  int
 	gateways []string
-
-	// block pins every read to one block; nil reads the latest.
-	block *big.Int
-
-	// lag is the WithReadYourWrites tolerance.
-	lag chain.Lag
 
 	grace *graceCache
 }
@@ -149,13 +141,11 @@ func NewClient(ctx context.Context, backend Backend, opts ...Option) (*Client, e
 		return nil, err
 	}
 	return &Client{
-		backend:  backend,
-		cfg:      cfg,
+		conn:     chain.Conn{Backend: backend, Config: cfg, Lag: o.lag},
 		ur:       newUniversalResolver(backend, cfg.V2.UniversalResolver, o.http, o.maxHops, o.gateways),
 		http:     o.http,
 		maxHops:  o.maxHops,
 		gateways: o.gateways,
-		lag:      o.lag,
 		grace:    &graceCache{},
 	}, nil
 }
@@ -172,7 +162,7 @@ func (c *Client) At(block *big.Int) *Client {
 	if block != nil {
 		block = new(big.Int).Set(block)
 	}
-	pinned.block = block
+	pinned.conn.Block = block
 	ur := *c.ur
 	ur.block = block
 	pinned.ur = &ur
@@ -182,36 +172,32 @@ func (c *Client) At(block *big.Int) *Client {
 // Block returns the block the client's reads are pinned to, or nil when they
 // follow the latest block.
 func (c *Client) Block() *big.Int {
-	if c.block == nil {
+	if c.conn.Block == nil {
 		return nil
 	}
-	return new(big.Int).Set(c.block)
+	return new(big.Int).Set(c.conn.Block)
 }
 
 // Call runs an eth_call at the client's block and returns the backend's
 // result and error unchanged.
 func (c *Client) Call(ctx context.Context, to common.Address, data []byte) ([]byte, error) {
-	return c.backend.CallContract(ctx, ethereum.CallMsg{To: &to, Data: data}, c.block)
+	return c.conn.Call(ctx, to, data)
 }
 
 // ChainTime returns the timestamp of the client's block: the chain's own
 // clock, which is what contracts compare expiries and commitment ages with.
 func (c *Client) ChainTime(ctx context.Context) (time.Time, error) {
-	header, err := c.backend.HeaderByNumber(ctx, c.block)
-	if err != nil {
-		return time.Time{}, fmt.Errorf("ens: read block header: %w", err)
-	}
-	return time.Unix(int64(header.Time), 0).UTC(), nil
+	return c.conn.ChainTime(ctx)
 }
 
 // Backend returns the contract backend.
-func (c *Client) Backend() Backend { return c.backend }
+func (c *Client) Backend() Backend { return c.conn.Backend }
 
 // Config returns the active chain configuration.
-func (c *Client) Config() ChainConfig { return c.cfg }
+func (c *Client) Config() ChainConfig { return c.conn.Config }
 
 // ChainID returns the configured chain ID.
-func (c *Client) ChainID() uint64 { return c.cfg.ChainID }
+func (c *Client) ChainID() uint64 { return c.conn.Config.ChainID }
 
 // UniversalResolver returns the low-level Universal Resolver wrapper.
 func (c *Client) UniversalResolver() *UniversalResolver { return c.ur }

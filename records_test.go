@@ -14,8 +14,8 @@ import (
 	"time"
 
 	ens "github.com/ensdomains/go-ens/v5"
-	"github.com/ensdomains/go-ens/v5/contracts/v1/resolver"
-	"github.com/ensdomains/go-ens/v5/contracts/v2/universalresolver"
+	"github.com/ensdomains/go-ens/v5/internal/bindings/v2/publicresolver"
+	"github.com/ensdomains/go-ens/v5/internal/bindings/v2/universalresolver"
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
@@ -58,8 +58,7 @@ func mustABI(t *testing.T, typ string) abi.Type {
 // items as unset and revert payloads as per-item errors.
 func TestRecordsMulticall(t *testing.T) {
 	resolverAddr := common.HexToAddress("0x1111111111111111111111111111111111111111")
-	resABI, err := resolver.ContractMetaData.GetAbi()
-	require.NoError(t, err)
+	resABI := publicresolver.NewPublicResolverV2().GetABI()
 	ur := universalresolver.NewUniversalResolverV2()
 
 	backend := &fakeBackend{}

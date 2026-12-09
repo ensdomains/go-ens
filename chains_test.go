@@ -27,7 +27,7 @@ type deploymentsFile struct {
 
 func loadDeployments(t *testing.T, network string) deploymentsFile {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("contracts", "v2", "deployments", network+".json"))
+	raw, err := os.ReadFile(filepath.Join("internal", "bindings", "v2", "deployments", network+".json"))
 	require.NoError(t, err)
 	var d deploymentsFile
 	require.NoError(t, json.Unmarshal(raw, &d))

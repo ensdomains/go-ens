@@ -46,15 +46,15 @@ audit:
 ## Pass VENDOR_LOCAL=<contracts-v2>/contracts/deployments to work offline.
 generate:
 	go run ./internal/cmd/vendorabi -root . $(if $(VENDOR_LOCAL),-local $(VENDOR_LOCAL)) $(if $(VENDOR_LOCAL_V1),-local-v1 $(VENDOR_LOCAL_V1)) -bytecode
-	cd contracts && go generate $$(go list ./v1/... ./v2/... | grep -v 'contracts/v2$$')
-	chmod 644 contracts/*/*/contract.go
+	cd internal/bindings && go generate $$(go list ./v1/... ./v2/... | grep -v 'bindings/v2$$')
+	chmod 644 internal/bindings/*/*/contract.go
 
 ## Fail if the vendored ABIs or generated bindings are stale.
 check-generated:
 	go run ./internal/cmd/vendorabi -root . -check
-	cd contracts && go generate $$(go list ./v1/... ./v2/... | grep -v 'contracts/v2$$')
-	chmod 644 contracts/*/*/contract.go
-	git diff --exit-code -- contracts/
+	cd internal/bindings && go generate $$(go list ./v1/... ./v2/... | grep -v 'bindings/v2$$')
+	chmod 644 internal/bindings/*/*/contract.go
+	git diff --exit-code -- internal/bindings/
 
 tidy:
 	go mod tidy

@@ -11,7 +11,7 @@ import (
 	"errors"
 	"math/big"
 
-	"github.com/ensdomains/go-ens/v5/contracts/v2/publicresolver"
+	"github.com/ensdomains/go-ens/v5/internal/bindings/v2/publicresolver"
 	"github.com/ethereum/go-ethereum/common"
 )
 

@@ -10,6 +10,7 @@ import (
 	"errors"
 
 	"github.com/ensdomains/go-ens/v5/internal/revert"
+	"github.com/ensdomains/go-ens/v5/registrar"
 	"github.com/ethereum/go-ethereum/common"
 )
 
@@ -18,8 +19,6 @@ var UnknownAddress = common.Address{}
 
 // Sentinel errors. Compare with errors.Is; the typed errors in this package
 // and in the v1 and v2 packages unwrap to them.
-//
-//nolint:godoclint // a var block has no single symbol name
 var (
 	// ErrUnregistered is returned when a name has no resolver anywhere up its
 	// parent chain.
@@ -41,16 +40,18 @@ var (
 	// UniversalResolverV2.
 	ErrNotENSv2 = errors.New("universal resolver is not ENSv2")
 
-	// Registrar sentinels shared by the v1 and v2 packages.
-	ErrNameNotAvailable    = errors.New("name not available")
-	ErrCommitmentTooNew    = errors.New("commitment too new")
-	ErrCommitmentTooOld    = errors.New("commitment too old")
-	ErrUnexpiredCommitment = errors.New("unexpired commitment exists")
-	ErrDurationTooShort    = errors.New("duration too short")
-	ErrNameNotRenewable    = errors.New("name not renewable")
-
 	errAddressTooLong     = errors.New("address too long")
 	errAddressUnparseable = errors.New("could not parse address")
+)
+
+// Registrar sentinels, re-exported from package registrar.
+var (
+	ErrNameNotAvailable    = registrar.ErrNameNotAvailable
+	ErrCommitmentTooNew    = registrar.ErrCommitmentTooNew
+	ErrCommitmentTooOld    = registrar.ErrCommitmentTooOld
+	ErrUnexpiredCommitment = registrar.ErrUnexpiredCommitment
+	ErrDurationTooShort    = registrar.ErrDurationTooShort
+	ErrNameNotRenewable    = registrar.ErrNameNotRenewable
 )
 
 // Re-exported revert error types, so callers do not need the internal package.

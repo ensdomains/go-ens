@@ -10,15 +10,15 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/ensdomains/go-ens/v5/contracts/v2/universalhelper"
+	"github.com/ensdomains/go-ens/v5/internal/bindings/v2/universalhelper"
 	"github.com/ethereum/go-ethereum/common"
 )
 
 func (c *Client) helperCall(ctx context.Context, data []byte) ([]byte, error) {
-	if c.cfg.V2.UniversalHelper == (common.Address{}) {
+	if c.conn.Config.V2.UniversalHelper == (common.Address{}) {
 		return nil, fmt.Errorf("universal helper: %w", ErrNotConfigured)
 	}
-	return c.ethCall(ctx, c.cfg.V2.UniversalHelper, data)
+	return c.ethCall(ctx, c.conn.Config.V2.UniversalHelper, data)
 }
 
 // Owner returns the owner of the exact name in the v2 registry tree via
