@@ -13,13 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ensdomains/go-ens/v5/contracts/v1/baseregistrar"
-	"github.com/ensdomains/go-ens/v5/contracts/v1/namewrapper"
-	"github.com/ensdomains/go-ens/v5/contracts/v1/registry"
-	"github.com/ensdomains/go-ens/v5/contracts/v2/ethregistrar"
-	"github.com/ensdomains/go-ens/v5/contracts/v2/permissionedregistry"
-	"github.com/ensdomains/go-ens/v5/internal/revert"
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
+	"github.com/ensdomains/go-ens/v5/internal/legacy"
+	"github.com/ensdomains/go-ens/v5/registry"
 	"github.com/ethereum/go-ethereum/common"
 )
 
@@ -95,25 +90,17 @@ type MigrationStatus struct {
 	// period V1Owner and Owner are zero; a wrapped one is still detected
 	// through the v1 registry and reports the NameWrapper owner.
 	V1Owner common.Address
-	Wrapped bool
-	Fuses   uint32
+	// V1Expiry is when the v1 registrar's registration ends; ETHRenewerV1
+	// keeps it in step with Expiry.
+	V1Expiry time.Time
+	Wrapped  bool
+	Fuses    uint32
 	// Locked is true when the wrapped name has CANNOT_UNWRAP burned, which
 	// routes its migration through the LockedMigrationController.
 	Locked bool
 }
 
 // Registry status values of IPermissionedRegistry.
-const (
-	registryStatusAvailable  = 0
-	registryStatusReserved   = 1
-	registryStatusRegistered = 2
-)
-
-// roleWasReserved is RegistryRolesLib.ROLE_WAS_RESERVED. The v2 package
-// exports the same value; an external test keeps them in sync.
-var roleWasReserved = new(big.Int).Lsh(big.NewInt(1), 32)
-
-const fuseCannotUnwrap = 1
 
 // MigrationStatus reports where a second-level .eth name stands in the
 // migration. name may be "label" or "label.eth"; anything else returns
@@ -123,27 +110,12 @@ func (c *Client) MigrationStatus(ctx context.Context, name string) (*MigrationSt
 	if err != nil {
 		return nil, err
 	}
-	if c.cfg.V2.ETHRegistry == (common.Address{}) {
-		return nil, fmt.Errorf("eth registry: %w", ErrNotConfigured)
-	}
-	labelHash, err := LabelHash(label)
+	reg := c.Registries().ETHRegistry()
+	state, err := reg.State(ctx, label)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("ens: eth registry: %w", err)
 	}
-	id := new(big.Int).SetBytes(labelHash[:])
-	reg := permissionedregistry.NewPermissionedRegistry()
-	out, err := c.ethCall(ctx, c.cfg.V2.ETHRegistry, reg.PackGetState(id))
-	if err != nil {
-		return nil, err
-	}
-	state, err := reg.UnpackGetState(out)
-	if err != nil {
-		return nil, fmt.Errorf("unpack getState: %w", err)
-	}
-	st := &MigrationStatus{Label: label, LatestOwner: state.LatestOwner}
-	if state.Expiry != 0 {
-		st.Expiry = time.Unix(int64(state.Expiry), 0).UTC()
-	}
+	st := &MigrationStatus{Label: label, LatestOwner: state.LatestOwner, Expiry: state.Expiry}
 	grace, err := c.gracePeriod(ctx)
 	if err != nil {
 		return nil, err
@@ -157,142 +129,94 @@ func (c *Client) MigrationStatus(ctx context.Context, name string) (*MigrationSt
 	}
 
 	switch state.Status {
-	case registryStatusRegistered:
-		st.TokenID = state.TokenId
+	case registry.StatusRegistered:
+		st.TokenID = state.TokenID
 		st.Resource = state.Resource
-		ownerOut, err := c.ethCall(ctx, c.cfg.V2.ETHRegistry, reg.PackGetOwner(id))
+		if st.Owner, err = reg.Owner(ctx, label); err != nil {
+			return nil, err
+		}
+		was, err := reg.HasRoles(ctx, label, registry.NewRoles(registry.RoleWasReserved), st.Owner)
 		if err != nil {
 			return nil, err
 		}
-		owner, err := reg.UnpackGetOwner(ownerOut)
-		if err != nil {
-			return nil, err
-		}
-		st.Owner = owner
-		rolesOut, err := c.ethCall(ctx, c.cfg.V2.ETHRegistry, reg.PackHasRoles(state.Resource, roleWasReserved, owner))
-		if err != nil {
-			return nil, err
-		}
-		was, err := reg.UnpackHasRoles(rolesOut)
-		if err != nil {
-			return nil, err
-		}
+		st.State = MigrationStateNativeV2
 		if was {
 			st.State = MigrationStateMigratedFromV1
-		} else {
-			st.State = MigrationStateNativeV2
 		}
 		return st, nil
-	case registryStatusReserved:
+	case registry.StatusReserved:
 		st.State = MigrationStateV1Reserved
-		if err := c.fillV1Owner(ctx, st, label); err != nil {
-			return nil, err
-		}
-		return st, nil
-	case registryStatusAvailable:
-		if state.Expiry == 0 {
+		return st, c.fillV1Owner(ctx, st)
+	case registry.StatusAvailable:
+		switch {
+		case st.Expiry.IsZero():
 			st.State = MigrationStateUnknown
-			return st, nil
-		}
-		if state.LatestOwner != (common.Address{}) {
+		case !now.Before(st.GraceEnds):
+			st.State = MigrationStateAvailable
+		case state.LatestOwner != (common.Address{}):
 			st.State = MigrationStateV2Expired
-			if now.After(st.GraceEnds) {
-				st.State = MigrationStateAvailable
-			}
-			return st, nil
-		}
-		if now.Before(st.GraceEnds) {
+		default:
 			st.State = MigrationStateV1ReservedGrace
-			if err := c.fillV1Owner(ctx, st, label); err != nil {
-				return nil, err
-			}
-			return st, nil
+			return st, c.fillV1Owner(ctx, st)
 		}
-		st.State = MigrationStateAvailable
 		return st, nil
 	default:
-		return nil, fmt.Errorf("eth registry: unknown status %d for %q", state.Status, label)
+		return nil, fmt.Errorf("ens: eth registry: unknown status %d for %q", state.Status, label)
 	}
 }
 
 // fillV1Owner looks the name up in the v1 BaseRegistrar and NameWrapper.
-func (c *Client) fillV1Owner(ctx context.Context, st *MigrationStatus, label string) error {
-	if c.cfg.V1.BaseRegistrar == (common.Address{}) {
-		return nil
-	}
-	labelHash, _ := LabelHash(label)
-	node, err := NameHash(label + ".eth")
+func (c *Client) fillV1Owner(ctx context.Context, st *MigrationStatus) error {
+	v1 := legacy.New(&c.conn)
+	labelHash, err := LabelHash(st.Label)
 	if err != nil {
 		return err
 	}
-	br, err := baseregistrar.NewContract(c.cfg.V1.BaseRegistrar, c.backend)
+	node, err := NameHash(st.Label + ".eth")
 	if err != nil {
 		return err
 	}
-	opts := &bind.CallOpts{Context: ctx, BlockNumber: c.block}
-	owner, err := br.OwnerOf(opts, new(big.Int).SetBytes(labelHash[:]))
+	if st.V1Expiry, err = v1.Expiry(ctx, labelHash); err != nil {
+		return err
+	}
+	wrapper := c.conn.Config.V1.NameWrapper
+	owner, err := v1.Registrant(ctx, labelHash)
 	if err != nil {
-		if !revert.IsRevert(err) {
-			return fmt.Errorf("v1 ownerOf: %w", err)
-		}
-		// ownerOf reverts for unknown tokens and once the v1 registration
-		// has expired, including the v1 grace period in which the owner
-		// can still renew. The v1 registry still says whether the name is
-		// wrapped; the NameWrapper keeps 2LD data until grace ends.
-		owner, err = c.v1WrappedOwner(ctx, node)
+		return err
+	}
+	if owner == (common.Address{}) {
+		// The registrar reports no owner once the v1 registration has
+		// expired, including the grace period in which it can still be
+		// renewed. The registry still says whether the name is wrapped,
+		// and the NameWrapper keeps its data until grace ends.
+		controller, err := v1.Owner(ctx, node)
 		if err != nil {
 			return err
 		}
-		if owner == (common.Address{}) {
+		if wrapper == (common.Address{}) || controller != wrapper {
 			return nil
 		}
+		owner = wrapper
 	}
 	st.V1Owner = owner
 	st.Owner = owner
-	if owner != c.cfg.V1.NameWrapper || c.cfg.V1.NameWrapper == (common.Address{}) {
+	if wrapper == (common.Address{}) || owner != wrapper {
 		return nil
 	}
 	st.Wrapped = true
-	nw, err := namewrapper.NewContract(c.cfg.V1.NameWrapper, c.backend)
-	if err != nil {
-		return err
-	}
-	data, err := nw.GetData(opts, new(big.Int).SetBytes(node[:]))
+	data, err := v1.Wrapped(ctx, node)
 	if err != nil {
 		return err
 	}
 	st.Owner = data.Owner
-	st.Fuses = data.Fuses
-	st.Locked = data.Fuses&fuseCannotUnwrap != 0
+	st.Fuses = uint32(data.Fuses)
+	st.Locked = data.Fuses.Has(legacy.FuseCannotUnwrap)
 	return nil
 }
 
-// v1WrappedOwner returns the NameWrapper address when the v1 registry says
-// the NameWrapper owns node, and the zero address otherwise. It is the
-// fallback for names whose BaseRegistrar.ownerOf reverts.
-func (c *Client) v1WrappedOwner(ctx context.Context, node [32]byte) (common.Address, error) {
-	if c.cfg.V1.Registry == (common.Address{}) || c.cfg.V1.NameWrapper == (common.Address{}) {
-		return common.Address{}, nil
-	}
-	reg, err := registry.NewContract(c.cfg.V1.Registry, c.backend)
-	if err != nil {
-		return common.Address{}, err
-	}
-	owner, err := reg.Owner(&bind.CallOpts{Context: ctx, BlockNumber: c.block}, node)
-	if err != nil {
-		return common.Address{}, fmt.Errorf("v1 registry owner: %w", err)
-	}
-	if owner != c.cfg.V1.NameWrapper {
-		return common.Address{}, nil
-	}
-	return owner, nil
-}
-
 // gracePeriod reads ETHRegistrar.GRACE_PERIOD and caches it after the first
-// successful read, falling back to 28 days when the registrar is not
-// configured. A failed read is not cached: the next call retries. The lock
-// only guards the cached value, never the RPC, so a slow or failing node
-// cannot hold one caller past its own context deadline while another reads.
+// successful read: it is a contract constant. A failed read is not cached.
+// The lock guards only the cached value, never the RPC.
 func (c *Client) gracePeriod(ctx context.Context) (time.Duration, error) {
 	c.grace.mu.Lock()
 	cached := c.grace.value
@@ -300,21 +224,9 @@ func (c *Client) gracePeriod(ctx context.Context) (time.Duration, error) {
 	if cached != 0 {
 		return cached, nil
 	}
-	grace := 28 * 24 * time.Hour
-	if c.cfg.V2.ETHRegistrar != (common.Address{}) {
-		r := ethregistrar.NewETHRegistrar()
-		out, err := c.ethCall(ctx, c.cfg.V2.ETHRegistrar, r.PackGRACEPERIOD())
-		if err != nil {
-			return 0, err
-		}
-		secs, err := r.UnpackGRACEPERIOD(out)
-		if err != nil {
-			return 0, err
-		}
-		if secs == 0 {
-			return 0, nil // valid but not cacheable with the zero sentinel; cheap to re-read
-		}
-		grace = time.Duration(secs) * time.Second
+	grace, err := c.Registrars().ETHRegistrar().GracePeriod(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("ens: eth registrar grace period: %w", err)
 	}
 	c.grace.mu.Lock()
 	c.grace.value = grace

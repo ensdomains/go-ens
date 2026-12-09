@@ -1,0 +1,223 @@
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+
+package registry
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"math/big"
+
+	"github.com/ensdomains/go-ens/v5/internal/abiutil"
+	"github.com/ensdomains/go-ens/v5/internal/bindings/v2/permissionedregistry"
+	"github.com/ensdomains/go-ens/v5/internal/bindings/v2/verifiablefactory"
+	"github.com/ensdomains/go-ens/v5/internal/chain"
+	"github.com/ensdomains/go-ens/v5/names"
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/crypto"
+)
+
+var factoryBinding = verifiablefactory.NewVerifiableFactory()
+
+// Factory is the VerifiableFactory, which deploys verifiable UUPS proxies
+// of the UserRegistry, WrapperRegistry and PermissionedResolver
+// implementations at CREATE2 addresses derived from (deployer, salt).
+type Factory struct {
+	client *Client
+	addr   common.Address
+}
+
+func newFactory(c *Client, addr common.Address) *Factory { return &Factory{client: c, addr: addr} }
+
+// Address returns the factory contract address.
+func (f *Factory) Address() common.Address { return f.addr }
+
+// RandomSalt returns a random 256-bit salt. Proxy addresses depend on the
+// deployer and salt, so a salt is single-use per deployer.
+func RandomSalt() (*big.Int, error) {
+	var b [32]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return nil, err
+	}
+	return new(big.Int).SetBytes(b[:]), nil
+}
+
+var (
+	saltArgs         = abiutil.Args("bytes32", "address", "uint256")
+	registrySaltArgs = abiutil.Args("bytes32", "bytes32", "uint256")
+)
+
+// UserRegistrySalt is the deterministic salt convention of the ENS
+// deployment scripts for the registry of a name:
+// keccak256(abi.encode(keccak256("UserRegistry"), namehash(name), version)).
+// Deterministic salts make subname creation idempotent for one deployer.
+func UserRegistrySalt(name string, version uint64) (*big.Int, error) {
+	node, err := names.NameHash(name)
+	if err != nil {
+		return nil, err
+	}
+	packed, err := registrySaltArgs.Pack(crypto.Keccak256Hash([]byte("UserRegistry")), node, new(big.Int).SetUint64(version))
+	if err != nil {
+		return nil, err
+	}
+	return new(big.Int).SetBytes(crypto.Keccak256(packed)), nil
+}
+
+// OwnedResolverSalt is a deterministic salt for an account's resolver:
+// keccak256(abi.encode(keccak256("OwnedResolver"), owner, version)).
+func OwnedResolverSalt(owner common.Address, version uint64) *big.Int {
+	packed, _ := saltArgs.Pack(crypto.Keccak256Hash([]byte("OwnedResolver")), owner, new(big.Int).SetUint64(version))
+	return new(big.Int).SetBytes(crypto.Keccak256(packed))
+}
+
+// PredictProxyAddress asks the factory for the address a deployer's salt
+// yields.
+func (f *Factory) PredictProxyAddress(ctx context.Context, deployer common.Address, salt *big.Int) (common.Address, error) {
+	return viewAs(ctx, f.client, f.addr, factoryBinding.PackPredictProxyAddress(deployer, salt), factoryBinding.UnpackPredictProxyAddress)
+}
+
+// VerifyContract returns the implementation behind a proxy this factory
+// deployed, or *VerificationFailedError. A proxy from an earlier factory is
+// unknown to it; Client.VerifyProxy checks those too.
+func (f *Factory) VerifyContract(ctx context.Context, proxy common.Address) (common.Address, error) {
+	impl, err := f.verifyContractRaw(ctx, proxy)
+	if err != nil {
+		return common.Address{}, DecodeRevert(err)
+	}
+	return impl, nil
+}
+
+// ProxyVerification is the result of Client.VerifyProxy.
+type ProxyVerification struct {
+	// Factory is the factory that deployed the proxy.
+	Factory common.Address
+	// Implementation is what that factory reports the proxy runs.
+	Implementation common.Address
+	// Legacy is true when Factory is one of
+	// chain.Config.LegacyVerifiableFactories. A legacy factory does not
+	// check the implementation after initialisation, so its answer is only
+	// as trustworthy as the account that deployed the proxy.
+	Legacy bool
+}
+
+// VerifyProxy asks the current factory, then each legacy one, whether it
+// deployed proxy. It returns *VerificationFailedError when none did.
+func (c *Client) VerifyProxy(ctx context.Context, proxy common.Address) (*ProxyVerification, error) {
+	factories := append([]common.Address{c.conn.Config.V2.VerifiableFactory}, c.conn.Config.LegacyVerifiableFactories...)
+	for i, addr := range factories {
+		if addr == (common.Address{}) {
+			continue
+		}
+		impl, err := c.FactoryAt(addr).VerifyContract(ctx, proxy)
+		if err == nil {
+			return &ProxyVerification{Factory: addr, Implementation: impl, Legacy: i > 0}, nil
+		}
+		var failed *VerificationFailedError
+		if !errors.As(err, &failed) {
+			return nil, err
+		}
+	}
+	return nil, &VerificationFailedError{Proxy: proxy}
+}
+
+// verifyContractRaw is VerifyContract with the backend's error undecoded.
+func (f *Factory) verifyContractRaw(ctx context.Context, proxy common.Address) (common.Address, error) {
+	out, err := f.client.conn.Call(ctx, f.addr, factoryBinding.PackVerifyContract(proxy))
+	if err != nil {
+		return common.Address{}, err
+	}
+	return factoryBinding.UnpackVerifyContract(out)
+}
+
+// DeployProxy packs deployProxy(implementation, salt, initData).
+func (f *Factory) DeployProxy(impl common.Address, salt *big.Int, initData []byte) chain.Call {
+	return f.client.call(f.addr, factoryBinding.PackDeployProxy(impl, salt, initData))
+}
+
+// Deploy builds the deployment of a proxy of impl, initialised with
+// initData, that deployer will send, and returns the address it will have.
+// It returns ErrSaltInUse when deployer has already used the salt.
+func (f *Factory) Deploy(ctx context.Context, deployer, impl common.Address, salt *big.Int, initData []byte) (chain.Call, common.Address, error) {
+	predicted, err := f.PredictProxyAddress(ctx, deployer, salt)
+	if err != nil {
+		return chain.Call{}, common.Address{}, err
+	}
+	used, err := f.client.conn.HasCode(ctx, predicted)
+	if err != nil {
+		return chain.Call{}, common.Address{}, err
+	}
+	if used {
+		return chain.Call{}, predicted, ErrSaltInUse
+	}
+	return f.DeployProxy(impl, salt, initData), predicted, nil
+}
+
+// ProxyDeployed is the factory's deployment event.
+type ProxyDeployed struct {
+	Sender         common.Address
+	Proxy          common.Address
+	Salt           *big.Int
+	Implementation common.Address
+}
+
+// ParseProxyDeployed finds the ProxyDeployed event in a receipt.
+func (f *Factory) ParseProxyDeployed(receipt *types.Receipt) (*ProxyDeployed, error) {
+	for _, log := range receipt.Logs {
+		if log.Address != f.addr {
+			continue
+		}
+		ev, err := factoryBinding.UnpackProxyDeployedEvent(log)
+		if err != nil {
+			continue
+		}
+		return &ProxyDeployed{Sender: ev.Sender, Proxy: ev.ProxyAddress, Salt: ev.Salt, Implementation: ev.Implementation}, nil
+	}
+	return nil, errors.New("no ProxyDeployed event in receipt")
+}
+
+// EncodeUserRegistryInit packs initialize(grants) for a UserRegistry proxy.
+func EncodeUserRegistryInit(grants []Grant) ([]byte, error) {
+	gs := make([]permissionedregistry.Grant, 0, len(grants))
+	for _, g := range grants {
+		gs = append(gs, permissionedregistry.Grant{Account: g.Account, RoleBitmap: g.Roles.Big()})
+	}
+	return registryBinding.TryPackInitialize(gs)
+}
+
+// DeployRegistryParams configures DeployUserRegistry.
+type DeployRegistryParams struct {
+	// Grants are the initial root-role holders; empty means
+	// [{deployer, AllRoles}]. The registry rejects an empty list.
+	Grants []Grant
+	// Salt is the CREATE2 salt; nil means RandomSalt().
+	Salt *big.Int
+}
+
+// DeployUserRegistry builds the deployment of a UserRegistry proxy that
+// deployer will send and returns the address it will have.
+func (c *Client) DeployUserRegistry(ctx context.Context, deployer common.Address, p DeployRegistryParams) (chain.Call, common.Address, error) {
+	if c.conn.Config.V2.UserRegistryImpl == (common.Address{}) {
+		return chain.Call{}, common.Address{}, chain.ErrNotConfigured
+	}
+	grants := p.Grants
+	if len(grants) == 0 {
+		grants = []Grant{{Account: deployer, Roles: AllRoles}}
+	}
+	salt := p.Salt
+	if salt == nil {
+		var err error
+		if salt, err = RandomSalt(); err != nil {
+			return chain.Call{}, common.Address{}, err
+		}
+	}
+	init, err := EncodeUserRegistryInit(grants)
+	if err != nil {
+		return chain.Call{}, common.Address{}, err
+	}
+	return c.Factory().Deploy(ctx, deployer, c.conn.Config.V2.UserRegistryImpl, salt, init)
+}

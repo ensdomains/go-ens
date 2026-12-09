@@ -110,9 +110,9 @@ func (c *Client) Send(ctx context.Context, s Signer, call Call, opts ...SendOpti
 	}
 	if o.GasLimit == 0 {
 		var estimate uint64
-		err := c.lag.Retry(ctx, func() error {
+		err := c.conn.Lag.Retry(ctx, func() error {
 			var err error
-			estimate, err = c.backend.EstimateGas(ctx, call.CallMsg(s.Address))
+			estimate, err = c.conn.Backend.EstimateGas(ctx, call.CallMsg(s.Address))
 			return err
 		}, revert.IsRevert)
 		if err != nil {
@@ -120,7 +120,7 @@ func (c *Client) Send(ctx context.Context, s Signer, call Call, opts ...SendOpti
 		}
 		o.GasLimit = withGasMargin(estimate)
 	}
-	contract := bind.NewBoundContract(call.To, abiEmpty, c.backend, c.backend, c.backend)
+	contract := bind.NewBoundContract(call.To, abiEmpty, c.conn.Backend, c.conn.Backend, c.conn.Backend)
 	tx, err := contract.RawTransact(o, call.Data)
 	if err != nil {
 		return nil, call.Decode(err)
@@ -142,6 +142,8 @@ const (
 	StepSetResolver    = chain.StepSetResolver
 	StepClaimReverse   = chain.StepClaimReverse
 	StepSetName        = chain.StepSetName
+	StepTransfer       = chain.StepTransfer
+	StepSetManager     = chain.StepSetManager
 )
 
 // Step is one transaction of a Plan.
@@ -162,7 +164,7 @@ func (c *Client) Execute(ctx context.Context, s Signer, plan Plan) ([]*types.Rec
 		if err != nil {
 			return receipts, fmt.Errorf("%s: %w", step.Kind, err)
 		}
-		receipt, err := WaitMinedOK(ctx, c.backend, tx)
+		receipt, err := WaitMinedOK(ctx, c.conn.Backend, tx)
 		if err != nil {
 			return receipts, fmt.Errorf("%s: %w", step.Kind, err)
 		}
@@ -175,13 +177,13 @@ func (c *Client) Execute(ctx context.Context, s Signer, plan Plan) ([]*types.Rec
 // fn returns an error that stale reports as one a lagging node can cause, it
 // is run again. Without the option fn runs once.
 func (c *Client) RetryStale(ctx context.Context, fn func() error, stale func(error) bool) error {
-	return c.lag.Retry(ctx, fn, stale)
+	return c.conn.Lag.Retry(ctx, fn, stale)
 }
 
 // Simulate executes the call with eth_call from the given sender and
 // returns the raw result, decoding reverts into typed errors.
 func (c *Client) Simulate(ctx context.Context, from common.Address, call Call) ([]byte, error) {
-	out, err := c.backend.CallContract(ctx, call.CallMsg(from), nil)
+	out, err := c.conn.Backend.CallContract(ctx, call.CallMsg(from), nil)
 	if err != nil {
 		return nil, call.Decode(err)
 	}
@@ -203,7 +205,7 @@ func (c *Client) ReplayFailedTx(ctx context.Context, tx *types.Transaction, rece
 		return fmt.Errorf("recover sender: %w", err)
 	}
 	block := new(big.Int).Sub(receipt.BlockNumber, big.NewInt(1))
-	_, err = c.backend.CallContract(ctx, ethereum.CallMsg{From: from, To: tx.To(), Data: tx.Data(), Value: tx.Value(), Gas: tx.Gas()}, block)
+	_, err = c.conn.Backend.CallContract(ctx, ethereum.CallMsg{From: from, To: tx.To(), Data: tx.Data(), Value: tx.Value(), Gas: tx.Gas()}, block)
 	return err
 }
 

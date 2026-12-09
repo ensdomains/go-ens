@@ -20,6 +20,8 @@ const (
 	StepSetResolver    StepKind = "setResolver"
 	StepClaimReverse   StepKind = "claimReverse"
 	StepSetName        StepKind = "setName"
+	StepTransfer       StepKind = "transfer"
+	StepSetManager     StepKind = "setManager"
 )
 
 // Step is one transaction of a Plan.

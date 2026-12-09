@@ -13,7 +13,7 @@ import (
 	"net/http"
 
 	"github.com/ensdomains/go-ens/v5/ccipread"
-	"github.com/ensdomains/go-ens/v5/contracts/v2/universalresolver"
+	"github.com/ensdomains/go-ens/v5/internal/bindings/v2/universalresolver"
 	"github.com/ensdomains/go-ens/v5/internal/revert"
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"

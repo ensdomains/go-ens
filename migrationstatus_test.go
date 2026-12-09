@@ -40,6 +40,8 @@ func reservedNameBackend(cfg *ens.ChainConfig, ownerOf func() ([]byte, error), r
 			return out, nil
 		case *msg.To == cfg.V2.ETHRegistrar && s == sel("GRACE_PERIOD()"):
 			return word(big.NewInt(28 * 24 * 3600)), nil
+		case *msg.To == cfg.V1.BaseRegistrar && s == sel("nameExpires(uint256)"):
+			return word(expiry), nil
 		case *msg.To == cfg.V1.BaseRegistrar && s == sel("ownerOf(uint256)"):
 			return ownerOf()
 		case *msg.To == cfg.V1.Registry && s == sel("owner(bytes32)"):

@@ -10,7 +10,6 @@ require (
 	github.com/multiformats/go-multibase v0.3.0
 	github.com/multiformats/go-multihash v0.3.0
 	github.com/stretchr/testify v1.12.1
-	github.com/wealdtech/go-string2eth v1.2.1
 	golang.org/x/crypto v0.59.0
 	golang.org/x/net v0.63.0
 )

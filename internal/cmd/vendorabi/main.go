@@ -10,10 +10,10 @@
 //
 // It writes:
 //
-//	contracts/v2/<pkg>/contract.abi          ABI array, entry order preserved
-//	contracts/v2/deployments/<network>.json  address + constructor args per artifact
-//	contracts/v2/manifest.json               source ref and sha256 of every ABI
-//	contracts/v1/<pkg>/contract.abi          v1 artifacts fetched from ens-contracts
+//	internal/bindings/v2/<pkg>/contract.abi          ABI array, entry order preserved
+//	internal/bindings/v2/deployments/<network>.json  address + constructor args per artifact
+//	internal/bindings/v2/manifest.json               source ref and sha256 of every ABI
+//	internal/bindings/v1/<pkg>/contract.abi          v1 artifacts fetched from ens-contracts
 //	internal/simchain/testdata/<Name>.bin    creation bytecode (with -bytecode)
 //
 // With -check it regenerates everything into a temporary directory and fails
@@ -58,7 +58,7 @@ var networks = []string{"mainnet", "sepolia"}
 
 // binding maps a deployment artifact to a Go binding package.
 type binding struct {
-	pkg  string // directory under contracts/v2 (or contracts/v1 when v1 is true)
+	pkg  string // directory under internal/bindings/v2 (or internal/bindings/v1 when v1 is true)
 	file string // artifact file name without .json
 	v1   bool
 	// mainnetOnly skips the Sepolia compatibility check: the binding follows
@@ -350,7 +350,7 @@ func run(src *source, out string, withBytecode bool) error {
 		if b.v1 {
 			ver = "v1"
 		}
-		dir := filepath.Join(out, "contracts", ver, b.pkg)
+		dir := filepath.Join(out, "internal", "bindings", ver, b.pkg)
 		formatted, err := formatABI(a.ABI)
 		if err != nil {
 			return fmt.Errorf("%s: %w", b.file, err)
@@ -359,7 +359,7 @@ func run(src *source, out string, withBytecode bool) error {
 			return err
 		}
 		sum := sha256.Sum256(formatted)
-		m.ABIs["contracts/"+ver+"/"+b.pkg] = hex.EncodeToString(sum[:])
+		m.ABIs["internal/bindings/"+ver+"/"+b.pkg] = hex.EncodeToString(sum[:])
 		if !b.v1 && !b.mainnetOnly {
 			// Sepolia may lag mainnet by a redeploy; its functions and events
 			// must still match (the bindings are shared), while custom errors
@@ -406,7 +406,7 @@ func run(src *source, out string, withBytecode bool) error {
 		if err != nil {
 			return err
 		}
-		if err := writeFile(filepath.Join(out, "contracts", "v2", "deployments", network+".json"), append(raw, '\n')); err != nil {
+		if err := writeFile(filepath.Join(out, "internal", "bindings", "v2", "deployments", network+".json"), append(raw, '\n')); err != nil {
 			return err
 		}
 	}
@@ -415,7 +415,7 @@ func run(src *source, out string, withBytecode bool) error {
 	if err != nil {
 		return err
 	}
-	return writeFile(filepath.Join(out, "contracts", "v2", "manifest.json"), append(raw, '\n'))
+	return writeFile(filepath.Join(out, "internal", "bindings", "v2", "manifest.json"), append(raw, '\n'))
 }
 
 // compatibleABIs reports an error when two ABIs differ in any function or
@@ -599,7 +599,7 @@ func compare(root, tmp string) error {
 		return err
 	}
 	if len(mismatched) > 0 {
-		return fmt.Errorf("stale vendored files (run `go generate ./contracts/v2`): %s", strings.Join(mismatched, ", "))
+		return fmt.Errorf("stale vendored files (run `go generate ./internal/bindings/v2`): %s", strings.Join(mismatched, ", "))
 	}
 	return nil
 }

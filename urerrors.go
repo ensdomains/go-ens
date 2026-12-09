@@ -11,8 +11,12 @@ import (
 	"fmt"
 	"math/big"
 
-	"github.com/ensdomains/go-ens/v5/contracts/v2/universalresolver"
+	"github.com/ensdomains/go-ens/v5/internal/bindings/v2/universalresolver"
+	"github.com/ensdomains/go-ens/v5/internal/legacy"
 	"github.com/ensdomains/go-ens/v5/internal/revert"
+	"github.com/ensdomains/go-ens/v5/registrar"
+	"github.com/ensdomains/go-ens/v5/registry"
+	"github.com/ensdomains/go-ens/v5/resolver"
 	"github.com/ethereum/go-ethereum/common"
 )
 
@@ -279,10 +283,21 @@ func buildURDecoder() *revert.Decoder {
 	return d
 }
 
-// DecodeRevert translates a revert error from the Universal Resolver, the
-// UniversalHelper or a resolver into a typed error. An error that carries no
-// recognised revert payload is returned unchanged.
-func DecodeRevert(err error) error { return urDecoder.Translate(err) }
+// allDecoder decodes the custom errors of every contract the module binds.
+var allDecoder = func() *revert.Decoder {
+	d := buildURDecoder()
+	registry.AddErrors(d)
+	registrar.AddErrors(d)
+	resolver.AddErrors(d)
+	legacy.AddErrors(d)
+	return d
+}()
+
+// DecodeRevert translates a revert error from any contract this module
+// binds into a typed error: the Universal Resolver's errors are in this
+// package, the others in packages registry, registrar and resolver. An
+// error that carries no recognised revert payload is returned unchanged.
+func DecodeRevert(err error) error { return registrar.DecodeRevert(allDecoder.Translate(err)) }
 
 // translateURRevert is DecodeRevert under the name the read paths use.
 func translateURRevert(err error) error { return DecodeRevert(err) }
