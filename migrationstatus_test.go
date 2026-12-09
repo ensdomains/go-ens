@@ -121,3 +121,46 @@ func TestMigrationStatusUnknownRegistryStatus(t *testing.T) {
 	_, err = c.MigrationStatus(context.Background(), "example.eth")
 	require.ErrorContains(t, err, "unknown status 3")
 }
+
+// TestUnseededNameHeldByV1 checks that a .eth name the v2 registry never
+// saw, but which the v1 registrar holds, is reported with its v1 owner and
+// as unmigrated rather than available.
+func TestUnseededNameHeldByV1(t *testing.T) {
+	cfg := ens.MainnetConfig()
+	registrant := common.HexToAddress("0x00000000000000000000000000000000000000c1")
+	manager := common.HexToAddress("0x00000000000000000000000000000000000000c2")
+	sel := func(sig string) string { return string(crypto.Keccak256([]byte(sig))[:4]) }
+	word := func(a common.Address) []byte { return common.LeftPadBytes(a.Bytes(), 32) }
+	v1Expiry := time.Now().Add(90 * 24 * time.Hour).Unix()
+	backend := &fakeBackend{}
+	backend.answer = func(msg ethereum.CallMsg) ([]byte, error) {
+		s := string(msg.Data[:4])
+		switch {
+		case *msg.To == cfg.V2.ETHRegistry && s == sel("getState(uint256)"):
+			return make([]byte, 5*32), nil // AVAILABLE, expiry 0: never seeded
+		case *msg.To == cfg.V2.ETHRegistrar && s == sel("GRACE_PERIOD()"):
+			return common32(big.NewInt(28 * 24 * 3600)), nil
+		case *msg.To == cfg.V1.BaseRegistrar && s == sel("nameExpires(uint256)"):
+			return common32(big.NewInt(v1Expiry)), nil
+		case *msg.To == cfg.V1.BaseRegistrar && s == sel("ownerOf(uint256)"):
+			return word(registrant), nil
+		case *msg.To == cfg.V1.Registry && s == sel("owner(bytes32)"):
+			return word(manager), nil
+		}
+		return nil, errors.New("unexpected call")
+	}
+	c, err := ens.NewClient(context.Background(), backend, ens.WithChainID(ens.ChainIDMainnet))
+	require.NoError(t, err)
+
+	st, err := c.MigrationStatus(context.Background(), "example.eth")
+	require.NoError(t, err)
+	require.Equal(t, ens.MigrationStateUnknown, st.State)
+	require.Equal(t, registrant, st.V1Owner)
+	require.Equal(t, registrant, st.Owner)
+
+	// Owner reads who holds the name and nothing about its resolver: the
+	// backend answers no resolver call.
+	owner, err := c.Owner(context.Background(), "example.eth")
+	require.NoError(t, err)
+	require.Equal(t, registrant, owner)
+}

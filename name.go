@@ -131,6 +131,15 @@ type Name struct {
 // Name reads a snapshot of a name. When the client is not pinned to a block
 // with At, the snapshot is taken at the latest block.
 func (c *Client) Name(ctx context.Context, name string) (*Name, error) {
+	n, err := c.newName(name)
+	if err != nil {
+		return nil, err
+	}
+	return n, n.Refresh(ctx)
+}
+
+// newName parses a name without reading the chain.
+func (c *Client) newName(name string) (*Name, error) {
 	normal, err := names.Normalize(strings.TrimSuffix(name, "."))
 	if err != nil {
 		return nil, err
@@ -138,7 +147,7 @@ func (c *Client) Name(ctx context.Context, name string) (*Name, error) {
 	if normal == "" {
 		return nil, errors.New("ens: empty name")
 	}
-	n := &Name{base: c, name: normal, label: normal}
+	n := &Name{base: c, client: c, name: normal, label: normal}
 	if i := strings.IndexByte(normal, '.'); i > 0 {
 		n.label, n.parent = normal[:i], normal[i+1:]
 	}
@@ -148,7 +157,7 @@ func (c *Client) Name(ctx context.Context, name string) (*Name, error) {
 	if n.labelHash, err = names.LabelHash(n.label); err != nil {
 		return nil, err
 	}
-	return n, n.Refresh(ctx)
+	return n, nil
 }
 
 // Refresh reads the snapshot again: at the latest block, or at the block
@@ -181,29 +190,32 @@ func (n *Name) Refresh(ctx context.Context) error {
 func (n *Name) is2LD() bool { return n.parent == "eth" }
 
 func (n *Name) load(ctx context.Context) error {
-	c := n.client
-	v1 := legacy.New(&c.conn)
-	var err error
-	if n.is2LD() {
-		err = n.load2LD(ctx, v1)
-	} else {
-		err = n.loadOther(ctx, v1)
-	}
-	if err != nil {
+	if err := n.loadOwnership(ctx); err != nil {
 		return err
 	}
+	var err error
 	switch n.state {
 	case StateRegistered:
 		n.resolver, err = n.registry.Resolver(ctx, n.label)
 	case StateUnmigrated:
-		n.resolver, err = v1.Resolver(ctx, n.node)
+		n.resolver, err = legacy.New(&n.client.conn).Resolver(ctx, n.node)
 	case StateAvailable, StateGrace:
 	}
 	if err != nil {
 		return err
 	}
-	n.family, err = c.resolverFamily(ctx, n.resolver)
+	n.family, err = n.client.resolverFamily(ctx, n.resolver)
 	return err
+}
+
+// loadOwnership reads who holds the name and in which contracts: everything
+// in the snapshot but the resolver.
+func (n *Name) loadOwnership(ctx context.Context) error {
+	v1 := legacy.New(&n.client.conn)
+	if n.is2LD() {
+		return n.load2LD(ctx, v1)
+	}
+	return n.loadOther(ctx, v1)
 }
 
 // load2LD reads a second-level .eth name, whose state the .eth registry
@@ -219,32 +231,45 @@ func (n *Name) load2LD(ctx context.Context, v1 *legacy.Client) error {
 		n.state = StateRegistered
 		n.registry = n.client.Registries().ETHRegistry()
 	case MigrationStateV1Reserved:
-		// The reservation's expiry is later than the v1 registration's.
-		// What the owner holds ends with the v1 registration: after it
-		// the name can only be renewed.
-		n.expiry = ms.V1Expiry
-		now, err := n.client.ChainTime(ctx)
-		if err != nil {
-			return err
+		return n.loadV1Held(ctx, v1, ms)
+	case MigrationStateUnknown:
+		// Not seeded on v2; the v1 registrar holds it if it has an owner
+		// or a registration there.
+		if ms.V1Owner != (common.Address{}) || !ms.V1Expiry.IsZero() {
+			return n.loadV1Held(ctx, v1, ms)
 		}
-		if !now.Before(ms.V1Expiry) {
-			n.state = StateGrace
-			return nil
-		}
-		n.state = StateUnmigrated
-		n.wrapped, n.fuses = ms.Wrapped, legacy.Fuses(ms.Fuses)
-		if !ms.Wrapped {
-			// The registrant owns the token; the registry owner controls
-			// the resolver and subnames, and can be someone else.
-			if n.manager, err = v1.Owner(ctx, n.node); err != nil {
-				return err
-			}
-		}
+		n.state = StateAvailable
 	case MigrationStateV1ReservedGrace, MigrationStateV2Expired:
 		n.state = StateGrace
-	case MigrationStateAvailable, MigrationStateUnknown:
+	case MigrationStateAvailable:
 		n.state = StateAvailable
 		n.owner, n.manager = common.Address{}, common.Address{}
+	}
+	return nil
+}
+
+// loadV1Held fills the snapshot of a .eth name the v1 registrar holds.
+func (n *Name) loadV1Held(ctx context.Context, v1 *legacy.Client, ms *MigrationStatus) error {
+	// A reservation's expiry is later than the v1 registration's. What the
+	// owner holds ends with the v1 registration: after it the name can
+	// only be renewed, and the registrar reports no owner.
+	n.expiry = ms.V1Expiry
+	now, err := n.client.ChainTime(ctx)
+	if err != nil {
+		return err
+	}
+	if !now.Before(ms.V1Expiry) {
+		n.state = StateGrace
+		return nil
+	}
+	n.state = StateUnmigrated
+	n.wrapped, n.fuses = ms.Wrapped, legacy.Fuses(ms.Fuses)
+	if !ms.Wrapped {
+		// The registrant owns the token; the registry owner controls the
+		// resolver and subnames, and can be someone else.
+		if n.manager, err = v1.Owner(ctx, n.node); err != nil {
+			return err
+		}
 	}
 	return nil
 }

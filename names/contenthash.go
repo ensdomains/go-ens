@@ -114,15 +114,19 @@ func StringToContenthash(text string) ([]byte, error) {
 		}
 		return withCodec(codecSwarm, cid.NewCidV1(codecSwarmManifest, mh).Bytes()), nil
 	case "onion":
-		if len(data) != 16 {
-			return nil, contenthashErr("onion address should be 16 characters")
+		// Onion addresses are case-insensitive base32; the lower-case form
+		// is stored, which is what decoding accepts.
+		addr := []byte(strings.ToLower(data))
+		if !isOnionAddress(addr, 16) {
+			return nil, contenthashErr("onion: address must be 16 base32 characters")
 		}
-		return withCodec(codecOnion, []byte(data)), nil
+		return withCodec(codecOnion, addr), nil
 	case "onion3":
-		if len(data) != 56 {
-			return nil, contenthashErr("onion3 address should be 56 characters")
+		addr := []byte(strings.ToLower(data))
+		if !isOnionAddress(addr, 56) {
+			return nil, contenthashErr("onion3: address must be 56 base32 characters")
 		}
-		return withCodec(codecOnion3, []byte(data)), nil
+		return withCodec(codecOnion3, addr), nil
 	case "sia":
 		var decoded []byte
 		var err error

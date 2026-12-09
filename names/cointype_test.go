@@ -95,3 +95,15 @@ func TestHashesRejectAmbiguousInput(t *testing.T) {
 	_, err = names.ContenthashToString(append([]byte{0xbc, 0x03}, []byte("abcdefgh\x00jklmnop")...))
 	require.ErrorIs(t, err, names.ErrInvalidContenthash)
 }
+
+func TestOnionContenthashRoundTrips(t *testing.T) {
+	encoded, err := names.StringToContenthash("onion://ABCDEFGHIJKLMNOP")
+	require.NoError(t, err)
+	decoded, err := names.ContenthashToString(encoded)
+	require.NoError(t, err)
+	require.Equal(t, "onion://abcdefghijklmnop", decoded)
+	for _, bad := range []string{"onion://abcdefghijklmno1", "onion://abcdefghijklmn\x00p", "onion3://short"} {
+		_, err := names.StringToContenthash(bad)
+		require.ErrorIs(t, err, names.ErrInvalidContenthash, bad)
+	}
+}

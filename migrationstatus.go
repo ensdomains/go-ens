@@ -25,7 +25,8 @@ type MigrationState int
 
 const (
 	// MigrationStateUnknown: the v2 registry has no record of the label
-	// (expiry 0). It was never seeded; consult the v1 registrar.
+	// (expiry 0). It was never seeded. On a chain with the v1 contracts,
+	// V1Owner, Owner and V1Expiry say whether the v1 registrar holds it.
 	MigrationStateUnknown MigrationState = iota
 	// MigrationStateAvailable: registrable on v2 once the registrar is enabled.
 	MigrationStateAvailable
@@ -151,7 +152,13 @@ func (c *Client) MigrationStatus(ctx context.Context, name string) (*MigrationSt
 	case registry.StatusAvailable:
 		switch {
 		case st.Expiry.IsZero():
+			// Never seeded on v2. The v1 registrar may still hold it: on
+			// a chain or fork where reservations were not seeded, or for a
+			// name registered on v1 after they were.
 			st.State = MigrationStateUnknown
+			if c.conn.Config.V1.BaseRegistrar != (common.Address{}) {
+				return st, c.fillV1Owner(ctx, st)
+			}
 		case !now.Before(st.GraceEnds):
 			st.State = MigrationStateAvailable
 		case state.LatestOwner != (common.Address{}):
