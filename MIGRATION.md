@@ -1,13 +1,13 @@
 # Migration guides
 
-- [v4 to v5](#migrating-from-v4-to-v5): ENS v2 support, `Client`, `v1`/`v2` packages.
+- [v4 to v5](#migrating-from-v4-to-v5): ENS v2 support, `Client`, `Name`, unsigned calls.
 - [v3 to v4](#migrating-from-v3-to-v4): Universal Resolver reads, `context.Context`, ENSIP-15.
 
 # Migrating from v4 to v5
 
 This guide covers upgrading from [v4.0.0](https://github.com/ensdomains/go-ens/releases/tag/v4.0.0) (`github.com/ensdomains/go-ens/v4`) to `github.com/ensdomains/go-ens/v5`.
 
-v5 is a breaking major version. It adds full [ENS v2](docs/ensv2.md) support and moves the v1-era name management into a `v1` package. Nothing is deleted: every v4 symbol is either kept at the root, moved to `v1`, or has a v2 replacement listed below.
+v5 is a breaking major version. It adds [ENS v2](docs/ensv2.md) and is organised around names instead of contracts: you ask for a name, and the library works out which contracts hold it. The v4 per-contract types (`Registry`, `BaseRegistrar`, `ETHController`, `Resolver`, `ReverseRegistrar`, …) are gone. If you are coming from a v5 release candidate, see [From v5.0.0-rc.4](#from-v500-rc4) at the end of this section.
 
 ## 1. Change the module path
 
@@ -16,14 +16,10 @@ go get github.com/ensdomains/go-ens/v5
 ```
 
 ```go
-// v4
-import ens "github.com/ensdomains/go-ens/v4"
-
-// v5
 import (
     ens "github.com/ensdomains/go-ens/v5"
-    v1 "github.com/ensdomains/go-ens/v5/v1" // only if you use v1 name management
-    v2 "github.com/ensdomains/go-ens/v5/v2" // v2 registries, registrar, resolvers
+    "github.com/ensdomains/go-ens/v5/names"     // normalisation, hashing, coin types
+    "github.com/ensdomains/go-ens/v5/registrar" // only for registration and renewal details
 )
 ```
 
@@ -31,105 +27,109 @@ Go 1.26.0 or later is required.
 
 ## 2. Hold a `Client`
 
-The package-level shortcuts `ens.Resolve`, `ens.ReverseResolve` and `ens.Format` still work and still take `(ctx, backend, ...)`. Each one now builds a throwaway client, which costs one `eth_chainId` call, so servers should hold a `Client`:
+There are no package-level shortcuts. Build one client and keep it:
 
 ```go
 c, err := ens.NewClient(ctx, backend)          // probes the chain ID, picks mainnet or Sepolia
-addr, err := c.ResolveAddress(ctx, "vitalik.eth")
-name, err := c.ReverseResolve(ctx, addr)
+addr, err := c.Address(ctx, "vitalik.eth")
+name, err := c.PrimaryName(ctx, addr)
 recs, err := c.Records(ctx, "vitalik.eth", ens.RecordsRequest{Texts: []string{"url"}, Coins: []uint64{60}})
 ```
 
-Options: `WithChainConfig` and `WithChainID` skip the probe, `WithUniversalResolver` overrides the resolver address, `WithGatewayURLs`, `WithHTTPClient` and `WithMaxHops` tune CCIP-Read.
+`backend` must be an `ens.Backend`: `bind.ContractBackend` plus `ChainID`, `StorageAt` and `TransactionReceipt`. `*ethclient.Client` and the simulated backend are. A wrapper must embed the concrete client or `ens.Backend`.
+
+Options: `WithChainConfig` and `WithChainID` skip the probe, `WithUniversalResolver` overrides the resolver address, `WithGatewayURLs`, `WithHTTPClient` and `WithMaxHops` tune CCIP-Read, and `WithReadYourWrites` tolerates a lagging RPC node.
 
 ## 3. Where every v4 symbol went
 
-| v4 (root) | v5 | Notes |
-| --- | --- | --- |
-| `Resolve`, `ReverseResolve`, `Format` | root, unchanged signatures | `ReverseResolve` returns `ErrNoPrimaryName` (same message) |
-| `NewUniversalResolver`, `UniversalResolver` and its methods | root | binding regenerated from `UniversalResolverV2`; new `FindResolver`, `IsENSv2`, `ResolveDNS`, `Records`, `PubKey`, `ABI`, `InterfaceImplementer`, `NameRecord`, `Data`, `HasAddr` |
-| `Parameter`, `WithAddress`, `WithHTTPClient`, `WithMaxHops` | root | `Parameter` is an alias of `Option`; `WithAddress` also skips the chain-ID probe |
-| `UniversalResolverContractAddress`, `CoinTypeETH`, `UnknownAddress` | root | plus `CoinTypeDefault`, `ChainIDMainnet`, `ChainIDSepolia` |
-| `UnknownChainError` | root | `ChainID` is now `uint64` |
-| `ErrUnregistered`, `ErrNoAddress`, the seven typed UR errors | root | nine new typed errors; `UnsupportedResolverProfileError` unwraps to `ErrUnsupportedProfile` |
-| `Normalize`, `NameHash`, `LabelHash`, `DNSEncode`, `NormaliseDomain*`, `DomainLevel`, `Tld`, `Domain`, `DomainPart`, `UnqualifiedName` | root | `DNSEncode` errors on labels over 255 bytes (`ErrLabelTooLong`) instead of substituting `[hash]` |
-| `StringToContenthash`, `ContenthashToString` | root | |
-| `ccipread.*`, `util.*` | unchanged | |
-| `Name`, `NewName` and methods | `v1.Name` (deprecated) | v2: `v2.Name`, `v2.Registrar`, `v2.Client.Renew`, `v2.Registry.GrantRoles`, `v2.Client.PlanCreateSubname` |
-| `Registry`, `NewRegistry`, `NewRegistryAt`, `RegistryContractAddress`, `RegistryContractFromRegistrar`, `SetResolver`, `SetSubdomainOwner`, `CreateRegistrySession` | `v1.*` | v2: `v2.Registry` |
-| `BaseRegistrar`, `NewBaseRegistrar` and methods | `v1.*` (+ `NewBaseRegistrarAt`) | reads keep working for unmigrated names |
-| `ETHController`, `NewETHController`, `NewETHControllerAt` and methods | `v1.*` | speaks the legacy controller ABI; address now comes from `ChainConfig.V1.LegacyETHRegistrarController`; v2: `v2.Registrar` |
-| `Resolver`, `NewResolver`, `NewResolverAt`, `PublicResolverAddress` and methods | `v1.*` | reads: `ens.Client`; writes for v2 names: `v2.PermissionedResolver` or `v2.PublicResolverV2` |
-| `ReverseRegistrar`, `NewReverseRegistrar`, `NewReverseRegistrarAt`, `SetName`, `DefaultResolverAddress` | `v1.*` | still the write path for primary names; new `v1.DefaultReverseRegistrar`, `v2.ReverseAdapters` |
-| `ReverseResolver`, `NewReverseResolver*`, `Name` | `v1.*` (deprecated) | use `ens.Client.ReverseResolve` |
-| `AuctionRegistrar`, `Deed`, `DNSRegistrar`, `DNSResolver`, `DNSSECOracle`, `DNSWireFormat*`, `RegistrarContractAddress` | `v1.*` | v1-only; DNS names resolve through `ens.Client` |
-| `DeriveTokenID` | `v1.DeriveTokenID` | v1 ERC-721 id; v2: `v2.LabelID`, `v2.Registry.TokenID` |
-| `contracts/<pkg>` | `contracts/v1/<pkg>` | `contracts/universalresolver` is replaced by `contracts/v2/universalresolver` |
+| v4 | v5 |
+| --- | --- |
+| `Resolve(ctx, backend, name)` | `Client.Address(ctx, name)`. A literal address is no longer accepted as input; check with `common.IsHexAddress` first. |
+| `ReverseResolve`, `Format` | `Client.PrimaryName`, `Client.PrimaryNameFor` (other coin types). `Format` is removed: fall back to `address.Hex()` on `ErrNotSet` yourself. |
+| `NewUniversalResolver`, `UniversalResolver`, `Parameter`, `WithAddress`, `WithGateways` | the same reads are methods of `Client`; `WithUniversalResolver`, `WithGatewayURLs` |
+| `ErrNoAddress`, an empty string or nil from an unset record | `ErrNotSet`, for every read |
+| `ErrUnregistered` and the typed Universal Resolver errors | unchanged, plus nine more; all messages start with `ens: ` |
+| `Normalize`, `NameHash`, `LabelHash`, `DNSEncode`, `StringToContenthash`, `ContenthashToString`, `CoinTypeETH` | package `names`. `names.EVMCoinType` returns an error for a chain ID it cannot encode; `LabelHash` rejects a dotted name; `DNSEncode` errors on labels over 255 bytes. |
+| `NormaliseDomain`, `NormaliseDomainStrict`, `Tld`, `Domain`, `DomainPart`, `DomainLevel`, `UnqualifiedName`, `UnknownAddress` | removed; use `names.Normalize` and `strings` |
+| `Name`, `NewName`: owner, expiry, resolver | `Client.Name(ctx, name)`, then `Owner`, `Manager`, `Expiry`, `Resolver`, `State` |
+| `Name.SetResolverAddress`, `Registry.SetResolver` | `Name.SetResolver` |
+| `Resolver.SetAddress`, `SetText`, `SetContenthash` | `Name.SetAddress`, `Name.SetText`, `Name.SetContenthash` |
+| `Name.Transfer`, `BaseRegistrar.Reclaim`, `SetOwner` | `Name.Transfer` |
+| `Name.CreateSubdomain`, `Registry.SetSubdomainOwner` | `Name.CreateSubname` |
+| `Name.ExtendRegistration`, `Name.RentCost` | `Name.Renew`; prices from `Client.Registrars()` |
+| `Name.RegisterStageOne`, `RegisterStageTwo`, `ETHController` | `Client.Registrars().ETHRegistrar()`: `Commit`, `CheckRegister`, `Register`. The v1 controllers no longer register. |
+| `ReverseRegistrar.SetName` | `Client.SetPrimaryName`, `Client.SetDefaultPrimaryName` |
+| `Resolver` reads | `Client.Text`, `Contenthash`, `MultiAddress`, `PubKey`, `ABI`, `InterfaceImplementer`, `Data`, `Records` |
+| `AuctionRegistrar`, `Deed`, `DNSRegistrar`, `DNSResolver`, `DNSSECOracle`, `ReverseResolver`, `DeriveTokenID` | removed: retired contracts. DNS names resolve through `Client`. |
+| `*bind.TransactOpts` on every write | writes return an unsigned `ens.Call` or `ens.Plan`; `Client.Send(ctx, signer, call)` and `Client.Execute(ctx, signer, plan)` send them. `ens.NewKeySigner` replaces `util.KeySigner`. |
+| `contracts/<pkg>`, `util` | internal, removed |
+| `ccipread.*` | unchanged |
 
 ## 4. Behaviour changes to check
 
-- The resolver address returned by `Resolve` and `Reverse` is the contract the Universal Resolver called. Since the v2 cutover that is a read-only mirror (`ENSV1Resolver`) for names still held in v1. Use `Client.WritableResolver` to find the contract that holds the records and its family (`node-keyed`, `permissioned`, `mirror`).
+- **Unset records are errors.** `Text`, `Contenthash`, `PrimaryName` and the other reads return `ErrNotSet` instead of a zero value. `Records` still leaves unset entries out of its maps.
+- **Names are snapshots.** `Client.Name` reads the name once, at one block. Its accessors and its routing do not change until you call `Refresh`.
+- **Writes do not sign.** Nothing is sent until you call `Send` or `Execute`, and a `Call` can go to a multisig instead.
+- The resolver address returned by `Resolve` and `Reverse` is the contract the Universal Resolver called. For names still held in v1 that is a read-only mirror. `Name.Resolver` is the name's own resolver, and the `Name` setters write to it.
 - `resolve("eth")` has no resolver on v2 (`ErrUnregistered`).
-- `PubKey`, DNS records and `zonehash` are not implemented by the v2 `PermissionedResolver`; reads surface `ErrUnsupportedProfile`.
-- v2 registration and renewal are paid in ERC-20 (USDC or DAI on mainnet), never ETH.
-- Token ids regenerate when roles change (on the mainnet root and `.eth` registries on every role change; on registries deployed after 2026-11-11 only for roles in `v2.RegenerationRoles`). Key everything by label; fetch `Registry.TokenID` right before a transfer.
-- User registries deployed before 2026-11-11 run an affected implementation (`ChainConfig.AffectedUserRegistryImpls`). `PlanCreateSubname` returns `ErrRegistryAffected` for them; deploy a new registry and copy the names.
-- Mainnet user registries deployed between 2026-11-11 and 2026-11-17 run an implementation that was replaced but is not on the affected list (`ChainConfig.SupersededUserRegistryImpls`, `Registry.IsSuperseded`). They keep working but lack the nested-upgrade guard: trust one only as far as you trust its `ROLE_UPGRADE` holders.
-- `ContenthashString` / `ContenthashToString` return `ipfs://<CIDv1 base32>` and `ipns://<CIDv1 base36>`, as the ENS app shows them. v4 returned `/ipfs/<base36>` and `/ipns/…`; compare decoded bytes rather than strings if you stored the old form.
+- `PubKey`, DNS records and `zonehash` are not implemented by the v2 `PermissionedResolver`; reads surface `ErrUnsupportedProfile`, and so does `HasAddr` on a resolver without that profile.
+- Registration and renewal are paid in ERC-20 (USDC or DAI on mainnet), never ETH.
+- A name migrated to v2 that still points at a v1 resolver can be read but not written: the v1 resolver asks the v1 registry who the owner is. The `Name` setters return `ErrResolverNotWritable`; set a new resolver first.
+- Token ids regenerate when roles change (on the mainnet root and `.eth` registries on every role change; on registries deployed after 2026-11-11 only for roles in `registry.RegenerationRoles`). Key everything by label.
+- User registries deployed before 2026-11-11 run an affected implementation (`ChainConfig.AffectedUserRegistryImpls`). Subname plans return `registry.ErrRegistryAffected` for them; deploy a new registry and copy the names.
+- Mainnet user registries deployed between 2026-11-11 and 2026-11-17 run an implementation that was replaced but is not on the affected list (`ChainConfig.SupersededUserRegistryImpls`, `Registry.IsSuperseded`). They keep working but lack the nested-upgrade guard.
+- `ContenthashString` / `names.ContenthashToString` return `ipfs://<CIDv1 base32>` and `ipns://<CIDv1 base36>`, as the ENS app shows them. v4 returned `/ipfs/<base36>` and `/ipns/…`; compare decoded bytes rather than strings if you stored the old form.
 
 ## 5. Migrating writes
 
 ```go
-v2c := v2.NewClient(c)
-
-// True on mainnet since the 2026-10-26 go-live; false on forks that skipped phase 6.
-open, err := v2c.RegistrationOpen(ctx)
-
-// Writes return an unsigned ens.Call (or an ens.Plan of several); the
-// root client signs and sends them.
 signer := ens.NewKeySigner(chainID, key)
-me := signer.Address
 
-// Deploy a resolver, then commit and register.
-deploy, resolver, err := v2c.DeployPermissionedResolver(ctx, me, v2.DeployResolverParams{})
-tx, err := c.Send(ctx, signer, deploy)
-reg := v2c.ETHRegistrar()
-params := v2.RegistrationParams{Commitment: v2.Commitment{Label: "example", Owner: me, Secret: secret, Resolver: resolver, Duration: 365 * 24 * time.Hour}}
-commit, hash, err := reg.Commit(params.Commitment)
-tx, err = c.Send(ctx, signer, commit)
-err = reg.WaitForCommitment(ctx, hash)
-price, err := reg.RegisterPrice(ctx, "example", params.Duration, common.Address{})
-approval, err := v2c.PlanApproval(ctx, price.Token, me, reg.Address(), price.Total())
-_, err = c.Execute(ctx, signer, approval)
-err = reg.CheckRegister(ctx, me, params)
-register, err := reg.Register(params)
-tx, err = c.Send(ctx, signer, register)
+// Works for a name on v1 and for a name on v2.
+n, err := c.Name(ctx, "example.eth")
+call, err := n.SetText("url", "https://example.org")
+tx, err := c.Send(ctx, signer, call)
 
-// Renewal routes by state: ETHRegistrar for v2 names, ETHRenewerV1 for
-// unmigrated v1 names. The plan approves the price first when needed.
-renew, err := v2c.Renew(ctx, me, v2.RenewData{Label: "vitalik", Duration: 365 * 24 * time.Hour}, common.Address{})
-_, err = c.Execute(ctx, signer, renew)
+// Renewal: ETHRegistrar for v2 names, ETHRenewerV1 for unmigrated ones.
+// The plan approves the price first when the allowance is short.
+renew, err := n.Renew(ctx, signer.Address, 365*24*time.Hour, common.Address{})
+receipts, err := c.Execute(ctx, signer, renew)
 
-// Records.
-pr := v2c.PermissionedResolver(resolver)
-setRecords, err := pr.SetRecords("example.eth", v2.RecordSet{Texts: map[string]string{"url": "https://example.org"}})
-tx, err = c.Send(ctx, signer, setRecords)
+// Transfer and subnames.
+transfer, err := n.Transfer(ctx, newOwner)
+subname, err := n.CreateSubname(ctx, signer.Address, "sub", friend, resolverAddr)
 
-// Primary name (an EOA can keep using v1, which still takes *bind.TransactOpts).
-rr, err := v1.NewClient(c).ReverseRegistrar()
-tx, err = rr.SetName(opts, "example.eth")
+// Primary name.
+primary, err := c.SetPrimaryName("example.eth")
 ```
 
-A `Call` can also be handed to a multisig, a batcher or an offline signer.
+An operation the name's state has no route for returns `ens.ErrUnsupportedInState`: nothing but `Renew` works on a name in its grace period, and nothing at all on a name nobody holds. Registration is in the [README](README.md#registering-v2).
 
 ## 6. Checklist
 
-1. `go get github.com/ensdomains/go-ens/v5` and rewrite imports; add `v1` or `v2` imports where name management is used.
-2. Replace per-call `ens.Resolve` in servers with a long-lived `ens.Client`.
-3. Switch v1 registration and renewal to `v2.Registrar` and `v2.Client.Renew`; budget ERC-20 approvals.
-4. Find writable resolvers with `Client.WritableResolver` and write through `v2.PermissionedResolver` for v2 names.
-5. Check `Client.MigrationStatus` before acting on a `.eth` name you do not control.
-6. Re-run anything that `DNSEncode`s very long labels; they now error.
+- [ ] Import path is `/v5`; `names` imported where you normalise or hash.
+- [ ] One `ens.Client` per chain, built once.
+- [ ] Every read handles `ens.ErrNotSet`.
+- [ ] Writes go through `Client.Name` and `Send` or `Execute`; no `*bind.TransactOpts`.
+- [ ] Code keyed on v2 token ids is keyed on labels instead.
+- [ ] Payment is an ERC-20 approval plus the call, not ETH value.
+
+## From v5.0.0-rc.4
+
+The release candidates split the API by contract generation (`v1`, `v2`). That split is gone:
+
+| rc.4 | now |
+| --- | --- |
+| `v2.NewClient(c)` | `c.Registries()`, `c.Registrars()`, `c.Resolvers()` |
+| `v2.Registry`, roles, token ids, `Factory`, `UniversalHelper`, `PlanCreateSubname` | package `registry` |
+| `v2.Registrar`, `RenewerV1`, `Oracle`, `ERC20`, payment checks, `Renew` | package `registrar` |
+| `v2.PermissionedResolver`, `PublicResolverV2`, `ReverseAdapters`, `DeployPermissionedResolver` | package `resolver` |
+| `v2.Name`, `v1.Name` | `ens.Name` |
+| `v1.*` | removed; what unmigrated names need is behind `ens.Name` |
+| `X(opts, …)` and `BuildX(…)` | `X(…)` returns the call; send it with `Client.Send` |
+| `v2.SetterScope{Kind: …}` | `resolver.TextScope`, `AddressScope`, `DataScope`, `ABIScope`, `InterfaceScope` |
+| zero `Expiry` meaning "never" | `registry.NoExpiry` |
+| `ResolveAddress`, `ReverseResolve` | `Address`, `PrimaryName` |
 
 # Migrating from v3 to v4
 

@@ -14,7 +14,7 @@ import (
 )
 
 // Sentinel errors. Compare with errors.Is; the typed errors in this package
-// and in the v1 and v2 packages unwrap to them.
+// unwrap to them.
 var (
 	// ErrUnregistered is returned when a name has no resolver anywhere up its
 	// parent chain.

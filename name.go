@@ -214,9 +214,9 @@ func (n *Name) load2LD(ctx context.Context, v1 *legacy.Client) error {
 		n.state = StateRegistered
 		n.registry = n.client.Registries().ETHRegistry()
 	case MigrationStateV1Reserved:
-		// The reservation outlives the v1 registration by the difference
-		// between the two grace periods. What the owner holds ends with
-		// the v1 registration: after it the name can only be renewed.
+		// The reservation's expiry is later than the v1 registration's.
+		// What the owner holds ends with the v1 registration: after it
+		// the name can only be renewed.
 		n.expiry = ms.V1Expiry
 		now, err := n.client.ChainTime(ctx)
 		if err != nil {

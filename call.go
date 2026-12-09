@@ -210,8 +210,7 @@ func (c *Client) ReplayFailedTx(ctx context.Context, tx *types.Transaction, rece
 }
 
 // ExplainFailedTx is ReplayFailedTx with the revert decoded into a typed
-// error. The v2 package has its own, which also knows the v2 contracts'
-// errors.
+// error.
 func (c *Client) ExplainFailedTx(ctx context.Context, tx *types.Transaction, receipt *types.Receipt) error {
 	return DecodeRevert(c.ReplayFailedTx(ctx, tx, receipt))
 }
