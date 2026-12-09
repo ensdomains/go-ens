@@ -30,68 +30,51 @@ import (
 func Normalize(input string) (string, error) {
 	output, err := ensip15.Shared().Normalize(input)
 	if err != nil {
-		return "", fmt.Errorf("failed to ensip-15 normalize: %w", err)
+		return "", fmt.Errorf("ens: normalise %q: %w", input, err)
 	}
 	return output, nil
 }
 
-// LabelHash generates a simple hash for a piece of a name.
+// LabelHash returns the keccak256 hash of one normalised label. A label
+// holds no dot: use NameHash for a name.
 func LabelHash(label string) ([32]byte, error) {
-	var hash [32]byte
-
-	normalizedLabel, err := Normalize(label)
+	normal, err := Normalize(label)
 	if err != nil {
 		return [32]byte{}, err
 	}
-
-	sha := sha3.NewLegacyKeccak256()
-	if _, err = sha.Write([]byte(normalizedLabel)); err != nil {
-		return [32]byte{}, fmt.Errorf("failed to write hash: %w", err)
+	if strings.Contains(normal, ".") {
+		return [32]byte{}, fmt.Errorf("%w: %q", ErrNotLabel, label)
 	}
-	sha.Sum(hash[:0])
-
-	return hash, nil
+	return keccak(([]byte)(normal)), nil
 }
 
-// NameHash generates a hash from a name that can be used to
-// look up the name in ENS.
+// NameHash returns the ENS namehash of a name, which identifies it in the
+// v1 registry and in resolvers. The empty name hashes to zero. A single
+// trailing dot is ignored, as in DNSEncode.
 func NameHash(name string) ([32]byte, error) {
-	var hash [32]byte
-
+	var node [32]byte
+	name = strings.TrimSuffix(name, ".")
 	if name == "" {
-		return hash, nil
+		return node, nil
 	}
-
-	normalizedName, err := Normalize(name)
+	normal, err := Normalize(name)
 	if err != nil {
 		return [32]byte{}, err
 	}
-	parts := strings.Split(normalizedName, ".")
-	for i := len(parts) - 1; i >= 0; i-- {
-		if hash, err = nameHashPart(hash, parts[i]); err != nil {
-			return [32]byte{}, err
-		}
+	labels := strings.Split(normal, ".")
+	for i := len(labels) - 1; i >= 0; i-- {
+		label := keccak([]byte(labels[i]))
+		node = keccak(node[:], label[:])
 	}
-
-	return hash, nil
+	return node, nil
 }
 
-func nameHashPart(currentHash [32]byte, name string) ([32]byte, error) {
-	var hash [32]byte
-
-	sha := sha3.NewLegacyKeccak256()
-	if _, err := sha.Write(currentHash[:]); err != nil {
-		return [32]byte{}, fmt.Errorf("failed to write hash: %w", err)
+func keccak(data ...[]byte) [32]byte {
+	var out [32]byte
+	h := sha3.NewLegacyKeccak256()
+	for _, d := range data {
+		h.Write(d)
 	}
-	nameSha := sha3.NewLegacyKeccak256()
-	if _, err := nameSha.Write([]byte(name)); err != nil {
-		return [32]byte{}, fmt.Errorf("failed to write hash: %w", err)
-	}
-	nameHash := nameSha.Sum(nil)
-	if _, err := sha.Write(nameHash); err != nil {
-		return [32]byte{}, fmt.Errorf("failed to write hash: %w", err)
-	}
-	sha.Sum(hash[:0])
-
-	return hash, nil
+	h.Sum(out[:0])
+	return out
 }

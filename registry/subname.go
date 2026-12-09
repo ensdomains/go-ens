@@ -48,7 +48,7 @@ type SubnameParams struct {
 	Subregistry common.Address
 	// Roles granted to Owner; empty means AllRoles.
 	Roles Roles
-	// Expiry zero means MaxExpiry.
+	// Expiry of the subname; the zero time means NoExpiry.
 	Expiry time.Time
 	// RegistrySalt is used if the parent needs a registry deployed; nil
 	// means UserRegistrySalt(parent, 0), which keeps the plan idempotent.
@@ -79,7 +79,7 @@ func (c *Client) PlanCreateSubname(ctx context.Context, from common.Address, p S
 	}
 	i := strings.IndexByte(name, '.')
 	if i <= 0 || i == len(name)-1 {
-		return nil, fmt.Errorf("%q is not a subname", p.Name)
+		return nil, fmt.Errorf("ens: %q is not a subname", p.Name)
 	}
 	label, parent := name[:i], name[i+1:]
 	j := strings.IndexByte(parent, '.')
@@ -134,7 +134,11 @@ func (c *Client) PlanCreateSubname(ctx context.Context, from common.Address, p S
 		}
 		return plan, nil
 	}
-	register, err := reg.Register(RegisterParams{Label: label, Owner: p.Owner, Subregistry: p.Subregistry, Resolver: p.Resolver, Roles: roles, Expiry: p.Expiry})
+	expiry := p.Expiry
+	if expiry.IsZero() {
+		expiry = NoExpiry
+	}
+	register, err := reg.Register(RegisterParams{Label: label, Owner: p.Owner, Subregistry: p.Subregistry, Resolver: p.Resolver, Roles: roles, Expiry: expiry})
 	if err != nil {
 		return nil, err
 	}

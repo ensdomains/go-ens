@@ -73,7 +73,7 @@ func TestClientAtPinsReads(t *testing.T) {
 	require.NoError(t, err)
 	_, err = pinned.IsENSv2(ctx)
 	require.NoError(t, err)
-	_, err = pinned.Owner(ctx, "example.eth")
+	_, err = pinned.Registries().ETHRegistry().IsEmancipated(ctx)
 	require.NoError(t, err)
 	now, err := pinned.ChainTime(ctx)
 	require.NoError(t, err)
@@ -88,7 +88,7 @@ func TestClientAtPinsReads(t *testing.T) {
 	require.Equal(t, int64(21_000_000), backend.headBlocks[0].Int64())
 
 	backend.callBlocks, backend.headBlocks = nil, nil
-	_, err = latest.Owner(ctx, "example.eth")
+	_, err = latest.Call(ctx, common.HexToAddress("0x1"), nil)
 	require.NoError(t, err)
 	_, err = latest.ChainTime(ctx)
 	require.NoError(t, err)

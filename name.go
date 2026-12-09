@@ -16,6 +16,7 @@ import (
 
 	"github.com/ensdomains/go-ens/v5/internal/legacy"
 	"github.com/ensdomains/go-ens/v5/internal/revert"
+	"github.com/ensdomains/go-ens/v5/names"
 	"github.com/ensdomains/go-ens/v5/registrar"
 	"github.com/ensdomains/go-ens/v5/registry"
 	"github.com/ensdomains/go-ens/v5/resolver"
@@ -125,7 +126,7 @@ type Name struct {
 // Name reads a snapshot of a name. When the client is not pinned to a block
 // with At, the snapshot is taken at the latest block.
 func (c *Client) Name(ctx context.Context, name string) (*Name, error) {
-	normal, err := Normalize(strings.TrimSuffix(name, "."))
+	normal, err := names.Normalize(strings.TrimSuffix(name, "."))
 	if err != nil {
 		return nil, err
 	}
@@ -136,10 +137,10 @@ func (c *Client) Name(ctx context.Context, name string) (*Name, error) {
 	if i := strings.IndexByte(normal, '.'); i > 0 {
 		n.label, n.parent = normal[:i], normal[i+1:]
 	}
-	if n.node, err = NameHash(normal); err != nil {
+	if n.node, err = names.NameHash(normal); err != nil {
 		return nil, err
 	}
-	if n.labelHash, err = LabelHash(n.label); err != nil {
+	if n.labelHash, err = names.LabelHash(n.label); err != nil {
 		return nil, err
 	}
 	return n, n.Refresh(ctx)
@@ -363,7 +364,7 @@ func (n *Name) records(op string) (*resolver.PermissionedResolver, *resolver.Pub
 }
 
 // SetAddress builds the call that sets the name's address for a coin type
-// in its resolver; an empty address clears it. Use CoinTypeETH for the
+// in its resolver; an empty address clears it. Use names.CoinTypeETH for the
 // Ethereum address.
 func (n *Name) SetAddress(coinType uint64, address []byte) (Call, error) {
 	permissioned, public, err := n.records("SetAddress")
@@ -442,7 +443,7 @@ func (n *Name) Transfer(ctx context.Context, to common.Address) (Plan, error) {
 // wrapped name creates a wrapped subname. An unwrapped v1 name creates the
 // subnode for from, sets its resolver and hands it to owner.
 func (n *Name) CreateSubname(ctx context.Context, from common.Address, label string, owner, resolver common.Address) (Plan, error) {
-	label, err := Normalize(label)
+	label, err := names.Normalize(label)
 	if err != nil {
 		return Plan{}, err
 	}
@@ -464,7 +465,7 @@ func (n *Name) CreateSubname(ctx context.Context, from common.Address, label str
 			plan.Add(StepRegister, v1.WrappedSetSubnode(n.node, label, owner, resolver))
 			return plan, nil
 		}
-		labelHash, err := LabelHash(label)
+		labelHash, err := names.LabelHash(label)
 		if err != nil {
 			return Plan{}, err
 		}
@@ -472,7 +473,7 @@ func (n *Name) CreateSubname(ctx context.Context, from common.Address, label str
 			plan.Add(StepRegister, v1.SetSubnodeOwner(n.node, labelHash, owner))
 			return plan, nil
 		}
-		subnode, err := NameHash(sub)
+		subnode, err := names.NameHash(sub)
 		if err != nil {
 			return Plan{}, err
 		}
@@ -504,7 +505,7 @@ func (n *Name) Renew(ctx context.Context, payer common.Address, duration time.Du
 // registrar for every name, migrated or not. The name must resolve to the
 // sender for reverse resolution to return it.
 func (c *Client) SetPrimaryName(name string) (Call, error) {
-	normal, err := Normalize(name)
+	normal, err := names.Normalize(name)
 	if err != nil {
 		return Call{}, err
 	}
@@ -514,7 +515,7 @@ func (c *Client) SetPrimaryName(name string) (Call, error) {
 // SetDefaultPrimaryName builds the call with which the sender sets its
 // ENSIP-19 default primary name, used on chains where it has set none.
 func (c *Client) SetDefaultPrimaryName(name string) (Call, error) {
-	normal, err := Normalize(name)
+	normal, err := names.Normalize(name)
 	if err != nil {
 		return Call{}, err
 	}

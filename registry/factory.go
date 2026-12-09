@@ -47,10 +47,7 @@ func RandomSalt() (*big.Int, error) {
 	return new(big.Int).SetBytes(b[:]), nil
 }
 
-var (
-	saltArgs         = abiutil.Args("bytes32", "address", "uint256")
-	registrySaltArgs = abiutil.Args("bytes32", "bytes32", "uint256")
-)
+var registrySaltArgs = abiutil.Args("bytes32", "bytes32", "uint256")
 
 // UserRegistrySalt is the deterministic salt convention of the ENS
 // deployment scripts for the registry of a name:
@@ -71,8 +68,11 @@ func UserRegistrySalt(name string, version uint64) (*big.Int, error) {
 // OwnedResolverSalt is a deterministic salt for an account's resolver:
 // keccak256(abi.encode(keccak256("OwnedResolver"), owner, version)).
 func OwnedResolverSalt(owner common.Address, version uint64) *big.Int {
-	packed, _ := saltArgs.Pack(crypto.Keccak256Hash([]byte("OwnedResolver")), owner, new(big.Int).SetUint64(version))
-	return new(big.Int).SetBytes(crypto.Keccak256(packed))
+	return new(big.Int).SetBytes(crypto.Keccak256(
+		crypto.Keccak256([]byte("OwnedResolver")),
+		common.LeftPadBytes(owner.Bytes(), 32),
+		common.LeftPadBytes(new(big.Int).SetUint64(version).Bytes(), 32),
+	))
 }
 
 // PredictProxyAddress asks the factory for the address a deployer's salt
@@ -177,7 +177,7 @@ func (f *Factory) ParseProxyDeployed(receipt *types.Receipt) (*ProxyDeployed, er
 		}
 		return &ProxyDeployed{Sender: ev.Sender, Proxy: ev.ProxyAddress, Salt: ev.Salt, Implementation: ev.Implementation}, nil
 	}
-	return nil, errors.New("no ProxyDeployed event in receipt")
+	return nil, errors.New("ens: no ProxyDeployed event in receipt")
 }
 
 // EncodeUserRegistryInit packs initialize(grants) for a UserRegistry proxy.

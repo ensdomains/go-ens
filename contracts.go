@@ -33,9 +33,9 @@ func (c *Client) Resolvers() *resolver.Client { return resolver.NewClient(&c.con
 // refuses a name that does not resolve forward to account, since the
 // Universal Resolver rejects such a reverse record.
 func (c *Client) PlanPrimaryName(ctx context.Context, account, resolver common.Address, name string) (Plan, error) {
-	forward, err := c.ResolveAddress(ctx, name)
+	forward, err := c.Address(ctx, name)
 	if err != nil {
-		return Plan{}, fmt.Errorf("ens: forward resolution of %q: %w", name, err)
+		return Plan{}, fmt.Errorf("forward resolution of %q: %w", name, err)
 	}
 	if forward != account {
 		return Plan{}, fmt.Errorf("ens: %q resolves to %s, not %s: the reverse record would be rejected", name, forward.Hex(), account.Hex())

@@ -100,11 +100,11 @@ func RolesFromBig(b *big.Int) (Roles, error) {
 		return r, nil
 	}
 	if b.Sign() < 0 || b.BitLen() > 256 {
-		return r, errors.New("role bitmap out of range")
+		return r, errors.New("ens: role bitmap out of range")
 	}
 	r.bits.SetFromBig(b)
 	if !new(uint256.Int).And(&r.bits, &invalidRoleMask).IsZero() {
-		return r, fmt.Errorf("invalid role bitmap 0x%s", b.Text(16))
+		return r, fmt.Errorf("ens: invalid role bitmap 0x%s", b.Text(16))
 	}
 	return r, nil
 }

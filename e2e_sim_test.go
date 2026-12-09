@@ -16,6 +16,7 @@ import (
 
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/internal/simchain"
+	"github.com/ensdomains/go-ens/v5/names"
 	"github.com/ensdomains/go-ens/v5/registrar"
 	"github.com/ensdomains/go-ens/v5/registry"
 	"github.com/ensdomains/go-ens/v5/resolver"
@@ -66,7 +67,7 @@ func TestSimulatedEndToEnd(t *testing.T) {
 	resolverAddr, err := c.Registries().Factory().PredictProxyAddress(ctx, alice.Address, salt)
 	require.NoError(t, err)
 	pr := c.Resolvers().PermissionedResolver(resolverAddr)
-	setAddr, err := pr.SetAddress("example.eth", ens.CoinTypeETH, alice.Address.Bytes())
+	setAddr, err := pr.SetAddress("example.eth", names.CoinTypeETH, alice.Address.Bytes())
 	require.NoError(t, err)
 	setText, err := pr.SetText("example.eth", "description", "hello from go-ens")
 	require.NoError(t, err)
@@ -186,7 +187,7 @@ func TestSimulatedEndToEnd(t *testing.T) {
 	require.False(t, roles.Has(registry.RoleRenew))
 
 	// Reads through UniversalResolverV2 land on the PermissionedResolver.
-	addr, err := chain.ENS.ResolveAddress(ctx, "example.eth")
+	addr, err := chain.ENS.Address(ctx, "example.eth")
 	require.NoError(t, err)
 	require.Equal(t, alice.Address, addr)
 	text, err := chain.ENS.Text(ctx, "example.eth", "description")
@@ -212,17 +213,17 @@ func TestSimulatedEndToEnd(t *testing.T) {
 
 	// Wildcard: a subname without its own records resolves through the
 	// parent's resolver, which has no record for it.
-	_, err = chain.ENS.ResolveAddress(ctx, "sub.example.eth")
-	require.ErrorIs(t, err, ens.ErrNoAddress)
+	_, err = chain.ENS.Address(ctx, "sub.example.eth")
+	require.ErrorIs(t, err, ens.ErrNotSet)
 
 	// More records through SetRecords, then a multicoin address.
-	setRecords, err := pr.SetRecords("example.eth", resolver.RecordSet{Texts: map[string]string{"url": "https://example.org"}, Coins: map[uint64][]byte{ens.EVMCoinType(10): alice.Address.Bytes()}})
+	setRecords, err := pr.SetRecords("example.eth", resolver.RecordSet{Texts: map[string]string{"url": "https://example.org"}, Coins: map[uint64][]byte{evmCoin(t, 10): alice.Address.Bytes()}})
 	require.NoError(t, err)
 	chain.Send(t, alice, setRecords)
-	op, err := chain.ENS.MultiAddress(ctx, "example.eth", ens.EVMCoinType(10))
+	op, err := chain.ENS.MultiAddress(ctx, "example.eth", evmCoin(t, 10))
 	require.NoError(t, err)
 	require.Equal(t, alice.Address.Bytes(), op)
-	_, err = pr.SetAddress("example.eth", ens.EVMCoinType(10), []byte{1, 2, 3})
+	_, err = pr.SetAddress("example.eth", evmCoin(t, 10), []byte{1, 2, 3})
 	require.ErrorIs(t, err, resolver.ErrInvalidEVMAddress)
 
 	// Migration status of a native v2 registration.
@@ -464,4 +465,11 @@ func (p parentReverts) CallContract(ctx context.Context, msg ethereum.CallMsg, b
 		return nil, &rpcErr{data: data}
 	}
 	return p.Client.CallContract(ctx, msg, block)
+}
+
+func evmCoin(t *testing.T, chainID uint64) uint64 {
+	t.Helper()
+	coinType, err := names.EVMCoinType(chainID)
+	require.NoError(t, err)
+	return coinType
 }

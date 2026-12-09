@@ -10,118 +10,30 @@ import (
 	"context"
 	"fmt"
 	"math/big"
-	"net/http"
 
 	"github.com/ensdomains/go-ens/v5/ccipread"
 	"github.com/ensdomains/go-ens/v5/internal/bindings/v2/universalresolver"
 	"github.com/ensdomains/go-ens/v5/internal/revert"
+	"github.com/ensdomains/go-ens/v5/names"
 	"github.com/ethereum/go-ethereum"
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 )
 
-// addrSelector is keccak256("addr(bytes32)")[:4]: the legacy ETH-address
-// resolver profile.
-var addrSelector = [4]byte{0x3b, 0x3b, 0x57, 0xde}
+var urBinding = universalresolver.NewUniversalResolverV2()
 
-// Parameter is a functional option for NewUniversalResolver. It is the same
-// type as Option, so WithHTTPClient, WithMaxHops and WithGatewayURLs apply to
-// both constructors.
-type Parameter = Option
-
-// WithAddress binds the resolver to an explicit Universal Resolver address
-// instead of the canonical proxy. Use it on chains without a baked-in
-// configuration, or to target another deployment such as UniversalResolverV2
-// directly; it also skips the chain-ID guardrail.
-func WithAddress(address common.Address) Parameter {
-	return func(o *clientOptions) { o.ur = &address; o.skipProbe = true }
-}
-
-// WithGateways overrides the batch gateway URLs the Universal Resolver uses
-// for CCIP-Read. It is an alias of WithGatewayURLs.
-func WithGateways(urls []string) Parameter { return WithGatewayURLs(urls) }
-
-// UniversalResolver wraps the ENS Universal Resolver and exposes resolution
-// helpers that transparently follow ERC-3668 OffchainLookup reverts via the
-// ccipread package. It speaks the UniversalResolverV2 ABI, which the
-// canonical proxy serves on mainnet and Sepolia; its resolve and reverse
-// entry points are also compatible with the v1 implementation, so an
-// address supplied with WithAddress may point at either.
-type UniversalResolver struct {
-	backend    bind.ContractBackend
-	addr       common.Address
-	c          *universalresolver.UniversalResolverV2
-	httpClient *http.Client
-	maxHops    int
-	gateways   []string
-	block      *big.Int // nil reads the latest block
-}
-
-// NewUniversalResolver returns a UniversalResolver for the chain reached
-// through backend. It honours ctx for the chain-ID probe.
-//
-// By default it binds to the canonical proxy address and verifies that the
-// backend's chain has a baked-in configuration, returning *UnknownChainError
-// otherwise. Supply WithAddress to target any
-// other deployment, which also skips the guardrail.
-func NewUniversalResolver(ctx context.Context, backend Backend, params ...Parameter) (*UniversalResolver, error) {
-	var o clientOptions
-	for _, param := range params {
-		param(&o)
-	}
-	addr := common.HexToAddress(UniversalResolverContractAddress)
-	switch {
-	case o.ur != nil:
-		addr = *o.ur
-	case o.cfg != nil:
-		addr = o.cfg.V2.UniversalResolver
-	case o.chainID != nil:
-		cfg, ok := ConfigForChain(*o.chainID)
-		if !ok {
-			return nil, &UnknownChainError{ChainID: *o.chainID}
-		}
-		addr = cfg.V2.UniversalResolver
-	default:
-		id, err := chainID(ctx, backend)
-		if err != nil {
-			return nil, err
-		}
-		if _, known := ConfigForChain(id.Uint64()); !known {
-			return nil, &UnknownChainError{ChainID: id.Uint64()}
-		}
-	}
-	return newUniversalResolver(backend, addr, o.http, o.maxHops, o.gateways), nil
-}
-
-func newUniversalResolver(backend bind.ContractBackend, addr common.Address, httpClient *http.Client, maxHops int, gateways []string) *UniversalResolver {
-	return &UniversalResolver{
-		backend:    backend,
-		addr:       addr,
-		c:          universalresolver.NewUniversalResolverV2(),
-		httpClient: httpClient,
-		maxHops:    maxHops,
-		gateways:   gateways,
-	}
-}
-
-// callOptions builds the ccipread options from the resolver's configuration,
-// returning nil when nothing has been customised so ccipread uses its defaults.
-func (u *UniversalResolver) callOptions() *ccipread.Options {
-	if u.httpClient == nil && u.maxHops == 0 && u.block == nil {
+// CCIPOptions returns the ERC-3668 options the client reads with: its HTTP
+// client, redirect cap and pinned block.
+func (c *Client) CCIPOptions() *ccipread.Options {
+	if c.http == nil && c.maxHops == 0 && c.conn.Block == nil {
 		return nil
 	}
-	return &ccipread.Options{HTTPClient: u.httpClient, MaxRedirects: u.maxHops, BlockNumber: u.block}
-}
-
-// Address returns the on-chain address of the bound Universal Resolver.
-func (u *UniversalResolver) Address() common.Address {
-	return u.addr
+	return &ccipread.Options{HTTPClient: c.http, MaxRedirects: c.maxHops, BlockNumber: c.conn.Block}
 }
 
 // call runs a CCIP-Read aware eth_call against the resolver and translates
 // its custom errors.
-func (u *UniversalResolver) call(ctx context.Context, input []byte) ([]byte, error) {
-	out, err := ccipread.Call(ctx, u.backend, u.addr, input, u.callOptions())
+func (c *Client) call(ctx context.Context, input []byte) ([]byte, error) {
+	out, err := ccipread.Call(ctx, c.conn.Backend, c.conn.Config.V2.UniversalResolver, input, c.CCIPOptions())
 	if err != nil {
 		return nil, translateURRevert(err)
 	}
@@ -129,8 +41,8 @@ func (u *UniversalResolver) call(ctx context.Context, input []byte) ([]byte, err
 }
 
 // view runs a plain eth_call (no CCIP-Read) for view functions.
-func (u *UniversalResolver) view(ctx context.Context, input []byte) ([]byte, error) {
-	out, err := u.backend.CallContract(ctx, ethereum.CallMsg{To: &u.addr, Data: input}, u.block)
+func (c *Client) view(ctx context.Context, input []byte) ([]byte, error) {
+	out, err := c.conn.Backend.CallContract(ctx, ethereum.CallMsg{To: &c.conn.Config.V2.UniversalResolver, Data: input}, c.conn.Block)
 	if err != nil {
 		return nil, translateURRevert(err)
 	}
@@ -143,86 +55,58 @@ func (u *UniversalResolver) view(ctx context.Context, input []byte) ([]byte, err
 // call (for addr(bytes32) they decode as address); resolver is the contract
 // the Universal Resolver called, which after the v2 cutover may be a
 // read-only mirror such as ENSV1Resolver rather than a writable resolver.
-func (u *UniversalResolver) Resolve(ctx context.Context, name string, callData []byte) ([]byte, common.Address, error) {
-	dnsName, err := DNSEncode(name)
+func (c *Client) Resolve(ctx context.Context, name string, callData []byte) ([]byte, common.Address, error) {
+	dnsName, err := names.DNSEncode(name)
 	if err != nil {
 		return nil, common.Address{}, fmt.Errorf("dns-encode %q: %w", name, err)
 	}
-	return u.ResolveDNS(ctx, dnsName, callData)
+	return c.ResolveDNS(ctx, dnsName, callData)
 }
 
 // ResolveDNS is Resolve for a name that is already DNS-encoded.
-func (u *UniversalResolver) ResolveDNS(ctx context.Context, dnsName, callData []byte) ([]byte, common.Address, error) {
+func (c *Client) ResolveDNS(ctx context.Context, dnsName, callData []byte) ([]byte, common.Address, error) {
 	var input []byte
 	var err error
-	if len(u.gateways) > 0 {
-		input, err = u.c.TryPackResolveWithGateways(dnsName, callData, u.gateways)
+	if len(c.gateways) > 0 {
+		input, err = urBinding.TryPackResolveWithGateways(dnsName, callData, c.gateways)
 	} else {
-		input, err = u.c.TryPackResolve(dnsName, callData)
+		input, err = urBinding.TryPackResolve(dnsName, callData)
 	}
 	if err != nil {
 		return nil, common.Address{}, fmt.Errorf("pack resolve: %w", err)
 	}
-	out, err := u.call(ctx, input)
+	out, err := c.call(ctx, input)
 	if err != nil {
 		return nil, common.Address{}, err
 	}
-	res, err := u.c.UnpackResolve(out)
+	res, err := urBinding.UnpackResolve(out)
 	if err != nil {
 		return nil, common.Address{}, fmt.Errorf("unpack resolve: %w", err)
 	}
 	return res.Arg0, res.Arg1, nil
 }
 
-// ResolveAddress resolves a name to its primary Ethereum address through the
-// legacy addr(bytes32) profile. It returns ErrNoAddress when the record is
-// missing or zero.
-func (u *UniversalResolver) ResolveAddress(ctx context.Context, name string) (common.Address, error) {
-	nameHash, err := NameHash(name)
-	if err != nil {
-		return UnknownAddress, err
-	}
-	callData := make([]byte, 4+32)
-	copy(callData[:4], addrSelector[:])
-	copy(callData[4:], nameHash[:])
-	result, _, err := u.Resolve(ctx, name, callData)
-	if err != nil {
-		return UnknownAddress, err
-	}
-	if len(result) == 0 {
-		return UnknownAddress, ErrNoAddress
-	}
-	if len(result) != 32 {
-		return UnknownAddress, fmt.Errorf("addr result has unexpected length %d", len(result))
-	}
-	addr := common.BytesToAddress(result)
-	if addr == UnknownAddress {
-		return UnknownAddress, ErrNoAddress
-	}
-	return addr, nil
-}
-
 // Reverse performs reverse(lookupAddress, coinType) and returns the primary
 // name, the resolver that answered the forward check and the reverse
 // resolver. An address with no primary name yields an empty string and no
 // error. CCIP-Read is followed transparently.
-func (u *UniversalResolver) Reverse(ctx context.Context, address []byte, coinType uint64) (string, common.Address, common.Address, error) {
+func (c *Client) reverse(ctx context.Context, address []byte, coinType uint64) (string, common.Address, common.Address, error) {
 	ct := new(big.Int).SetUint64(coinType)
 	var input []byte
 	var err error
-	if len(u.gateways) > 0 {
-		input, err = u.c.TryPackReverseWithGateways(address, ct, u.gateways)
+	if len(c.gateways) > 0 {
+		input, err = urBinding.TryPackReverseWithGateways(address, ct, c.gateways)
 	} else {
-		input, err = u.c.TryPackReverse(address, ct)
+		input, err = urBinding.TryPackReverse(address, ct)
 	}
 	if err != nil {
 		return "", common.Address{}, common.Address{}, fmt.Errorf("pack reverse: %w", err)
 	}
-	out, err := u.call(ctx, input)
+	out, err := c.call(ctx, input)
 	if err != nil {
 		return "", common.Address{}, common.Address{}, err
 	}
-	res, err := u.c.UnpackReverse(out)
+	res, err := urBinding.UnpackReverse(out)
 	if err != nil {
 		return "", common.Address{}, common.Address{}, fmt.Errorf("unpack reverse: %w", err)
 	}
@@ -234,40 +118,42 @@ func (u *UniversalResolver) Reverse(ctx context.Context, address []byte, coinTyp
 // into the DNS-encoded name at which the match was made (non-zero means a
 // parent's resolver, that is a wildcard). The resolver is zero when none is
 // set anywhere up the chain.
-func (u *UniversalResolver) FindResolver(ctx context.Context, name string) (common.Address, [32]byte, uint64, error) {
-	dnsName, err := DNSEncode(name)
+func (c *Client) findResolver(ctx context.Context, name string) (common.Address, [32]byte, uint64, error) {
+	dnsName, err := names.DNSEncode(name)
 	if err != nil {
 		return common.Address{}, [32]byte{}, 0, fmt.Errorf("dns-encode %q: %w", name, err)
 	}
-	out, err := u.view(ctx, u.c.PackFindResolver(dnsName))
+	out, err := c.view(ctx, urBinding.PackFindResolver(dnsName))
 	if err != nil {
 		return common.Address{}, [32]byte{}, 0, err
 	}
-	res, err := u.c.UnpackFindResolver(out)
+	res, err := urBinding.UnpackFindResolver(out)
 	if err != nil {
 		return common.Address{}, [32]byte{}, 0, fmt.Errorf("unpack findResolver: %w", err)
 	}
 	return res.Resolver, res.Node, res.Offset.Uint64(), nil
 }
 
-// IsENSv2 reports whether the bound resolver is UniversalResolverV2. The
-// legacy v1 implementation has no isENSv2() and reverts, and the normalising
-// UniversalResolverV1 returns false; both map to false with a nil error.
-// Transport and node failures are returned as errors, not as false.
-func (u *UniversalResolver) IsENSv2(ctx context.Context) (bool, error) {
-	out, err := u.backend.CallContract(ctx, ethereum.CallMsg{To: &u.addr, Data: u.c.PackIsENSv2()}, u.block)
+// IsENSv2 reports whether the configured Universal Resolver is
+// UniversalResolverV2. The legacy v1 implementation has no isENSv2() and
+// reverts, which is false; any other failure is an error.
+func (c *Client) IsENSv2(ctx context.Context) (bool, error) {
+	out, err := c.conn.Call(ctx, c.conn.Config.V2.UniversalResolver, urBinding.PackIsENSv2())
 	if err != nil {
 		if ctx.Err() != nil {
 			return false, ctx.Err()
 		}
 		if revert.IsRevert(err) {
-			return false, nil // legacy resolver reverts: not v2
+			return false, nil
 		}
-		return false, fmt.Errorf("isENSv2: %w", err)
+		return false, fmt.Errorf("ens: isENSv2: %w", err)
 	}
-	v, err := u.c.UnpackIsENSv2(out)
+	if len(out) == 0 {
+		return false, nil // a contract with a fallback that answers nothing
+	}
+	v2, err := urBinding.UnpackIsENSv2(out)
 	if err != nil {
-		return false, nil //nolint:nilerr // empty or undecodable answer: not v2
+		return false, fmt.Errorf("ens: isENSv2: %w", err)
 	}
-	return v, nil
+	return v2, nil
 }

@@ -114,7 +114,7 @@ func TestRecordsMulticall(t *testing.T) {
 }
 
 // TestResolveAddressThroughFakeBackend checks the addr(bytes32) path and
-// the ErrNoAddress mapping for empty and zero results.
+// the ErrNotSet mapping for empty and zero results.
 func TestResolveAddressThroughFakeBackend(t *testing.T) {
 	ur := universalresolver.NewUniversalResolverV2()
 	want := common.HexToAddress("0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045")
@@ -129,17 +129,17 @@ func TestResolveAddressThroughFakeBackend(t *testing.T) {
 		return out
 	}
 	answer = pack(common.LeftPadBytes(want.Bytes(), 32))
-	got, err := c.ResolveAddress(context.Background(), "vitalik.eth")
+	got, err := c.Address(context.Background(), "vitalik.eth")
 	require.NoError(t, err)
 	require.Equal(t, want, got)
 
 	answer = pack([]byte{})
-	_, err = c.ResolveAddress(context.Background(), "vitalik.eth")
-	require.ErrorIs(t, err, ens.ErrNoAddress)
+	_, err = c.Address(context.Background(), "vitalik.eth")
+	require.ErrorIs(t, err, ens.ErrNotSet)
 
 	answer = pack(make([]byte, 32))
-	_, err = c.ResolveAddress(context.Background(), "vitalik.eth")
-	require.ErrorIs(t, err, ens.ErrNoAddress)
+	_, err = c.Address(context.Background(), "vitalik.eth")
+	require.ErrorIs(t, err, ens.ErrNotSet)
 
 	// The DNS-encoded name in the request is normalised.
 	last := backend.calls[len(backend.calls)-1]

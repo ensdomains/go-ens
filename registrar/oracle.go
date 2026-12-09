@@ -44,7 +44,7 @@ func (o *Oracle) view(ctx context.Context, data []byte) ([]byte, error) {
 func (o *Oracle) IsValid(ctx context.Context, label string) (bool, error) {
 	label, err := names.Normalize(label)
 	if err != nil {
-		return false, nil //nolint:nilerr // an unnormalisable label is not valid
+		return false, err
 	}
 	return viewAs(ctx, o.client, o.addr, oracleBinding.PackIsValid(label), oracleBinding.UnpackIsValid)
 }

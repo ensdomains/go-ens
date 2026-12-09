@@ -57,7 +57,7 @@ type GatewayHTTPError struct {
 }
 
 func (e *GatewayHTTPError) Error() string {
-	return fmt.Sprintf("ccipread: gateway %s: HTTP %d: %s", e.URL, e.Status, truncate(e.Body, 256))
+	return fmt.Sprintf("ens: ccipread: gateway %s: HTTP %d: %s", e.URL, e.Status, truncate(e.Body, 256))
 }
 
 // noRedirect is the CheckRedirect policy installed when the caller's HTTP

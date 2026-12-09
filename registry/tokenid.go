@@ -7,10 +7,43 @@
 package registry
 
 import (
+	"fmt"
 	"math/big"
+	"time"
 
 	"github.com/ensdomains/go-ens/v5/names"
 )
+
+// NoExpiry is the expiry of a name that never expires. It is what a registry
+// reports for, and what Register and Renew send as, the largest expiry the
+// contracts accept.
+var NoExpiry = time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)
+
+// expiryTime converts an on-chain expiry: zero is the zero time, and
+// anything at or past NoExpiry is NoExpiry.
+func expiryTime(seconds uint64) time.Time {
+	switch {
+	case seconds == 0:
+		return time.Time{}
+	case seconds >= uint64(NoExpiry.Unix()):
+		return NoExpiry
+	default:
+		return time.Unix(int64(seconds), 0).UTC()
+	}
+}
+
+// expirySeconds converts an expiry for a contract call. The zero time is
+// refused: a registration that should not expire says so with NoExpiry.
+func expirySeconds(t time.Time) (uint64, error) {
+	switch {
+	case t.IsZero():
+		return 0, fmt.Errorf("%w: no expiry given; use NoExpiry for a name that never expires", ErrInvalidExpiry)
+	case !t.Before(NoExpiry):
+		return MaxExpiry, nil
+	default:
+		return uint64(t.Unix()), nil
+	}
+}
 
 // MaxExpiry is the largest expiry a registry accepts; subnames registered
 // with it never expire.

@@ -14,6 +14,7 @@ import (
 	"github.com/ensdomains/go-ens/v5/internal/bindings/v2/universalresolver"
 	"github.com/ensdomains/go-ens/v5/internal/legacy"
 	"github.com/ensdomains/go-ens/v5/internal/revert"
+	"github.com/ensdomains/go-ens/v5/names"
 	"github.com/ensdomains/go-ens/v5/registrar"
 	"github.com/ensdomains/go-ens/v5/registry"
 	"github.com/ensdomains/go-ens/v5/resolver"
@@ -28,7 +29,7 @@ type ResolverNotFoundError struct {
 	DNSName []byte
 }
 
-func (e *ResolverNotFoundError) Error() string { return "unregistered name" }
+func (e *ResolverNotFoundError) Error() string { return "ens: unregistered name" }
 
 // Unwrap returns ErrUnregistered.
 func (e *ResolverNotFoundError) Unwrap() error { return ErrUnregistered }
@@ -41,7 +42,7 @@ type ResolverNotContractError struct {
 }
 
 func (e *ResolverNotContractError) Error() string {
-	return fmt.Sprintf("resolver address has no code: %s", e.Resolver.Hex())
+	return fmt.Sprintf("ens: resolver address has no code: %s", e.Resolver.Hex())
 }
 
 // UnsupportedResolverProfileError corresponds to
@@ -52,7 +53,7 @@ type UnsupportedResolverProfileError struct {
 }
 
 func (e *UnsupportedResolverProfileError) Error() string {
-	return fmt.Sprintf("resolver does not implement profile 0x%s", hex.EncodeToString(e.Selector[:]))
+	return fmt.Sprintf("ens: resolver does not implement profile 0x%s", hex.EncodeToString(e.Selector[:]))
 }
 
 // Unwrap returns ErrUnsupportedProfile.
@@ -65,7 +66,7 @@ type ResolverRevertError struct {
 }
 
 func (e *ResolverRevertError) Error() string {
-	return fmt.Sprintf("resolver reverted: 0x%s", hex.EncodeToString(e.Data))
+	return fmt.Sprintf("ens: resolver reverted: 0x%s", hex.EncodeToString(e.Data))
 }
 
 // Inner decodes the nested revert payload with the Universal Resolver
@@ -85,10 +86,10 @@ func (e *ResolverRevertError) Unwrap() error { return e.Inner() }
 // empty address.
 type EmptyAddressError struct{}
 
-func (e *EmptyAddressError) Error() string { return "no address" }
+func (e *EmptyAddressError) Error() string { return "ens: no address" }
 
-// Unwrap returns ErrNoAddress.
-func (e *EmptyAddressError) Unwrap() error { return ErrNoAddress }
+// Unwrap returns ErrNotSet.
+func (e *EmptyAddressError) Unwrap() error { return ErrNotSet }
 
 // HTTPGatewayError corresponds to HttpError(uint16,string): a CCIP-Read
 // gateway returned a non-success status whose body the resolver forwarded.
@@ -98,7 +99,7 @@ type HTTPGatewayError struct {
 }
 
 func (e *HTTPGatewayError) Error() string {
-	return fmt.Sprintf("ccip-read gateway HTTP %d: %s", e.Status, e.Message)
+	return fmt.Sprintf("ens: ccip-read gateway HTTP %d: %s", e.Status, e.Message)
 }
 
 // ReverseAddressMismatchError corresponds to
@@ -110,7 +111,7 @@ type ReverseAddressMismatchError struct {
 }
 
 func (e *ReverseAddressMismatchError) Error() string {
-	return fmt.Sprintf("reverse name %q does not resolve back to 0x%s", e.Name, hex.EncodeToString(e.Address))
+	return fmt.Sprintf("ens: reverse name %q does not resolve back to 0x%s", e.Name, hex.EncodeToString(e.Address))
 }
 
 // DNSDecodingFailedError corresponds to DNSDecodingFailed(bytes): the
@@ -118,7 +119,7 @@ func (e *ReverseAddressMismatchError) Error() string {
 type DNSDecodingFailedError struct{ Data []byte }
 
 func (e *DNSDecodingFailedError) Error() string {
-	return fmt.Sprintf("dns decoding failed: 0x%s", hex.EncodeToString(e.Data))
+	return fmt.Sprintf("ens: dns decoding failed: 0x%s", hex.EncodeToString(e.Data))
 }
 
 // DNSEncodingFailedError corresponds to DNSEncodingFailed(string): a name,
@@ -127,32 +128,34 @@ func (e *DNSDecodingFailedError) Error() string {
 type DNSEncodingFailedError struct{ Name string }
 
 func (e *DNSEncodingFailedError) Error() string {
-	return fmt.Sprintf("dns encoding failed: %q", e.Name)
+	return fmt.Sprintf("ens: dns encoding failed: %q", e.Name)
 }
 
 // LabelIsEmptyError corresponds to LabelIsEmpty().
 type LabelIsEmptyError struct{}
 
-func (e *LabelIsEmptyError) Error() string { return "empty label" }
+func (e *LabelIsEmptyError) Error() string { return "ens: empty label" }
 
-// Unwrap returns ErrEmptyLabel.
-func (e *LabelIsEmptyError) Unwrap() error { return ErrEmptyLabel }
+// Unwrap returns names.ErrEmptyLabel.
+func (e *LabelIsEmptyError) Unwrap() error { return names.ErrEmptyLabel }
 
 // InvalidBatchGatewayResponseError corresponds to InvalidBatchGatewayResponse().
 type InvalidBatchGatewayResponseError struct{}
 
-func (e *InvalidBatchGatewayResponseError) Error() string { return "invalid batch gateway response" }
+func (e *InvalidBatchGatewayResponseError) Error() string {
+	return "ens: invalid batch gateway response"
+}
 
 // UnsafeBatchGatewayResponseError corresponds to UnsafeBatchGatewayResponse(bytes).
 type UnsafeBatchGatewayResponseError struct{ Data []byte }
 
-func (e *UnsafeBatchGatewayResponseError) Error() string { return "unsafe batch gateway response" }
+func (e *UnsafeBatchGatewayResponseError) Error() string { return "ens: unsafe batch gateway response" }
 
 // OffsetOutOfBoundsError corresponds to OffsetOutOfBoundsError(uint256,uint256).
 type OffsetOutOfBoundsError struct{ Offset, Length *big.Int }
 
 func (e *OffsetOutOfBoundsError) Error() string {
-	return fmt.Sprintf("offset %s out of bounds (length %s)", e.Offset, e.Length)
+	return fmt.Sprintf("ens: offset %s out of bounds (length %s)", e.Offset, e.Length)
 }
 
 // NormalizationChangedNameError corresponds to
@@ -165,13 +168,15 @@ type NormalizationChangedNameError struct {
 	Resolver       common.Address
 }
 
-func (e *NormalizationChangedNameError) Error() string { return "name was changed by normalization" }
+func (e *NormalizationChangedNameError) Error() string {
+	return "ens: name was changed by normalization"
+}
 
 // PrimaryNameNotNormalizedError corresponds to PrimaryNameNotNormalized(string).
 type PrimaryNameNotNormalizedError struct{ Name string }
 
 func (e *PrimaryNameNotNormalizedError) Error() string {
-	return fmt.Sprintf("primary name %q is not normalized", e.Name)
+	return fmt.Sprintf("ens: primary name %q is not normalized", e.Name)
 }
 
 // RegistryRevertError corresponds to ResolutionError(address,bytes): a
@@ -183,7 +188,7 @@ type RegistryRevertError struct {
 }
 
 func (e *RegistryRevertError) Error() string {
-	return fmt.Sprintf("registry %s reverted: 0x%s", e.Registry.Hex(), hex.EncodeToString(e.Data))
+	return fmt.Sprintf("ens: registry %s reverted: 0x%s", e.Registry.Hex(), hex.EncodeToString(e.Data))
 }
 
 // Inner decodes the nested revert payload; nil when empty.
@@ -203,7 +208,7 @@ func (e *RegistryRevertError) Unwrap() error { return e.Inner() }
 type InvalidOffchainLookupError struct{}
 
 func (e *InvalidOffchainLookupError) Error() string {
-	return "resolver produced an invalid OffchainLookup"
+	return "ens: resolver produced an invalid OffchainLookup"
 }
 
 // urDecoder decodes the Universal Resolver custom errors.
@@ -250,7 +255,7 @@ func buildURDecoder() *revert.Decoder {
 		func(*universalresolver.UniversalResolverV2LabelIsEmpty) error { return &LabelIsEmptyError{} })
 	revert.Add(d, universalresolver.UniversalResolverV2LabelIsTooLongErrorID(), b.UnpackLabelIsTooLongError,
 		func(e *universalresolver.UniversalResolverV2LabelIsTooLong) error {
-			return &LabelTooLongError{Label: e.Label}
+			return &names.LabelTooLongError{Label: e.Label}
 		})
 	revert.Add(d, universalresolver.UniversalResolverV2InvalidBatchGatewayResponseErrorID(), b.UnpackInvalidBatchGatewayResponseError,
 		func(*universalresolver.UniversalResolverV2InvalidBatchGatewayResponse) error {

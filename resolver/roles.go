@@ -40,45 +40,64 @@ var resolverRoleNames = map[registry.Role]string{
 	RoleSetData: "SET_DATA", RoleLink: "LINK", RoleCanName: "CAN_NAME", RoleUpgrade: "UPGRADE",
 }
 
-// SetterKind identifies which PermissionedResolver setter a scope covers.
-type SetterKind int
+// setterKind identifies which PermissionedResolver setter a scope covers.
+type setterKind int
 
-// Setter kinds that accept scoped (per-argument) roles.
 const (
-	SetterAddress   SetterKind = iota // setAddress(coinType)
-	SetterText                        // setText(key)
-	SetterData                        // setData(key)
-	SetterABI                         // setABI(contentType)
-	SetterInterface                   // setInterface(interfaceId)
+	setterAddress   setterKind = iota // setAddress(coinType)
+	setterText                        // setText(key)
+	setterData                        // setData(key)
+	setterABI                         // setABI(contentType)
+	setterInterface                   // setInterface(interfaceId)
 )
 
-// SetterScope describes a scoped resolver permission: a setter plus the
-// argument it is limited to. Contenthash, name and link roles have no
-// scope and must be granted on the root resource.
+// SetterScope is a scoped resolver permission: one setter, limited to one
+// argument. Build one with AddressScope, TextScope, DataScope, ABIScope or
+// InterfaceScope. The contenthash, name and link roles have no scope and
+// are granted on the root resource.
 type SetterScope struct {
-	Kind        SetterKind
-	CoinType    uint64 // SetterAddress
-	Key         string // SetterText, SetterData
-	ContentType uint64 // SetterABI
-	InterfaceID [4]byte
+	kind        setterKind
+	coinType    uint64
+	key         string
+	contentType uint64
+	interfaceID [4]byte
+}
+
+// AddressScope covers setAddress for one coin type.
+func AddressScope(coinType uint64) SetterScope {
+	return SetterScope{kind: setterAddress, coinType: coinType}
+}
+
+// TextScope covers setText for one key.
+func TextScope(key string) SetterScope { return SetterScope{kind: setterText, key: key} }
+
+// DataScope covers setData for one key.
+func DataScope(key string) SetterScope { return SetterScope{kind: setterData, key: key} }
+
+// ABIScope covers setABI for one content type.
+func ABIScope(contentType uint64) SetterScope {
+	return SetterScope{kind: setterABI, contentType: contentType}
+}
+
+// InterfaceScope covers setInterface for one interface id.
+func InterfaceScope(interfaceID [4]byte) SetterScope {
+	return SetterScope{kind: setterInterface, interfaceID: interfaceID}
 }
 
 // Role returns the role the scope corresponds to.
 func (s SetterScope) Role() registry.Role {
-	switch s.Kind {
-	case SetterAddress:
+	switch s.kind {
+	case setterAddress:
 		return RoleSetAddress
-	case SetterText:
+	case setterText:
 		return RoleSetText
-	case SetterData:
+	case setterData:
 		return RoleSetData
-	case SetterABI:
+	case setterABI:
 		return RoleSetABI
-	case SetterInterface:
-		return RoleSetInterface
-	default:
-		return RoleSetInterface
+	case setterInterface:
 	}
+	return RoleSetInterface
 }
 
 // Resource returns the EAC resource id of the scope, as
@@ -87,17 +106,15 @@ func (s SetterScope) Role() registry.Role {
 // interface ids.
 func (s SetterScope) Resource() *big.Int {
 	var h []byte
-	switch s.Kind {
-	case SetterAddress:
-		h = crypto.Keccak256(common.LeftPadBytes(new(big.Int).SetUint64(s.CoinType).Bytes(), 32))
-	case SetterABI:
-		h = crypto.Keccak256(common.LeftPadBytes(new(big.Int).SetUint64(s.ContentType).Bytes(), 32))
-	case SetterText, SetterData:
-		h = crypto.Keccak256([]byte(s.Key))
-	case SetterInterface:
-		h = crypto.Keccak256(s.InterfaceID[:])
-	default:
-		h = crypto.Keccak256(s.InterfaceID[:])
+	switch s.kind {
+	case setterAddress:
+		h = crypto.Keccak256(common.LeftPadBytes(new(big.Int).SetUint64(s.coinType).Bytes(), 32))
+	case setterABI:
+		h = crypto.Keccak256(common.LeftPadBytes(new(big.Int).SetUint64(s.contentType).Bytes(), 32))
+	case setterText, setterData:
+		h = crypto.Keccak256([]byte(s.key))
+	case setterInterface:
+		h = crypto.Keccak256(s.interfaceID[:])
 	}
 	return new(big.Int).SetBytes(h)
 }
@@ -106,20 +123,18 @@ func (s SetterScope) Resource() *big.Int {
 // with a placeholder name (0x00) and an empty value.
 func (s SetterScope) EncodeSetter() ([]byte, error) {
 	placeholder := []byte{0}
-	switch s.Kind {
-	case SetterAddress:
-		return resolverBinding.TryPackSetAddress(placeholder, new(big.Int).SetUint64(s.CoinType), []byte{})
-	case SetterText:
-		return resolverBinding.TryPackSetText(placeholder, s.Key, "")
-	case SetterData:
-		return resolverBinding.TryPackSetData(placeholder, s.Key, []byte{})
-	case SetterABI:
-		return resolverBinding.TryPackSetABI(placeholder, new(big.Int).SetUint64(s.ContentType), []byte{})
-	case SetterInterface:
-		return resolverBinding.TryPackSetInterface(placeholder, s.InterfaceID, common.Address{})
-	default:
-		return resolverBinding.TryPackSetInterface(placeholder, s.InterfaceID, common.Address{})
+	switch s.kind {
+	case setterAddress:
+		return resolverBinding.TryPackSetAddress(placeholder, new(big.Int).SetUint64(s.coinType), []byte{})
+	case setterText:
+		return resolverBinding.TryPackSetText(placeholder, s.key, "")
+	case setterData:
+		return resolverBinding.TryPackSetData(placeholder, s.key, []byte{})
+	case setterABI:
+		return resolverBinding.TryPackSetABI(placeholder, new(big.Int).SetUint64(s.contentType), []byte{})
+	case setterInterface:
 	}
+	return resolverBinding.TryPackSetInterface(placeholder, s.interfaceID, common.Address{})
 }
 
 // ABI content types as defined by EIP-205.

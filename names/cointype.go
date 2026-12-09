@@ -8,6 +8,7 @@ package names
 
 import (
 	"encoding/hex"
+	"fmt"
 	"strconv"
 )
 
@@ -26,12 +27,16 @@ const CoinTypeDefault = uint64(0x80000000)
 const evmCoinTypeFlag = uint64(0x80000000)
 
 // EVMCoinType returns the SLIP-0044 coin type ENSIP-11 assigns to an EVM
-// chain: 60 for Ethereum mainnet, 0x80000000 | chainID otherwise.
-func EVMCoinType(chainID uint64) uint64 {
+// chain: 60 for Ethereum mainnet, 0x80000000 | chainID otherwise. A chain ID
+// of 2^31 or more has no coin type and returns ErrChainID.
+func EVMCoinType(chainID uint64) (uint64, error) {
 	if chainID == mainnetChainID {
-		return CoinTypeETH
+		return CoinTypeETH, nil
 	}
-	return evmCoinTypeFlag | chainID
+	if chainID >= evmCoinTypeFlag {
+		return 0, fmt.Errorf("%w: %d", ErrChainID, chainID)
+	}
+	return evmCoinTypeFlag | chainID, nil
 }
 
 // IsEVMCoinType reports whether a coin type denotes an EVM chain (60, the

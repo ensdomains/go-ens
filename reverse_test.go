@@ -23,26 +23,24 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestReverseResolve tests the reverse resolution functionality.
-func TestReverseResolve(t *testing.T) {
+// TestPrimaryName tests reverse resolution.
+func TestPrimaryName(t *testing.T) {
 	tests := []struct {
 		name    string
 		address common.Address
 		res     string
 		anyOf   []string
-		err     string
+		notSet  bool
 	}{
 		{
 			name:    "NoResolver",
 			address: common.Address{},
-			// ens.UniversalResolver returns an empty primary name for the zero
-			// address; ReverseResolve translates that to "no resolution".
-			err: "no resolution",
+			notSet:  true,
 		},
 		{
 			name:    "NoReverseRecord",
 			address: common.HexToAddress("0x388ea662ef2c223ec0b047d41bf3c0f362142ad5"),
-			err:     "no resolution",
+			notSet:  true,
 		},
 		{
 			name:    "Exists",
@@ -55,13 +53,14 @@ func TestReverseResolve(t *testing.T) {
 		},
 	}
 
-	client := mainnetClient(t)
+	client, err := ens.NewClient(context.Background(), mainnetClient(t))
+	require.NoError(t, err)
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			res, err := ens.ReverseResolve(context.Background(), client, test.address)
-			if test.err != "" {
-				require.EqualError(t, err, test.err)
+			res, err := client.PrimaryName(context.Background(), test.address)
+			if test.notSet {
+				require.ErrorIs(t, err, ens.ErrNotSet)
 			} else {
 				require.NoError(t, err)
 				if len(test.anyOf) > 0 {

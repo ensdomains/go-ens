@@ -18,6 +18,7 @@ import (
 
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/internal/livetest"
+	"github.com/ensdomains/go-ens/v5/names"
 	"github.com/ensdomains/go-ens/v5/registrar"
 	"github.com/ensdomains/go-ens/v5/registry"
 	"github.com/ensdomains/go-ens/v5/resolver"
@@ -102,7 +103,7 @@ func TestSepoliaWritePath(t *testing.T) {
 	resolverAddr, err := c.Registries().Factory().PredictProxyAddress(ctx, me, salt)
 	require.NoError(t, err)
 	pr := c.Resolvers().PermissionedResolver(resolverAddr)
-	setAddr, err := pr.SetAddress(name, ens.CoinTypeETH, me.Bytes())
+	setAddr, err := pr.SetAddress(name, names.CoinTypeETH, me.Bytes())
 	require.NoError(t, err)
 	call, _, err = c.Resolvers().DeployPermissionedResolver(ctx, me, resolver.DeployResolverParams{Salt: salt, InitCalls: []ens.Call{setAddr}})
 	require.NoError(t, err)
@@ -132,7 +133,7 @@ func TestSepoliaWritePath(t *testing.T) {
 	require.Equal(t, label, res.Label)
 
 	eventually(t, func() bool {
-		addr, err := root.ResolveAddress(ctx, name)
+		addr, err := root.Address(ctx, name)
 		return err == nil && addr == me
 	}, "registered name resolves")
 	eventually(t, func() bool {
@@ -145,7 +146,7 @@ func TestSepoliaWritePath(t *testing.T) {
 	require.NoError(t, err)
 	from.Send(call)
 	eventually(t, func() bool {
-		primary, err := root.ReverseResolve(ctx, me)
+		primary, err := root.PrimaryName(ctx, me)
 		return err == nil && primary == name
 	}, "primary name via v1 registrar")
 
@@ -157,10 +158,10 @@ func TestSepoliaWritePath(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, from.Execute(primary), 2)
 		eventually(t, func() bool {
-			primary, err := root.ReverseResolve(ctx, me)
+			primary, err := root.PrimaryName(ctx, me)
 			return err == nil && primary == name
 		}, "primary name via adapters")
-		res, err := root.Reverse(ctx, me.Bytes(), ens.CoinTypeETH)
+		res, err := root.Reverse(ctx, me.Bytes(), names.CoinTypeETH)
 		require.NoError(t, err)
 		t.Logf("reverse via adapters: resolver=%s reverseResolver=%s", res.Resolver.Hex(), res.ReverseResolver.Hex())
 	} else {
@@ -169,7 +170,7 @@ func TestSepoliaWritePath(t *testing.T) {
 
 	// Scoped resolver roles: a delegate may set one text key only.
 	delegate := common.HexToAddress("0x000000000000000000000000000000000000d00d")
-	scope := resolver.SetterScope{Kind: resolver.SetterText, Key: "com.example"}
+	scope := resolver.TextScope("com.example")
 	call, err = pr.GrantSetterRoles(scope, delegate)
 	require.NoError(t, err)
 	from.Send(call)
@@ -202,14 +203,14 @@ func TestSepoliaWritePath(t *testing.T) {
 		return err == nil && desc == ""
 	}, "linking to record 0 clears the name's records")
 	eventually(t, func() bool {
-		_, err := root.ResolveAddress(ctx, name)
-		return errors.Is(err, ens.ErrNoAddress)
+		_, err := root.Address(ctx, name)
+		return errors.Is(err, ens.ErrNotSet)
 	}, "address cleared with the record")
 	call, err = pr.SetAddr(name, me)
 	require.NoError(t, err)
 	from.Send(call)
 	eventually(t, func() bool {
-		addr, err := root.ResolveAddress(ctx, name)
+		addr, err := root.Address(ctx, name)
 		return err == nil && addr == me
 	}, "address set again")
 

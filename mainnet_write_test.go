@@ -18,6 +18,7 @@ import (
 
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/internal/livetest"
+	"github.com/ensdomains/go-ens/v5/names"
 	"github.com/ensdomains/go-ens/v5/registrar"
 	"github.com/ensdomains/go-ens/v5/registry"
 	"github.com/ensdomains/go-ens/v5/resolver"
@@ -96,7 +97,7 @@ func TestMainnetWritePath(t *testing.T) {
 	resolverAddr, err := c.Registries().Factory().PredictProxyAddress(ctx, me, salt)
 	require.NoError(t, err)
 	pr := c.Resolvers().PermissionedResolver(resolverAddr)
-	setAddr, err := pr.SetAddress(name, ens.CoinTypeETH, me.Bytes())
+	setAddr, err := pr.SetAddress(name, names.CoinTypeETH, me.Bytes())
 	require.NoError(t, err)
 	call, _, err = c.Resolvers().DeployPermissionedResolver(ctx, me, resolver.DeployResolverParams{Salt: salt, InitCalls: []ens.Call{setAddr}})
 	require.NoError(t, err)
@@ -124,7 +125,7 @@ func TestMainnetWritePath(t *testing.T) {
 	t.Logf("registered %s in %s", name, registered.TxHash.Hex())
 
 	eventually(t, func() bool {
-		addr, err := root.ResolveAddress(ctx, name)
+		addr, err := root.Address(ctx, name)
 		return err == nil && addr == me
 	}, "address resolves through the canonical Universal Resolver")
 	ms, err := root.MigrationStatus(ctx, name)
@@ -136,7 +137,7 @@ func TestMainnetWritePath(t *testing.T) {
 	require.NoError(t, err)
 	from.Send(call)
 	eventually(t, func() bool {
-		primary, err := root.ReverseResolve(ctx, me)
+		primary, err := root.PrimaryName(ctx, me)
 		return err == nil && primary == name
 	}, "primary name via v1 registrar")
 
@@ -148,7 +149,7 @@ func TestMainnetWritePath(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, from.Execute(primary), 2)
 		eventually(t, func() bool {
-			primary, err := root.ReverseResolve(ctx, me)
+			primary, err := root.PrimaryName(ctx, me)
 			return err == nil && primary == name
 		}, "primary name via adapters")
 	} else {
@@ -157,7 +158,7 @@ func TestMainnetWritePath(t *testing.T) {
 
 	// Scoped resolver roles: a delegate may set one text key only.
 	delegate := common.HexToAddress("0x000000000000000000000000000000000000d00d")
-	scope := resolver.SetterScope{Kind: resolver.SetterText, Key: "com.example"}
+	scope := resolver.TextScope("com.example")
 	call, err = pr.GrantSetterRoles(scope, delegate)
 	require.NoError(t, err)
 	from.Send(call)
@@ -289,14 +290,14 @@ func TestMainnetNameLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	from.Send(call)
 	eventually(t, func() bool {
-		_, err := root.ResolveAddress(ctx, name)
-		return errors.Is(err, ens.ErrNoAddress)
+		_, err := root.Address(ctx, name)
+		return errors.Is(err, ens.ErrNotSet)
 	}, "address cleared by linking to record 0")
 	call, err = pr.SetAddr(name, me)
 	require.NoError(t, err)
 	from.Send(call)
 	eventually(t, func() bool {
-		addr, err := root.ResolveAddress(ctx, name)
+		addr, err := root.Address(ctx, name)
 		return err == nil && addr == me
 	}, "address set again")
 

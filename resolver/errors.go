@@ -20,36 +20,36 @@ import (
 
 // Sentinels for errors.Is.
 var (
-	ErrInvalidRecord      = errors.New("invalid resolver record")
-	ErrInvalidContentType = errors.New("ABI content type must be a single bit")
-	ErrInvalidEVMAddress  = errors.New("EVM address must be empty or 20 bytes")
-	ErrUnauthorizedNamer  = errors.New("caller may not name this account")
-	ErrResolverFamily     = errors.New("resolver is not of the expected family")
+	ErrInvalidRecord      = errors.New("ens: invalid resolver record")
+	ErrInvalidContentType = errors.New("ens: ABI content type must be a single bit")
+	ErrInvalidEVMAddress  = errors.New("ens: EVM address must be empty or 20 bytes")
+	ErrUnauthorizedNamer  = errors.New("ens: caller may not name this account")
+	ErrResolverFamily     = errors.New("ens: resolver is not of the expected family")
 )
 
 type InvalidRecordError struct{}
 
-func (e *InvalidRecordError) Error() string { return "invalid resolver record" }
+func (e *InvalidRecordError) Error() string { return "ens: invalid resolver record" }
 func (e *InvalidRecordError) Unwrap() error { return ErrInvalidRecord }
 
 type InvalidContentTypeError struct{ ContentType *big.Int }
 
 func (e *InvalidContentTypeError) Error() string {
-	return "invalid ABI content type " + e.ContentType.String()
+	return "ens: invalid ABI content type " + e.ContentType.String()
 }
 func (e *InvalidContentTypeError) Unwrap() error { return ErrInvalidContentType }
 
 type InvalidEVMAddressError struct{ Data []byte }
 
 func (e *InvalidEVMAddressError) Error() string {
-	return "invalid EVM address 0x" + hex.EncodeToString(e.Data)
+	return "ens: invalid EVM address 0x" + hex.EncodeToString(e.Data)
 }
 func (e *InvalidEVMAddressError) Unwrap() error { return ErrInvalidEVMAddress }
 
 type UnauthorizedNamerError struct{ Namer common.Address }
 
 func (e *UnauthorizedNamerError) Error() string {
-	return e.Namer.Hex() + " is not authorised to name this account"
+	return e.Namer.Hex() + "ens:  is not authorised to name this account"
 }
 func (e *UnauthorizedNamerError) Unwrap() error { return ErrUnauthorizedNamer }
 

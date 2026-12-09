@@ -8,11 +8,14 @@ package ens_test
 
 import (
 	"context"
+	"errors"
 	"math/big"
+	"net/http"
 	"testing"
 
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/internal/simchain"
+	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/stretchr/testify/require"
@@ -22,7 +25,7 @@ func TestSendOptions(t *testing.T) {
 	chain := simchain.New(t)
 	ctx := context.Background()
 	alice := chain.Alice.Signer()
-	call := ens.Call{To: chain.Bob.Address, Value: big.NewInt(1)}
+	call := ens.NewCall(chain.Bob.Address, nil, big.NewInt(1))
 
 	nonce, err := chain.Client.PendingNonceAt(ctx, alice.Address)
 	require.NoError(t, err)
@@ -59,4 +62,27 @@ func TestExecuteNamesTheFailedStep(t *testing.T) {
 	receipts, err := chain.ENS.Execute(ctx, chain.Alice.Signer(), plan)
 	require.ErrorContains(t, err, "renew: ")
 	require.Len(t, receipts, 1)
+}
+
+// TestClientOptions checks that the HTTP client and redirect cap reach the
+// CCIP-Read options and that gateway URLs switch reads to the
+// resolveWithGateways entry point.
+func TestClientOptions(t *testing.T) {
+	ctx := context.Background()
+	httpClient := &http.Client{}
+	backend := &fakeBackend{}
+	var selector [4]byte
+	backend.answer = func(msg ethereum.CallMsg) ([]byte, error) {
+		copy(selector[:], msg.Data)
+		return nil, errors.New("stop here")
+	}
+	c, err := ens.NewClient(ctx, backend, ens.WithChainID(ens.ChainIDMainnet),
+		ens.WithHTTPClient(httpClient), ens.WithMaxHops(2), ens.WithGatewayURLs([]string{"https://gateway.example/{sender}/{data}"}))
+	require.NoError(t, err)
+	opts := c.CCIPOptions()
+	require.Same(t, httpClient, opts.HTTPClient)
+	require.Equal(t, 2, opts.MaxRedirects)
+	_, err = c.Address(ctx, "example.eth")
+	require.ErrorContains(t, err, "stop here")
+	require.Equal(t, ens.Selector("resolveWithGateways(bytes,bytes,string[])"), selector)
 }

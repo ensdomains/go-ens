@@ -9,6 +9,7 @@ package resolver_test
 import (
 	"encoding/hex"
 	"math/big"
+	"sort"
 	"strings"
 	"testing"
 
@@ -109,19 +110,19 @@ func TestDecodeRoleCounts(t *testing.T) {
 
 func TestSetterScopeResource(t *testing.T) {
 	// coin type: keccak256(uint256 as 32-byte word)
-	coin := resolver.SetterScope{Kind: resolver.SetterAddress, CoinType: 60}
+	coin := resolver.AddressScope(60)
 	var word [32]byte
 	word[31] = 60
 	require.Equal(t, hex.EncodeToString(crypto.Keccak256(word[:])), coin.Resource().Text(16))
 	require.Equal(t, resolver.RoleSetAddress, coin.Role())
 
 	// text key: keccak256(utf8)
-	text := resolver.SetterScope{Kind: resolver.SetterText, Key: "com.twitter"}
+	text := resolver.TextScope("com.twitter")
 	require.Equal(t, new(big.Int).SetBytes(crypto.Keccak256([]byte("com.twitter"))).Text(16), text.Resource().Text(16))
 	require.Equal(t, resolver.RoleSetText, text.Role())
 
 	// interface id: keccak256(4 bytes)
-	iface := resolver.SetterScope{Kind: resolver.SetterInterface, InterfaceID: [4]byte{0x3b, 0x3b, 0x57, 0xde}}
+	iface := resolver.InterfaceScope([4]byte{0x3b, 0x3b, 0x57, 0xde})
 	require.Equal(t, new(big.Int).SetBytes(crypto.Keccak256([]byte{0x3b, 0x3b, 0x57, 0xde})).Text(16), iface.Resource().Text(16))
 
 	// The setter payload starts with the setter selector and a 0x00 name.
@@ -149,4 +150,28 @@ func TestRoleIndexOutOfRange(t *testing.T) {
 	require.Equal(t, admin, admin.Admin())
 	require.Equal(t, registry.NewRoles(admin), registry.NewRoles(admin.Admin()))
 	require.False(t, registry.NewRoles(admin.Admin()).Has(registry.RoleCanTransfer))
+}
+
+func TestSetterScopesAndRoleNames(t *testing.T) {
+	data := resolver.DataScope("avatar")
+	require.Equal(t, resolver.RoleSetData, data.Role())
+	require.Equal(t, resolver.TextScope("avatar").Resource(), data.Resource(), "a text and a data scope of one key share a resource")
+	abi := resolver.ABIScope(resolver.ABIContentTypeJSON)
+	require.Equal(t, resolver.RoleSetABI, abi.Role())
+	require.Equal(t, resolver.AddressScope(1).Resource(), abi.Resource(), "numeric arguments hash the same way")
+	for _, scope := range []resolver.SetterScope{data, abi, resolver.InterfaceScope([4]byte{1, 2, 3, 4})} {
+		setter, err := scope.EncodeSetter()
+		require.NoError(t, err)
+		require.Greater(t, len(setter), 4)
+	}
+
+	roles := registry.NewRoles(resolver.RoleSetText, resolver.RoleSetAddress.Admin())
+	require.Equal(t, "SET_ADDRESS_ADMIN|SET_TEXT", sortedNames(resolver.RoleNames(roles)))
+	require.Equal(t, "none", resolver.RoleNames(registry.Roles{}))
+}
+
+func sortedNames(joined string) string {
+	parts := strings.Split(joined, "|")
+	sort.Strings(parts)
+	return strings.Join(parts, "|")
 }

@@ -223,8 +223,11 @@ func (r *Registrar) IsAvailable(ctx context.Context, label string) (bool, error)
 // characters) and the label is ENSIP-15 normalised.
 func (r *Registrar) IsValid(ctx context.Context, label string) (bool, error) {
 	normalised, err := names.Normalize(label)
-	if err != nil || normalised != label {
-		return false, nil //nolint:nilerr // an unnormalisable label is not valid
+	if err != nil {
+		return false, err
+	}
+	if normalised != label {
+		return false, nil // the registrar accepts only the normal form
 	}
 	o, err := r.client.Oracle(ctx)
 	if err != nil {
@@ -484,7 +487,7 @@ func (r *Registrar) ParseRegistered(receipt *types.Receipt) (*RegistrationResult
 			Base: ev.Base, Premium: ev.Premium,
 		}, nil
 	}
-	return nil, errors.New("no NameRegistered event in receipt")
+	return nil, errors.New("ens: no NameRegistered event in receipt")
 }
 
 // Renewer implementation.
@@ -538,7 +541,7 @@ func (r *Registrar) ParseRenewed(receipt *types.Receipt) ([]RenewalResult, error
 		})
 	}
 	if len(out) == 0 {
-		return nil, fmt.Errorf("no NameRenewed event in receipt")
+		return nil, fmt.Errorf("ens: no NameRenewed event in receipt")
 	}
 	return out, nil
 }

@@ -62,7 +62,7 @@ func DNSDecode(dnsName []byte) (string, error) {
 	i := 0
 	for {
 		if i >= len(dnsName) {
-			return "", fmt.Errorf("dns name is not terminated")
+			return "", fmt.Errorf("ens: dns name is not terminated")
 		}
 		n := int(dnsName[i])
 		i++
@@ -70,9 +70,13 @@ func DNSDecode(dnsName []byte) (string, error) {
 			break
 		}
 		if i+n > len(dnsName) {
-			return "", fmt.Errorf("dns label at offset %d runs past the end", i-1)
+			return "", fmt.Errorf("ens: dns label at offset %d runs past the end", i-1)
 		}
-		labels = append(labels, string(dnsName[i:i+n]))
+		label := string(dnsName[i : i+n])
+		if strings.Contains(label, ".") {
+			return "", fmt.Errorf("ens: dns label at offset %d holds a dot", i-1)
+		}
+		labels = append(labels, label)
 		i += n
 	}
 	return strings.Join(labels, "."), nil

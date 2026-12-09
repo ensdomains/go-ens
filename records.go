@@ -18,6 +18,7 @@ import (
 
 	"github.com/ensdomains/go-ens/v5/internal/abiutil"
 	"github.com/ensdomains/go-ens/v5/internal/revert"
+	"github.com/ensdomains/go-ens/v5/names"
 	"github.com/ethereum/go-ethereum/common"
 )
 
@@ -63,7 +64,7 @@ func UnpackMulticall(data []byte) ([][]byte, error) {
 	}
 	out, ok := values[0].([][]byte)
 	if !ok {
-		return nil, errors.New("multicall result has unexpected type")
+		return nil, errors.New("ens: multicall result has unexpected type")
 	}
 	return out, nil
 }
@@ -99,8 +100,8 @@ type recordItem struct {
 // Records fetches several records for a name in one Universal Resolver call
 // by wrapping the profile calls in multicall(bytes[]). It follows ENSIP-10
 // wildcards and ERC-3668 CCIP-Read like every other read.
-func (u *UniversalResolver) Records(ctx context.Context, name string, req RecordsRequest) (*Records, error) {
-	nameHash, err := NameHash(name)
+func (c *Client) Records(ctx context.Context, name string, req RecordsRequest) (*Records, error) {
+	nameHash, err := names.NameHash(name)
 	if err != nil {
 		return nil, err
 	}
@@ -162,7 +163,7 @@ func (u *UniversalResolver) Records(ctx context.Context, name string, req Record
 	if err != nil {
 		return nil, err
 	}
-	result, resolverAddr, err := u.Resolve(ctx, name, payload)
+	result, resolverAddr, err := c.Resolve(ctx, name, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +173,7 @@ func (u *UniversalResolver) Records(ctx context.Context, name string, req Record
 		return nil, err
 	}
 	if len(results) != len(items) {
-		return nil, fmt.Errorf("multicall returned %d items for %d calls", len(results), len(items))
+		return nil, fmt.Errorf("ens: multicall returned %d items for %d calls", len(results), len(items))
 	}
 	for i, item := range items {
 		data := results[i]
