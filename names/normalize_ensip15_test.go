@@ -78,7 +78,7 @@ func TestNormalize_ArabicIndicDigitsNotFoldedToASCII(t *testing.T) {
 func TestNormalize_ErrorIsWrapped(t *testing.T) {
 	_, err := Normalize(".eth")
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "ensip-15")
+	require.Contains(t, err.Error(), "normalise")
 	// Underlying ensip15 error is preserved via errors.Unwrap.
 	require.NotNil(t, errors.Unwrap(err))
 }

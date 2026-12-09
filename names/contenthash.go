@@ -46,7 +46,7 @@ const (
 )
 
 // ErrInvalidContenthash wraps every contenthash encoding and decoding error.
-var ErrInvalidContenthash = errors.New("invalid content hash")
+var ErrInvalidContenthash = errors.New("ens: invalid content hash")
 
 func contenthashErr(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalidContenthash, fmt.Sprintf(format, args...))
@@ -219,8 +219,14 @@ func ContenthashToString(b []byte) (string, error) {
 		}
 		return "bzz://" + hex.EncodeToString(dec.Digest), nil
 	case codecOnion:
+		if !isOnionAddress(data, 16) {
+			return "", contenthashErr("onion: address must be 16 base32 characters")
+		}
 		return "onion://" + string(data), nil
 	case codecOnion3:
+		if !isOnionAddress(data, 56) {
+			return "", contenthashErr("onion3: address must be 56 base32 characters")
+		}
 		return "onion3://" + string(data), nil
 	case codecSkynet:
 		return "sia://" + base64.RawURLEncoding.EncodeToString(data), nil
@@ -291,7 +297,22 @@ func hex32(s string) ([]byte, error) {
 		return nil, err
 	}
 	if len(b) != 32 {
-		return nil, fmt.Errorf("must be 32 bytes, got %d", len(b))
+		return nil, fmt.Errorf("ens: must be 32 bytes, got %d", len(b))
 	}
 	return b, nil
+}
+
+// isOnionAddress reports whether data is an onion address of n lower-case
+// base32 characters. The bytes come from a resolver and end up in a URI, so
+// anything else, control bytes included, is refused.
+func isOnionAddress(data []byte, n int) bool {
+	if len(data) != n {
+		return false
+	}
+	for _, c := range data {
+		if (c < 'a' || c > 'z') && (c < '2' || c > '7') {
+			return false
+		}
+	}
+	return true
 }

@@ -182,14 +182,14 @@ var (
 // StringRevertError is a revert carrying Error(string).
 type StringRevertError struct{ Reason string }
 
-func (e *StringRevertError) Error() string { return "reverted: " + e.Reason }
+func (e *StringRevertError) Error() string { return "ens: reverted: " + e.Reason }
 
 // PanicError is a revert carrying Panic(uint256).
 type PanicError struct{ Code uint64 }
 
 func (e *PanicError) Error() string {
 	name := panicNames[e.Code]
-	if name == "" {
+	if name == "ens: " {
 		name = "unknown"
 	}
 	return fmt.Sprintf("panic 0x%02x (%s)", e.Code, name)
@@ -211,7 +211,7 @@ var panicNames = map[uint64]string{
 // EmptyRevertError is a revert with no payload.
 type EmptyRevertError struct{}
 
-func (e *EmptyRevertError) Error() string { return "reverted without data" }
+func (e *EmptyRevertError) Error() string { return "ens: reverted without data" }
 
 // UnknownRevertError is a revert whose selector is not registered.
 type UnknownRevertError struct {
@@ -220,5 +220,5 @@ type UnknownRevertError struct {
 }
 
 func (e *UnknownRevertError) Error() string {
-	return fmt.Sprintf("reverted with unknown error 0x%s", hex.EncodeToString(e.Data))
+	return fmt.Sprintf("ens: reverted with unknown error 0x%s", hex.EncodeToString(e.Data))
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/ensdomains/go-ens/v5/ccipread"
 	"github.com/ensdomains/go-ens/v5/internal/bindings/v2/compositeresolver"
 	"github.com/ensdomains/go-ens/v5/internal/revert"
+	"github.com/ensdomains/go-ens/v5/names"
 	"github.com/ethereum/go-ethereum/common"
 )
 
@@ -77,7 +78,7 @@ type ResolverInfo struct {
 	Offchain bool
 	// Family is the detected family of Underlying.
 	Family ResolverFamily
-	// Writable is true when Underlying is non-zero and not a mirror.
+	// Writable is true when Underlying is of a family this module can write to.
 	Writable bool
 }
 
@@ -85,7 +86,7 @@ type ResolverInfo struct {
 // without unwrapping composites. It returns ErrUnregistered when no resolver
 // is set anywhere up the parent chain.
 func (c *Client) FindResolver(ctx context.Context, name string) (*ResolverInfo, error) {
-	resolver, node, offset, err := c.ur.FindResolver(ctx, name)
+	resolver, node, offset, err := c.findResolver(ctx, name)
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +110,7 @@ func (c *Client) WritableResolver(ctx context.Context, name string) (*ResolverIn
 	}
 	if composite {
 		info.Composite = true
-		dnsName, err := DNSEncode(name)
+		dnsName, err := names.DNSEncode(name)
 		if err != nil {
 			return nil, err
 		}
@@ -132,7 +133,7 @@ func (c *Client) WritableResolver(ctx context.Context, name string) (*ResolverIn
 	if err != nil {
 		return nil, err
 	}
-	info.Writable = info.Underlying != (common.Address{}) && info.Family != ResolverFamilyMirror
+	info.Writable = info.Family == ResolverFamilyPermissioned || info.Family == ResolverFamilyNodeKeyed
 	return info, nil
 }
 

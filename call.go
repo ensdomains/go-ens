@@ -223,7 +223,7 @@ func WaitMinedOK(ctx context.Context, backend Backend, tx *types.Transaction) (*
 		return nil, err
 	}
 	if receipt.Status != types.ReceiptStatusSuccessful {
-		return receipt, fmt.Errorf("transaction %s failed", tx.Hash().Hex())
+		return receipt, fmt.Errorf("ens: transaction %s failed", tx.Hash().Hex())
 	}
 	return receipt, nil
 }

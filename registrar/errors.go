@@ -23,30 +23,32 @@ import (
 
 // Sentinels for errors.Is.
 var (
-	ErrNameNotAvailable    = errors.New("name not available")
-	ErrCommitmentTooNew    = errors.New("commitment too new")
-	ErrCommitmentTooOld    = errors.New("commitment too old")
-	ErrUnexpiredCommitment = errors.New("unexpired commitment exists")
-	ErrDurationTooShort    = errors.New("duration too short")
-	ErrNameNotRenewable    = errors.New("name not renewable")
+	ErrNameNotAvailable    = errors.New("ens: name not available")
+	ErrCommitmentTooNew    = errors.New("ens: commitment too new")
+	ErrCommitmentTooOld    = errors.New("ens: commitment too old")
+	ErrUnexpiredCommitment = errors.New("ens: unexpired commitment exists")
+	ErrDurationTooShort    = errors.New("ens: duration too short")
+	ErrNameNotRenewable    = errors.New("ens: name not renewable")
 )
 
 var (
-	ErrInsufficientAllowance    = errors.New("insufficient ERC-20 allowance")
-	ErrInsufficientBalance      = errors.New("insufficient ERC-20 balance")
-	ErrPaymentFailed            = errors.New("ERC-20 payment failed")
-	ErrPaymentTokenNotSupported = errors.New("payment token not supported")
-	ErrInvalidLabel             = errors.New("label is not valid")
-	ErrRegistrationClosed       = errors.New("v2 registration is not enabled")
-	ErrMixedRenewers            = errors.New("labels route to different renewers")
-	ErrCommitmentExpired        = errors.New("commitment expired")
-	ErrNoCommitment             = errors.New("no commitment found")
+	ErrInsufficientAllowance    = errors.New("ens: insufficient ERC-20 allowance")
+	ErrInsufficientBalance      = errors.New("ens: insufficient ERC-20 balance")
+	ErrPaymentFailed            = errors.New("ens: ERC-20 payment failed")
+	ErrPaymentTokenNotSupported = errors.New("ens: payment token not supported")
+	ErrInvalidLabel             = errors.New("ens: label is not valid")
+	ErrRegistrationClosed       = errors.New("ens: v2 registration is not enabled")
+	ErrMixedRenewers            = errors.New("ens: labels route to different renewers")
+	ErrCommitmentExpired        = errors.New("ens: commitment expired")
+	ErrNoCommitment             = errors.New("ens: no commitment found")
 )
 
 // NameNotAvailableError reports that the label is registered, reserved or in grace.
 type NameNotAvailableError struct{ Label string }
 
-func (e *NameNotAvailableError) Error() string { return fmt.Sprintf("name %q not available", e.Label) }
+func (e *NameNotAvailableError) Error() string {
+	return fmt.Sprintf("ens: name %q not available", e.Label)
+}
 func (e *NameNotAvailableError) Unwrap() error { return ErrNameNotAvailable }
 
 // CommitmentTooNewError reports a register call before MIN_COMMITMENT_AGE elapsed.
@@ -57,7 +59,7 @@ type CommitmentTooNewError struct {
 }
 
 func (e *CommitmentTooNewError) Error() string {
-	return fmt.Sprintf("commitment too new: valid from %s (block time %s)", e.ValidFrom.UTC().Format(time.RFC3339), e.BlockTime.UTC().Format(time.RFC3339))
+	return fmt.Sprintf("ens: commitment too new: valid from %s (block time %s)", e.ValidFrom.UTC().Format(time.RFC3339), e.BlockTime.UTC().Format(time.RFC3339))
 }
 func (e *CommitmentTooNewError) Unwrap() error { return ErrCommitmentTooNew }
 
@@ -69,7 +71,7 @@ type CommitmentTooOldError struct {
 }
 
 func (e *CommitmentTooOldError) Error() string {
-	return fmt.Sprintf("commitment too old: valid until %s (block time %s)", e.ValidTo.UTC().Format(time.RFC3339), e.BlockTime.UTC().Format(time.RFC3339))
+	return fmt.Sprintf("ens: commitment too old: valid until %s (block time %s)", e.ValidTo.UTC().Format(time.RFC3339), e.BlockTime.UTC().Format(time.RFC3339))
 }
 func (e *CommitmentTooOldError) Unwrap() error { return ErrCommitmentTooOld }
 
@@ -77,7 +79,7 @@ func (e *CommitmentTooOldError) Unwrap() error { return ErrCommitmentTooOld }
 type UnexpiredCommitmentExistsError struct{ Commitment [32]byte }
 
 func (e *UnexpiredCommitmentExistsError) Error() string {
-	return "unexpired commitment exists; use a new secret"
+	return "ens: unexpired commitment exists; use a new secret"
 }
 func (e *UnexpiredCommitmentExistsError) Unwrap() error { return ErrUnexpiredCommitment }
 
@@ -85,27 +87,29 @@ func (e *UnexpiredCommitmentExistsError) Unwrap() error { return ErrUnexpiredCom
 type DurationTooShortError struct{ Duration, Min time.Duration }
 
 func (e *DurationTooShortError) Error() string {
-	return fmt.Sprintf("duration %s is shorter than the minimum %s", e.Duration, e.Min)
+	return fmt.Sprintf("ens: duration %s is shorter than the minimum %s", e.Duration, e.Min)
 }
 func (e *DurationTooShortError) Unwrap() error { return ErrDurationTooShort }
 
 // NameNotRenewableError reports that the renewer cannot renew the label in its state.
 type NameNotRenewableError struct{ Label string }
 
-func (e *NameNotRenewableError) Error() string { return fmt.Sprintf("name %q not renewable", e.Label) }
+func (e *NameNotRenewableError) Error() string {
+	return fmt.Sprintf("ens: name %q not renewable", e.Label)
+}
 func (e *NameNotRenewableError) Unwrap() error { return ErrNameNotRenewable }
 
 // NotValidError reports that the oracle rejects the label.
 type NotValidError struct{ Label string }
 
-func (e *NotValidError) Error() string { return fmt.Sprintf("label %q is not valid", e.Label) }
+func (e *NotValidError) Error() string { return fmt.Sprintf("ens: label %q is not valid", e.Label) }
 func (e *NotValidError) Unwrap() error { return ErrInvalidLabel }
 
 // PaymentTokenNotSupportedError reports a token the oracle does not price in.
 type PaymentTokenNotSupportedError struct{ Token common.Address }
 
 func (e *PaymentTokenNotSupportedError) Error() string {
-	return fmt.Sprintf("payment token %s not supported", e.Token.Hex())
+	return fmt.Sprintf("ens: payment token %s not supported", e.Token.Hex())
 }
 func (e *PaymentTokenNotSupportedError) Unwrap() error { return ErrPaymentTokenNotSupported }
 
@@ -113,7 +117,7 @@ func (e *PaymentTokenNotSupportedError) Unwrap() error { return ErrPaymentTokenN
 type SafeERC20FailedOperationError struct{ Token common.Address }
 
 func (e *SafeERC20FailedOperationError) Error() string {
-	return fmt.Sprintf("ERC-20 operation on %s failed", e.Token.Hex())
+	return fmt.Sprintf("ens: ERC-20 operation on %s failed", e.Token.Hex())
 }
 func (e *SafeERC20FailedOperationError) Unwrap() error { return ErrPaymentFailed }
 
@@ -125,7 +129,7 @@ type InsufficientAllowanceError struct {
 }
 
 func (e *InsufficientAllowanceError) Error() string {
-	return fmt.Sprintf("allowance of %s for %s is %s, need %s", e.Token.Hex(), e.Spender.Hex(), e.Have, e.Required)
+	return fmt.Sprintf("ens: allowance of %s for %s is %s, need %s", e.Token.Hex(), e.Spender.Hex(), e.Have, e.Required)
 }
 func (e *InsufficientAllowanceError) Unwrap() error { return ErrInsufficientAllowance }
 
@@ -137,7 +141,7 @@ type InsufficientBalanceError struct {
 }
 
 func (e *InsufficientBalanceError) Error() string {
-	return fmt.Sprintf("balance of %s is %s, need %s", e.Token.Hex(), e.Have, e.Required)
+	return fmt.Sprintf("ens: balance of %s is %s, need %s", e.Token.Hex(), e.Have, e.Required)
 }
 func (e *InsufficientBalanceError) Unwrap() error { return ErrInsufficientBalance }
 
@@ -212,7 +216,7 @@ func addRegistrarErrors(d *revert.Decoder) {
 		func(*ethregistrar.ETHRegistrarInvalidOwner) error { return &registry.InvalidOwnerError{} })
 	revert.Add(d, ethregistrar.ETHRegistrarMaxCommitmentAgeTooLowErrorID(), r.UnpackMaxCommitmentAgeTooLowError,
 		func(*ethregistrar.ETHRegistrarMaxCommitmentAgeTooLow) error {
-			return errors.New("max commitment age too low")
+			return errors.New("ens: max commitment age too low")
 		})
 	revert.Add(d, ethregistrar.ETHRegistrarOwnableUnauthorizedAccountErrorID(), r.UnpackOwnableUnauthorizedAccountError,
 		func(e *ethregistrar.ETHRegistrarOwnableUnauthorizedAccount) error {

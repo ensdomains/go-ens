@@ -16,6 +16,7 @@ import (
 
 	"github.com/ensdomains/go-ens/v5/internal/revert"
 	"github.com/ensdomains/go-ens/v5/internal/revert/reverttest"
+	"github.com/ensdomains/go-ens/v5/names"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/require"
@@ -50,7 +51,7 @@ func TestTranslateURRevert_ResolverNotFound(t *testing.T) {
 	var typed *ResolverNotFoundError
 	require.True(t, errors.As(got, &typed), "got %T: %v", got, got)
 	require.True(t, errors.Is(got, ErrUnregistered))
-	require.Equal(t, "unregistered name", got.Error())
+	require.Equal(t, "ens: unregistered name", got.Error())
 	require.NotEmpty(t, typed.DNSName)
 }
 
@@ -58,7 +59,7 @@ func TestTranslateURRevert_EmptyAddress(t *testing.T) {
 	got := translateURRevert(revertErr(t, "EmptyAddress()"))
 	var typed *EmptyAddressError
 	require.True(t, errors.As(got, &typed))
-	require.True(t, errors.Is(got, ErrNoAddress))
+	require.True(t, errors.Is(got, ErrNotSet))
 }
 
 func TestTranslateURRevert_UnsupportedProfile(t *testing.T) {
@@ -95,7 +96,7 @@ func TestTranslateURRevert_ResolutionErrorWrapsInner(t *testing.T) {
 	var typed *RegistryRevertError
 	require.ErrorAs(t, got, &typed)
 	require.Equal(t, common.HexToAddress("0x0a"), typed.Registry)
-	require.True(t, errors.Is(got, ErrEmptyLabel))
+	require.True(t, errors.Is(got, names.ErrEmptyLabel))
 }
 
 func TestTranslateURRevert_HTTPGateway(t *testing.T) {
@@ -123,8 +124,8 @@ func TestTranslateURRevert_V2Errors(t *testing.T) {
 	}{
 		{"DNSDecodingFailed(bytes)", []any{[]byte{0xff}}, &DNSDecodingFailedError{}, nil},
 		{"DNSEncodingFailed(string)", []any{"bad..name"}, &DNSEncodingFailedError{}, nil},
-		{"LabelIsEmpty()", nil, &LabelIsEmptyError{}, ErrEmptyLabel},
-		{"LabelIsTooLong(string)", []any{"x"}, &LabelTooLongError{}, ErrLabelTooLong},
+		{"LabelIsEmpty()", nil, &LabelIsEmptyError{}, names.ErrEmptyLabel},
+		{"LabelIsTooLong(string)", []any{"x"}, &names.LabelTooLongError{}, names.ErrLabelTooLong},
 		{"InvalidBatchGatewayResponse()", nil, &InvalidBatchGatewayResponseError{}, nil},
 		{"UnsafeBatchGatewayResponse(bytes)", []any{[]byte{1}}, &UnsafeBatchGatewayResponseError{}, nil},
 		{"OffsetOutOfBoundsError(uint256,uint256)", []any{big.NewInt(5), big.NewInt(3)}, &OffsetOutOfBoundsError{}, nil},

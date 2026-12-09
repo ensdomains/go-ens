@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ensdomains/go-ens/v5/internal/legacy"
+	"github.com/ensdomains/go-ens/v5/names"
 	"github.com/ensdomains/go-ens/v5/registry"
 	"github.com/ethereum/go-ethereum/common"
 )
@@ -113,7 +114,7 @@ func (c *Client) MigrationStatus(ctx context.Context, name string) (*MigrationSt
 	reg := c.Registries().ETHRegistry()
 	state, err := reg.State(ctx, label)
 	if err != nil {
-		return nil, fmt.Errorf("ens: eth registry: %w", err)
+		return nil, fmt.Errorf("eth registry: %w", err)
 	}
 	st := &MigrationStatus{Label: label, LatestOwner: state.LatestOwner, Expiry: state.Expiry}
 	grace, err := c.gracePeriod(ctx)
@@ -168,11 +169,11 @@ func (c *Client) MigrationStatus(ctx context.Context, name string) (*MigrationSt
 // fillV1Owner looks the name up in the v1 BaseRegistrar and NameWrapper.
 func (c *Client) fillV1Owner(ctx context.Context, st *MigrationStatus) error {
 	v1 := legacy.New(&c.conn)
-	labelHash, err := LabelHash(st.Label)
+	labelHash, err := names.LabelHash(st.Label)
 	if err != nil {
 		return err
 	}
-	node, err := NameHash(st.Label + ".eth")
+	node, err := names.NameHash(st.Label + ".eth")
 	if err != nil {
 		return err
 	}
@@ -226,7 +227,7 @@ func (c *Client) gracePeriod(ctx context.Context) (time.Duration, error) {
 	}
 	grace, err := c.Registrars().ETHRegistrar().GracePeriod(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("ens: eth registrar grace period: %w", err)
+		return 0, fmt.Errorf("eth registrar grace period: %w", err)
 	}
 	c.grace.mu.Lock()
 	c.grace.value = grace
@@ -234,18 +235,10 @@ func (c *Client) gracePeriod(ctx context.Context) (time.Duration, error) {
 	return grace, nil
 }
 
-func (c *Client) ethCall(ctx context.Context, to common.Address, data []byte) ([]byte, error) {
-	out, err := c.Call(ctx, to, data)
-	if err != nil {
-		return nil, urDecoder.Translate(err)
-	}
-	return out, nil
-}
-
 // ethLabel extracts the label of a second-level .eth name ("label" or
 // "label.eth"), normalised.
 func ethLabel(name string) (string, error) {
-	n, err := Normalize(strings.TrimSuffix(name, "."))
+	n, err := names.Normalize(strings.TrimSuffix(name, "."))
 	if err != nil {
 		return "", err
 	}

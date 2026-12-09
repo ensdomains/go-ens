@@ -29,20 +29,20 @@ func (b *chainIDBackend) ChainID(_ context.Context) (*big.Int, error) {
 	return b.chainID, nil
 }
 
-func TestNewUniversalResolver_AcceptsMainnet(t *testing.T) {
-	ur, err := ens.NewUniversalResolver(context.Background(), &chainIDBackend{chainID: big.NewInt(1)})
+func TestNewClient_AcceptsMainnet(t *testing.T) {
+	ur, err := ens.NewClient(context.Background(), &chainIDBackend{chainID: big.NewInt(1)})
 	require.NoError(t, err)
 	require.NotNil(t, ur)
 }
 
-func TestNewUniversalResolver_AcceptsSepolia(t *testing.T) {
-	ur, err := ens.NewUniversalResolver(context.Background(), &chainIDBackend{chainID: big.NewInt(11155111)})
+func TestNewClient_AcceptsSepolia(t *testing.T) {
+	ur, err := ens.NewClient(context.Background(), &chainIDBackend{chainID: big.NewInt(11155111)})
 	require.NoError(t, err)
 	require.NotNil(t, ur)
 }
 
-func TestNewUniversalResolver_RejectsUnknownChain(t *testing.T) {
-	_, err := ens.NewUniversalResolver(context.Background(), &chainIDBackend{chainID: big.NewInt(8453)}) // Base
+func TestNewClient_RejectsUnknownChain(t *testing.T) {
+	_, err := ens.NewClient(context.Background(), &chainIDBackend{chainID: big.NewInt(8453)}) // Base
 	require.Error(t, err)
 	var typed *ens.UnknownChainError
 	require.ErrorAs(t, err, &typed)
@@ -50,14 +50,14 @@ func TestNewUniversalResolver_RejectsUnknownChain(t *testing.T) {
 	require.Contains(t, err.Error(), "WithChainConfig")
 }
 
-// NewUniversalResolverAt skips the chain-ID check by design — useful for
-// devnets / forks / alt-L1s where the UR is deployed at a non-canonical
-// address.
-func TestNewUniversalResolverAt_AcceptsAnyChain(t *testing.T) {
+// WithChainConfig skips the chain-ID probe: it is how devnets, forks and
+// other chains without a baked-in table are used.
+func TestNewClientWithConfig_AcceptsAnyChain(t *testing.T) {
 	custom := common.HexToAddress("0x000000000000000000000000000000000000bEEF")
-	ur, err := ens.NewUniversalResolver(context.Background(), &chainIDBackend{chainID: big.NewInt(8453)}, ens.WithAddress(custom))
+	cfg := ens.ChainConfig{ChainID: 8453, V2: ens.V2Contracts{UniversalResolver: custom}}
+	c, err := ens.NewClient(context.Background(), &chainIDBackend{chainID: big.NewInt(8453)}, ens.WithChainConfig(cfg))
 	require.NoError(t, err)
-	require.Equal(t, custom, ur.Address())
+	require.Equal(t, custom, c.Config().V2.UniversalResolver)
 }
 
 // slowChainIDBackend blocks on ctx until released, then returns its chain ID.
@@ -78,11 +78,11 @@ func (b *slowChainIDBackend) ChainID(ctx context.Context) (*big.Int, error) {
 	}
 }
 
-// TestNewUniversalResolverContext_PropagatesCancellation asserts that a
+// TestNewClient_PropagatesCancellation asserts that a
 // cancelled ctx surfaces as ctx.Err() from the constructor's chain-ID probe,
 // rather than the probe running to completion on an uncancellable background
 // context.
-func TestNewUniversalResolverContext_PropagatesCancellation(t *testing.T) {
+func TestNewClient_PropagatesCancellation(t *testing.T) {
 	backend := &slowChainIDBackend{
 		chainID: big.NewInt(1),
 		release: make(chan struct{}),
@@ -90,14 +90,14 @@ func TestNewUniversalResolverContext_PropagatesCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := ens.NewUniversalResolver(ctx, backend)
+	_, err := ens.NewClient(ctx, backend)
 	require.ErrorIs(t, err, context.Canceled,
 		"a cancelled ctx must surface as context.Canceled from the chain-ID probe")
 }
 
-// TestNewUniversalResolverContext_HonoursDeadline mirrors the cancellation
+// TestNewClient_HonoursDeadline mirrors the cancellation
 // test but with a context deadline that expires during the probe.
-func TestNewUniversalResolverContext_HonoursDeadline(t *testing.T) {
+func TestNewClient_HonoursDeadline(t *testing.T) {
 	backend := &slowChainIDBackend{
 		chainID: big.NewInt(1),
 		release: make(chan struct{}),
@@ -105,17 +105,9 @@ func TestNewUniversalResolverContext_HonoursDeadline(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 0)
 	defer cancel()
 
-	_, err := ens.NewUniversalResolver(ctx, backend)
+	_, err := ens.NewClient(ctx, backend)
 	require.ErrorIs(t, err, context.DeadlineExceeded,
 		"an expired deadline must surface as context.DeadlineExceeded from the chain-ID probe")
-}
-
-// TestNewUniversalResolverContext_AcceptsKnownChain ensures the context-aware
-// constructor still returns a usable resolver on the happy path.
-func TestNewUniversalResolverContext_AcceptsKnownChain(t *testing.T) {
-	ur, err := ens.NewUniversalResolver(context.Background(), &chainIDBackend{chainID: big.NewInt(1)})
-	require.NoError(t, err)
-	require.NotNil(t, ur)
 }
 
 // TestUniversalResolverIntegrationName is the canonical ENSv2 readiness
@@ -131,7 +123,9 @@ func TestUniversalResolverIntegrationName(t *testing.T) {
 	const name = "ur.integration-tests.eth"
 	client := mainnetClient(t)
 
-	addr, err := ens.Resolve(context.Background(), client, name)
+	c, err := ens.NewClient(context.Background(), client)
+	require.NoError(t, err)
+	addr, err := c.Address(context.Background(), name)
 	require.NoError(t, err, "Resolve(%s) failed", name)
 	got := strings.ToLower(addr.Hex())
 	require.Contains(t, []string{
@@ -150,22 +144,9 @@ func TestUniversalResolverCCIPRead(t *testing.T) {
 	)
 	client := mainnetClient(t)
 
-	addr, err := ens.Resolve(context.Background(), client, name)
+	c, err := ens.NewClient(context.Background(), client)
+	require.NoError(t, err)
+	addr, err := c.Address(context.Background(), name)
 	require.NoError(t, err, "Resolve(%s) failed", name)
 	require.Equal(t, strings.ToLower(expected), strings.ToLower(addr.Hex()))
-}
-
-// TestUniversalResolverDirectResolve checks that the lower-level helper
-// produces the same result as the top-level Resolve entrypoint.
-func TestUniversalResolverDirectResolve(t *testing.T) {
-	client := mainnetClient(t)
-	ur, err := ens.NewUniversalResolver(context.Background(), client)
-	require.NoError(t, err)
-
-	direct, err := ur.ResolveAddress(context.Background(), "vitalik.eth")
-	require.NoError(t, err)
-	top, err := ens.Resolve(context.Background(), client, "vitalik.eth")
-	require.NoError(t, err)
-	require.Equal(t, top, direct)
-	require.NotEqual(t, common.Address{}, direct)
 }

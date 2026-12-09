@@ -8,51 +8,16 @@ package ens
 
 import (
 	"context"
-	"fmt"
 
-	"github.com/ensdomains/go-ens/v5/internal/bindings/v2/universalhelper"
 	"github.com/ethereum/go-ethereum/common"
 )
 
-func (c *Client) helperCall(ctx context.Context, data []byte) ([]byte, error) {
-	if c.conn.Config.V2.UniversalHelper == (common.Address{}) {
-		return nil, fmt.Errorf("universal helper: %w", ErrNotConfigured)
-	}
-	return c.ethCall(ctx, c.conn.Config.V2.UniversalHelper, data)
-}
-
-// Owner returns the owner of the exact name in the v2 registry tree via
-// UniversalHelper.findExactOwner. Names still held only in the v1 registry
-// are reached through the v1 mirror; the zero address with a nil error means
-// nobody owns the exact name.
+// Owner returns the owner of a name, whichever contracts hold it; see
+// Name.Owner. It is the zero address for a name nobody holds.
 func (c *Client) Owner(ctx context.Context, name string) (common.Address, error) {
-	dnsName, err := DNSEncode(name)
+	n, err := c.Name(ctx, name)
 	if err != nil {
 		return common.Address{}, err
 	}
-	h := universalhelper.NewUniversalHelper()
-	out, err := c.helperCall(ctx, h.PackFindExactOwner(dnsName))
-	if err != nil {
-		return common.Address{}, err
-	}
-	return h.UnpackFindExactOwner(out)
-}
-
-// NearestOwner returns the owner of the nearest owned ancestor of the name
-// and the byte offset into the DNS-encoded name at which it was found.
-func (c *Client) NearestOwner(ctx context.Context, name string) (common.Address, uint64, error) {
-	dnsName, err := DNSEncode(name)
-	if err != nil {
-		return common.Address{}, 0, err
-	}
-	h := universalhelper.NewUniversalHelper()
-	out, err := c.helperCall(ctx, h.PackFindNearestOwner(dnsName))
-	if err != nil {
-		return common.Address{}, 0, err
-	}
-	res, err := h.UnpackFindNearestOwner(out)
-	if err != nil {
-		return common.Address{}, 0, err
-	}
-	return res.Owner, res.Offset.Uint64(), nil
+	return n.Owner(), nil
 }

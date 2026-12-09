@@ -248,7 +248,7 @@ func (r *PermissionedResolver) Multicall(calls []chain.Call) (chain.Call, error)
 	datas := make([][]byte, 0, len(calls))
 	for _, c := range calls {
 		if c.To != r.addr {
-			return chain.Call{}, fmt.Errorf("multicall item targets %s, not resolver %s", c.To.Hex(), r.addr.Hex())
+			return chain.Call{}, fmt.Errorf("ens: multicall item targets %s, not resolver %s", c.To.Hex(), r.addr.Hex())
 		}
 		datas = append(datas, c.Data)
 	}
@@ -315,7 +315,7 @@ func (r *PermissionedResolver) SetRecords(name string, recs RecordSet) (chain.Ca
 	}
 	switch len(calls) {
 	case 0:
-		return chain.Call{}, errors.New("no records to set")
+		return chain.Call{}, errors.New("ens: no records to set")
 	case 1:
 		return calls[0], nil
 	default:

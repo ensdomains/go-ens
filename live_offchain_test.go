@@ -13,6 +13,7 @@ import (
 
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/internal/livetest"
+	"github.com/ensdomains/go-ens/v5/names"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/require"
 )
@@ -32,13 +33,13 @@ func TestLiveOffchainRecords(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
-			addr, err := c.ResolveAddress(ctx, name)
+			addr, err := c.Address(ctx, name)
 			require.NoError(t, err)
 			require.NotEqual(t, common.Address{}, addr)
-			recs, err := c.Records(ctx, name, ens.RecordsRequest{Texts: []string{"url"}, Coins: []uint64{ens.CoinTypeETH}})
+			recs, err := c.Records(ctx, name, ens.RecordsRequest{Texts: []string{"url"}, Coins: []uint64{names.CoinTypeETH}})
 			require.NoError(t, err)
 			require.Empty(t, recs.Errors)
-			require.Equal(t, addr.Bytes(), recs.Coins[ens.CoinTypeETH])
+			require.Equal(t, addr.Bytes(), recs.Coins[names.CoinTypeETH])
 		})
 	}
 }

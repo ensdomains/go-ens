@@ -15,6 +15,7 @@ import (
 
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/internal/livetest"
+	"github.com/ensdomains/go-ens/v5/names"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/require"
 )
@@ -32,30 +33,28 @@ func TestLiveClientReads(t *testing.T) {
 	c := livetest.Mainnet(t)
 	ctx := context.Background()
 
-	addr, err := c.ResolveAddress(ctx, "vitalik.eth")
+	addr, err := c.Address(ctx, "vitalik.eth")
 	require.NoError(t, err)
 	require.Equal(t, vitalikAddr, addr)
 
-	name, err := c.ReverseResolve(ctx, nickAddr)
+	name, err := c.PrimaryName(ctx, nickAddr)
 	require.NoError(t, err)
 	require.Equal(t, "nick.eth", name)
 
-	_, err = c.ReverseResolve(ctx, common.Address{})
-	require.ErrorIs(t, err, ens.ErrNoPrimaryName)
-
-	require.Equal(t, "nick.eth", c.Format(ctx, nickAddr))
+	_, err = c.PrimaryName(ctx, common.Address{})
+	require.ErrorIs(t, err, ens.ErrNotSet)
 
 	// CCIP-Read through an offchain resolver.
-	addr, err = c.ResolveAddress(ctx, "test.offchaindemo.eth")
+	addr, err = c.Address(ctx, "test.offchaindemo.eth")
 	require.NoError(t, err)
 	require.Equal(t, strings.ToLower("0x779981590E7Ccc0CFAe8040Ce7151324747cDb97"), strings.ToLower(addr.Hex()))
 
-	_, err = c.ResolveAddress(ctx, "this-name-is-not-registered-9f8e7d6c.eth")
+	_, err = c.Address(ctx, "this-name-is-not-registered-9f8e7d6c.eth")
 	require.ErrorIs(t, err, ens.ErrUnregistered)
 
-	recs, err := c.Records(ctx, "vitalik.eth", ens.RecordsRequest{Texts: []string{"url"}, Coins: []uint64{ens.CoinTypeETH}, Contenthash: true})
+	recs, err := c.Records(ctx, "vitalik.eth", ens.RecordsRequest{Texts: []string{"url"}, Coins: []uint64{names.CoinTypeETH}, Contenthash: true})
 	require.NoError(t, err)
-	require.Equal(t, vitalikAddr.Bytes(), recs.Coins[ens.CoinTypeETH])
+	require.Equal(t, vitalikAddr.Bytes(), recs.Coins[names.CoinTypeETH])
 	require.Empty(t, recs.Errors)
 }
 
@@ -69,7 +68,7 @@ func TestLiveClientV2Direct(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, v2, "UniversalResolverV2 must report isENSv2")
 
-	addr, err := c.ResolveAddress(ctx, "vitalik.eth")
+	addr, err := c.Address(ctx, "vitalik.eth")
 	require.NoError(t, err)
 	require.Equal(t, vitalikAddr, addr)
 
@@ -90,7 +89,7 @@ func TestLiveClientV2Direct(t *testing.T) {
 	require.True(t, dnsInfo.Composite)
 	require.NotEqual(t, dnsInfo.Resolver, dnsInfo.Underlying)
 
-	res, err := c.Reverse(ctx, nickAddr.Bytes(), ens.CoinTypeETH)
+	res, err := c.Reverse(ctx, nickAddr.Bytes(), names.CoinTypeETH)
 	require.NoError(t, err)
 	require.Equal(t, "nick.eth", res.Name)
 
@@ -99,7 +98,7 @@ func TestLiveClientV2Direct(t *testing.T) {
 	require.ErrorIs(t, err, ens.ErrUnregistered)
 
 	// Default-record reverse lookups are accepted (and may be empty).
-	_, err = c.Reverse(ctx, nickAddr.Bytes(), ens.CoinTypeDefault)
+	_, err = c.Reverse(ctx, nickAddr.Bytes(), names.CoinTypeDefault)
 	require.NoError(t, err)
 }
 
@@ -173,7 +172,7 @@ func TestLivePinnedReads(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(old.Time), now.Unix())
 
-	addr, err := c.ResolveAddress(ctx, "vitalik.eth")
+	addr, err := c.Address(ctx, "vitalik.eth")
 	require.NoError(t, err)
 	require.Equal(t, vitalikAddr, addr)
 

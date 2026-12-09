@@ -56,7 +56,7 @@ func TestSendGasMarginCoversStaleEstimate(t *testing.T) {
 	chain.Send(t, alice, deploy)
 	pr := c.Resolvers().PermissionedResolver(addr)
 	delegate := common.HexToAddress("0x000000000000000000000000000000000000d00d")
-	scope := resolver.SetterScope{Kind: resolver.SetterText, Key: "com.example"}
+	scope := resolver.TextScope("com.example")
 
 	revoke := pr.RevokeRoles(scope.Resource(), registry.NewRoles(scope.Role()), delegate)
 	stale, err := chain.Client.EstimateGas(ctx, revoke.CallMsg(chain.Alice.Address))

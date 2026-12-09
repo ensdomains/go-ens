@@ -15,10 +15,10 @@ import (
 )
 
 func TestEVMCoinType(t *testing.T) {
-	require.Equal(t, uint64(60), names.EVMCoinType(1))
-	require.Equal(t, uint64(0x8000000a), names.EVMCoinType(10))       // Optimism
-	require.Equal(t, uint64(0x80002105), names.EVMCoinType(8453))     // Base
-	require.Equal(t, uint64(0x80aa36a7), names.EVMCoinType(11155111)) // Sepolia
+	require.Equal(t, uint64(60), evmCoin(t, 1))
+	require.Equal(t, uint64(0x8000000a), evmCoin(t, 10))       // Optimism
+	require.Equal(t, uint64(0x80002105), evmCoin(t, 8453))     // Base
+	require.Equal(t, uint64(0x80aa36a7), evmCoin(t, 11155111)) // Sepolia
 
 	require.True(t, names.IsEVMCoinType(60))
 	require.True(t, names.IsEVMCoinType(names.CoinTypeDefault))
@@ -43,11 +43,11 @@ func TestReverseName(t *testing.T) {
 	const hex = "d8da6bf26964af9d7eed9e03e53415d37aa96045"
 	require.Equal(t, hex+".addr.reverse", names.ReverseName(addr.Bytes(), names.CoinTypeETH))
 	require.Equal(t, hex+".default.reverse", names.ReverseName(addr.Bytes(), names.CoinTypeDefault))
-	require.Equal(t, hex+".8000000a.reverse", names.ReverseName(addr.Bytes(), names.EVMCoinType(10)))
+	require.Equal(t, hex+".8000000a.reverse", names.ReverseName(addr.Bytes(), evmCoin(t, 10)))
 	require.Equal(t, hex+".0.reverse", names.ReverseName(addr.Bytes(), 0))
 
 	// The reverse name must namehash cleanly so it can be resolved.
-	_, err := names.NameHash(names.ReverseName(addr.Bytes(), names.EVMCoinType(10)))
+	_, err := names.NameHash(names.ReverseName(addr.Bytes(), evmCoin(t, 10)))
 	require.NoError(t, err)
 }
 
@@ -66,4 +66,32 @@ func TestDNSDecode(t *testing.T) {
 	require.Error(t, err)
 	_, err = names.DNSDecode([]byte{3, 'e', 't', 'h'})
 	require.Error(t, err)
+}
+
+func evmCoin(t *testing.T, chainID uint64) uint64 {
+	t.Helper()
+	coinType, err := names.EVMCoinType(chainID)
+	require.NoError(t, err)
+	return coinType
+}
+
+func TestEVMCoinTypeRange(t *testing.T) {
+	_, err := names.EVMCoinType(1 << 31)
+	require.ErrorIs(t, err, names.ErrChainID)
+	highest := evmCoin(t, 1<<31-1)
+	require.True(t, names.IsEVMCoinType(highest))
+}
+
+func TestHashesRejectAmbiguousInput(t *testing.T) {
+	_, err := names.LabelHash("a.b")
+	require.ErrorIs(t, err, names.ErrNotLabel)
+	with, err := names.NameHash("vitalik.eth.")
+	require.NoError(t, err)
+	without, err := names.NameHash("vitalik.eth")
+	require.NoError(t, err)
+	require.Equal(t, without, with)
+	_, err = names.DNSDecode([]byte{3, 'a', '.', 'b', 0})
+	require.ErrorContains(t, err, "holds a dot")
+	_, err = names.ContenthashToString(append([]byte{0xbc, 0x03}, []byte("abcdefgh\x00jklmnop")...))
+	require.ErrorIs(t, err, names.ErrInvalidContenthash)
 }

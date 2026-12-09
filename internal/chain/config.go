@@ -141,15 +141,15 @@ func (c Config) IsSupersededUserRegistryImpl(impl common.Address) bool {
 
 // ErrNotConfigured is returned when an operation needs a contract whose
 // address is zero in the active Config.
-var ErrNotConfigured = errors.New("contract not configured for this chain")
+var ErrNotConfigured = errors.New("ens: contract not configured for this chain")
 
 // Validate reports the fields every Client needs.
 func (c Config) Validate() error {
 	if c.ChainID == 0 {
-		return errors.New("chain config: chain id is zero")
+		return errors.New("ens: chain config: chain id is zero")
 	}
 	if c.V2.UniversalResolver == (common.Address{}) {
-		return errors.New("chain config: universal resolver address is zero")
+		return errors.New("ens: chain config: universal resolver address is zero")
 	}
 	return nil
 }
@@ -172,4 +172,13 @@ func (c Config) PaymentTokenByAddress(addr common.Address) (PaymentToken, bool) 
 		}
 	}
 	return PaymentToken{}, false
+}
+
+// Clone returns a copy that shares no slice with c.
+func (c Config) Clone() Config {
+	c.PaymentTokens = append([]PaymentToken(nil), c.PaymentTokens...)
+	c.AffectedUserRegistryImpls = append([]common.Address(nil), c.AffectedUserRegistryImpls...)
+	c.SupersededUserRegistryImpls = append([]common.Address(nil), c.SupersededUserRegistryImpls...)
+	c.LegacyVerifiableFactories = append([]common.Address(nil), c.LegacyVerifiableFactories...)
+	return c
 }

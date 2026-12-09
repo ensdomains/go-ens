@@ -34,14 +34,14 @@ const (
 
 func (s Status) String() string {
 	switch s {
+	case StatusAvailable:
+		return "available"
 	case StatusReserved:
 		return "reserved"
 	case StatusRegistered:
 		return "registered"
-	case StatusAvailable:
-		return "available"
 	default:
-		return "available"
+		return fmt.Sprintf("unknown(%d)", uint8(s))
 	}
 }
 
@@ -105,7 +105,7 @@ func (r *Registry) StateByID(ctx context.Context, anyID *big.Int) (*State, error
 	}
 	st := &State{Status: Status(s.Status), LatestOwner: s.LatestOwner, TokenID: s.TokenId, Resource: s.Resource}
 	if s.Expiry != 0 {
-		st.Expiry = time.Unix(int64(s.Expiry), 0).UTC()
+		st.Expiry = expiryTime(s.Expiry)
 	}
 	return st, nil
 }
@@ -349,15 +349,8 @@ type RegisterParams struct {
 	Subregistry common.Address
 	Resolver    common.Address
 	Roles       Roles
-	// Expiry zero means MaxExpiry (never expires).
+	// Expiry is required; NoExpiry registers a name that never expires.
 	Expiry time.Time
-}
-
-func expiryArg(t time.Time) uint64 {
-	if t.IsZero() {
-		return MaxExpiry
-	}
-	return uint64(t.Unix())
 }
 
 // Register packs register(label, owner, subregistry, resolver, roles, expiry).
@@ -366,7 +359,11 @@ func (r *Registry) Register(p RegisterParams) (chain.Call, error) {
 	if err != nil {
 		return chain.Call{}, err
 	}
-	data, err := registryBinding.TryPackRegister(label, p.Owner, p.Subregistry, p.Resolver, p.Roles.Big(), expiryArg(p.Expiry))
+	expiry, err := expirySeconds(p.Expiry)
+	if err != nil {
+		return chain.Call{}, err
+	}
+	data, err := registryBinding.TryPackRegister(label, p.Owner, p.Subregistry, p.Resolver, p.Roles.Big(), expiry)
 	if err != nil {
 		return chain.Call{}, err
 	}
@@ -406,7 +403,11 @@ func (r *Registry) Renew(label string, newExpiry time.Time) (chain.Call, error) 
 	if err != nil {
 		return chain.Call{}, err
 	}
-	return r.call(registryBinding.PackRenew(id, expiryArg(newExpiry))), nil
+	expiry, err := expirySeconds(newExpiry)
+	if err != nil {
+		return chain.Call{}, err
+	}
+	return r.call(registryBinding.PackRenew(id, expiry)), nil
 }
 
 // Unregister packs unregister(labelhash).
@@ -574,9 +575,9 @@ func (r *Registry) ParseRegistered(receipt *types.Receipt) (*LabelRegistered, er
 		if err != nil {
 			continue
 		}
-		return &LabelRegistered{TokenID: ev.TokenId, LabelHash: ev.LabelHash, Label: ev.Label, Owner: ev.Owner, Expiry: time.Unix(int64(ev.Expiry), 0).UTC()}, nil
+		return &LabelRegistered{TokenID: ev.TokenId, LabelHash: ev.LabelHash, Label: ev.Label, Owner: ev.Owner, Expiry: expiryTime(ev.Expiry)}, nil
 	}
-	return nil, errors.New("no LabelRegistered event in receipt")
+	return nil, errors.New("ens: no LabelRegistered event in receipt")
 }
 
 // TokenRegenerated records a token id change.

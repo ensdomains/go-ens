@@ -21,60 +21,60 @@ import (
 
 // Sentinels for errors.Is.
 var (
-	ErrUnauthorized           = errors.New("account lacks the required roles")
-	ErrInvalidRoles           = errors.New("invalid role bitmap")
-	ErrTransferDisallowed     = errors.New("transfer disallowed")
-	ErrTransferUnsafe         = errors.New("transfer unsafe; use UnsafeTransfer")
-	ErrInvalidOwner           = errors.New("invalid owner")
-	ErrLabelAlreadyRegistered = errors.New("label already registered")
-	ErrLabelAlreadyReserved   = errors.New("label already reserved")
-	ErrLabelExpired           = errors.New("label expired")
-	ErrInvalidExpiry          = errors.New("invalid expiry")
-	ErrVerificationFailed     = errors.New("proxy verification failed")
-	ErrInitializationFailed   = errors.New("proxy did not initialise to the requested implementation")
-	ErrSaltInUse              = errors.New("proxy salt already used by this deployer")
-	ErrNoSubregistry          = errors.New("name has no subregistry")
-	ErrNotV2Name              = errors.New("name is not held in a v2 registry")
-	ErrSubnameExists          = errors.New("subname already registered")
-	ErrRegistryAffected       = errors.New("registry runs an implementation affected by a security advisory; copy its names into a new registry")
+	ErrUnauthorized           = errors.New("ens: account lacks the required roles")
+	ErrInvalidRoles           = errors.New("ens: invalid role bitmap")
+	ErrTransferDisallowed     = errors.New("ens: transfer disallowed")
+	ErrTransferUnsafe         = errors.New("ens: transfer unsafe; use UnsafeTransfer")
+	ErrInvalidOwner           = errors.New("ens: invalid owner")
+	ErrLabelAlreadyRegistered = errors.New("ens: label already registered")
+	ErrLabelAlreadyReserved   = errors.New("ens: label already reserved")
+	ErrLabelExpired           = errors.New("ens: label expired")
+	ErrInvalidExpiry          = errors.New("ens: invalid expiry")
+	ErrVerificationFailed     = errors.New("ens: proxy verification failed")
+	ErrInitializationFailed   = errors.New("ens: proxy did not initialise to the requested implementation")
+	ErrSaltInUse              = errors.New("ens: proxy salt already used by this deployer")
+	ErrNoSubregistry          = errors.New("ens: name has no subregistry")
+	ErrNotV2Name              = errors.New("ens: name is not held in a v2 registry")
+	ErrSubnameExists          = errors.New("ens: subname already registered")
+	ErrRegistryAffected       = errors.New("ens: registry runs an implementation affected by a security advisory; copy its names into a new registry")
 )
 
 type LabelAlreadyRegisteredError struct{ Label string }
 
 func (e *LabelAlreadyRegisteredError) Error() string {
-	return fmt.Sprintf("label %q already registered", e.Label)
+	return fmt.Sprintf("ens: label %q already registered", e.Label)
 }
 func (e *LabelAlreadyRegisteredError) Unwrap() error { return ErrLabelAlreadyRegistered }
 
 type LabelAlreadyReservedError struct{ Label string }
 
 func (e *LabelAlreadyReservedError) Error() string {
-	return fmt.Sprintf("label %q already reserved", e.Label)
+	return fmt.Sprintf("ens: label %q already reserved", e.Label)
 }
 func (e *LabelAlreadyReservedError) Unwrap() error { return ErrLabelAlreadyReserved }
 
 type LabelExpiredError struct{ TokenID *big.Int }
 
-func (e *LabelExpiredError) Error() string { return "label expired" }
+func (e *LabelExpiredError) Error() string { return "ens: label expired" }
 func (e *LabelExpiredError) Unwrap() error { return ErrLabelExpired }
 
 type CannotReduceExpiryError struct{ Old, New time.Time }
 
 func (e *CannotReduceExpiryError) Error() string {
-	return fmt.Sprintf("cannot reduce expiry from %s to %s", e.Old.UTC().Format(time.RFC3339), e.New.UTC().Format(time.RFC3339))
+	return fmt.Sprintf("ens: cannot reduce expiry from %s to %s", e.Old.UTC().Format(time.RFC3339), e.New.UTC().Format(time.RFC3339))
 }
 func (e *CannotReduceExpiryError) Unwrap() error { return ErrInvalidExpiry }
 
 type CannotSetPastExpiryError struct{ Expiry time.Time }
 
 func (e *CannotSetPastExpiryError) Error() string {
-	return fmt.Sprintf("cannot set expiry in the past (%s)", e.Expiry.UTC().Format(time.RFC3339))
+	return fmt.Sprintf("ens: cannot set expiry in the past (%s)", e.Expiry.UTC().Format(time.RFC3339))
 }
 func (e *CannotSetPastExpiryError) Unwrap() error { return ErrInvalidExpiry }
 
 type InvalidOwnerError struct{}
 
-func (e *InvalidOwnerError) Error() string { return "invalid owner" }
+func (e *InvalidOwnerError) Error() string { return "ens: invalid owner" }
 func (e *InvalidOwnerError) Unwrap() error { return ErrInvalidOwner }
 
 // TransferDisallowedError reports that the sender lacks ROLE_CAN_TRANSFER_ADMIN.
@@ -84,7 +84,7 @@ type TransferDisallowedError struct {
 }
 
 func (e *TransferDisallowedError) Error() string {
-	return "transfer disallowed: sender cannot transfer this name"
+	return "ens: transfer disallowed: sender cannot transfer this name"
 }
 func (e *TransferDisallowedError) Unwrap() error { return ErrTransferDisallowed }
 
@@ -108,11 +108,11 @@ type TransferUnsafeError struct {
 func (e *TransferUnsafeError) Error() string {
 	switch e.Reason {
 	case TransferUnsafeNotEmancipated:
-		return "transfer unsafe until the registry is emancipated"
+		return "ens: transfer unsafe until the registry is emancipated"
 	case TransferUnsafeMultipleAssignees:
-		return "transfer unsafe: other accounts hold roles on this name"
+		return "ens: transfer unsafe: other accounts hold roles on this name"
 	default:
-		return "transfer unsafe: other accounts hold roles on this name"
+		return "ens: transfer unsafe: other accounts hold roles on this name"
 	}
 }
 func (e *TransferUnsafeError) Unwrap() error { return ErrTransferUnsafe }
@@ -124,7 +124,7 @@ type ERC1155Error struct {
 	Data []byte
 }
 
-func (e *ERC1155Error) Error() string { return "erc1155: " + e.Name }
+func (e *ERC1155Error) Error() string { return "ens: erc1155: " + e.Name }
 
 // EAC errors.
 
@@ -136,7 +136,7 @@ type UnauthorizedRolesError struct {
 }
 
 func (e *UnauthorizedRolesError) Error() string {
-	return fmt.Sprintf("account %s lacks roles %s on resource 0x%s", e.Account.Hex(), e.Roles, e.Resource.Text(16))
+	return fmt.Sprintf("ens: account %s lacks roles %s on resource 0x%s", e.Account.Hex(), e.Roles, e.Resource.Text(16))
 }
 func (e *UnauthorizedRolesError) Unwrap() error { return ErrUnauthorized }
 
@@ -147,7 +147,7 @@ type CannotGrantRolesError struct {
 }
 
 func (e *CannotGrantRolesError) Error() string {
-	return fmt.Sprintf("cannot grant roles %s to %s", e.Roles, e.Account.Hex())
+	return fmt.Sprintf("ens: cannot grant roles %s to %s", e.Roles, e.Account.Hex())
 }
 func (e *CannotGrantRolesError) Unwrap() error { return ErrUnauthorized }
 
@@ -158,37 +158,41 @@ type CannotRevokeRolesError struct {
 }
 
 func (e *CannotRevokeRolesError) Error() string {
-	return fmt.Sprintf("cannot revoke roles %s from %s", e.Roles, e.Account.Hex())
+	return fmt.Sprintf("ens: cannot revoke roles %s from %s", e.Roles, e.Account.Hex())
 }
 func (e *CannotRevokeRolesError) Unwrap() error { return ErrUnauthorized }
 
 type RootResourceNotAllowedError struct{}
 
 func (e *RootResourceNotAllowedError) Error() string {
-	return "root resource not allowed here; use the root-role functions"
+	return "ens: root resource not allowed here; use the root-role functions"
 }
 
 type MaxAssigneesError struct{ Resource, Role *big.Int }
 
-func (e *MaxAssigneesError) Error() string { return "a role already has the maximum of 15 assignees" }
+func (e *MaxAssigneesError) Error() string {
+	return "ens: a role already has the maximum of 15 assignees"
+}
 
 type MinAssigneesError struct{ Resource, Role *big.Int }
 
-func (e *MinAssigneesError) Error() string { return "a role cannot lose its last assignee" }
+func (e *MinAssigneesError) Error() string { return "ens: a role cannot lose its last assignee" }
 
 type InvalidRoleBitmapError struct{ Bitmap *big.Int }
 
-func (e *InvalidRoleBitmapError) Error() string { return "invalid role bitmap 0x" + e.Bitmap.Text(16) }
+func (e *InvalidRoleBitmapError) Error() string {
+	return "ens: invalid role bitmap 0x" + e.Bitmap.Text(16)
+}
 func (e *InvalidRoleBitmapError) Unwrap() error { return ErrInvalidRoles }
 
 type InvalidAccountError struct{}
 
-func (e *InvalidAccountError) Error() string { return "invalid account" }
+func (e *InvalidAccountError) Error() string { return "ens: invalid account" }
 
 type VerificationFailedError struct{ Proxy common.Address }
 
 func (e *VerificationFailedError) Error() string {
-	return "proxy " + e.Proxy.Hex() + " failed verification"
+	return "ens: proxy " + e.Proxy.Hex() + " failed verification"
 }
 func (e *VerificationFailedError) Unwrap() error { return ErrVerificationFailed }
 
@@ -199,7 +203,7 @@ type ProxyError struct {
 	Data []byte
 }
 
-func (e *ProxyError) Error() string { return "proxy: " + e.Name }
+func (e *ProxyError) Error() string { return "ens: proxy: " + e.Name }
 
 // OwnableError is an OpenZeppelin Ownable custom error.
 type OwnableError struct {
@@ -207,7 +211,7 @@ type OwnableError struct {
 	Account common.Address
 }
 
-func (e *OwnableError) Error() string { return "ownable: " + e.Name + " " + e.Account.Hex() }
+func (e *OwnableError) Error() string { return "ens: ownable: " + e.Name + " " + e.Account.Hex() }
 
 // decoder translates the custom errors of the registries, the access
 // control they share with resolvers, and the proxy factory.

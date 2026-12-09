@@ -14,6 +14,7 @@ import (
 
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/internal/livetest"
+	"github.com/ensdomains/go-ens/v5/names"
 	"github.com/ensdomains/go-ens/v5/registrar"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/require"
@@ -74,7 +75,7 @@ func TestLiveNameRouting(t *testing.T) {
 			simulate("SetResolver", n.Manager(), call, err)
 			call, err = n.SetText("com.github.go-ens.probe", "1")
 			simulate("SetText", n.Manager(), call, err)
-			call, err = n.SetAddress(ens.CoinTypeETH, n.Owner().Bytes())
+			call, err = n.SetAddress(names.CoinTypeETH, n.Owner().Bytes())
 			simulate("SetAddress", n.Manager(), call, err)
 			p, err := n.Transfer(ctx, recipient)
 			plan("Transfer", n.Owner(), p, err)
