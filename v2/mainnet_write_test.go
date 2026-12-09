@@ -44,17 +44,17 @@ func TestMainnetWritePath(t *testing.T) {
 	}
 	key, err := crypto.HexToECDSA(keyHex)
 	require.NoError(t, err)
-	root := livetest.Mainnet(t)
+	root := livetest.Mainnet(t, livetest.WriteOptions()...)
 	ctx := context.Background()
 	livetest.RequireENSv2(t, root)
 	c := v2.NewClient(root)
 	open, err := c.RegistrationOpen(ctx)
 	require.NoError(t, err)
 	require.True(t, open, "v2 registration is not open on mainnet")
-	opts, err := bind.NewKeyedTransactorWithChainID(key, big.NewInt(int64(ens.ChainIDMainnet)))
-	require.NoError(t, err)
-	me := opts.From
-	wait := c.DefaultWait()
+	signer := ens.NewKeySigner(big.NewInt(int64(ens.ChainIDMainnet)), key)
+	me := signer.Address
+	from := livetest.Sender{T: t, Client: root, Signer: signer}
+	var call ens.Call
 
 	var rnd [6]byte
 	_, err = rand.Read(rnd[:])
@@ -96,35 +96,32 @@ func TestMainnetWritePath(t *testing.T) {
 	resolverAddr, err := c.Factory().PredictProxyAddress(ctx, me, salt)
 	require.NoError(t, err)
 	pr := c.PermissionedResolver(resolverAddr)
-	setAddr, err := pr.BuildSetAddress(name, ens.CoinTypeETH, me.Bytes())
+	setAddr, err := pr.SetAddress(name, ens.CoinTypeETH, me.Bytes())
 	require.NoError(t, err)
-	tx, _, err := c.DeployPermissionedResolver(ctx, opts, v2.DeployResolverParams{Salt: salt, InitCalls: []ens.Call{setAddr}})
+	call, _, err = c.DeployPermissionedResolver(ctx, me, v2.DeployResolverParams{Salt: salt, InitCalls: []ens.Call{setAddr}})
 	require.NoError(t, err)
-	_, err = wait(ctx, tx)
-	require.NoError(t, err)
-	t.Logf("resolver %s deployed in %s", resolverAddr.Hex(), tx.Hash().Hex())
+	deployed := from.Send(call)
+	t.Logf("resolver %s deployed in %s", resolverAddr.Hex(), deployed.TxHash.Hex())
 
 	// Approve USDC, commit, wait, register.
-	tx, err = c.EnsureAllowance(ctx, opts, price.Token, c.Config().V2.ETHRegistrar, price.Total())
+	approval, err := c.PlanApproval(ctx, price.Token, me, c.Config().V2.ETHRegistrar, price.Total())
 	require.NoError(t, err)
-	if tx != nil {
-		_, err = wait(ctx, tx)
-		require.NoError(t, err)
-	}
+	from.Execute(approval)
 	secret, err := v2.NewSecret()
 	require.NoError(t, err)
 	params := v2.RegistrationParams{Commitment: v2.Commitment{Label: label, Owner: me, Secret: secret, Resolver: resolverAddr, Duration: duration}}
-	tx, h, err := c.ETHRegistrar().Commit(opts, params.Commitment)
+	call, h, err := c.ETHRegistrar().Commit(params.Commitment)
 	require.NoError(t, err)
-	_, err = wait(ctx, tx)
-	require.NoError(t, err)
+	from.Send(call)
 	require.NoError(t, c.ETHRegistrar().WaitForCommitment(ctx, h))
-	tx, err = c.ETHRegistrar().Register(ctx, opts, params)
+	require.NoError(t, c.ETHRegistrar().CheckRegister(ctx, me, params))
+	call, err = c.ETHRegistrar().Register(params)
 	require.NoError(t, err)
-	res, err := c.ETHRegistrar().WaitRegistered(ctx, tx)
+	registered := from.Send(call)
+	res, err := c.ETHRegistrar().ParseRegistered(registered)
 	require.NoError(t, err)
 	require.Equal(t, label, res.Label)
-	t.Logf("registered %s in %s", name, tx.Hash().Hex())
+	t.Logf("registered %s in %s", name, registered.TxHash.Hex())
 
 	eventually(t, func() bool {
 		addr, err := root.ResolveAddress(ctx, name)
@@ -137,9 +134,9 @@ func TestMainnetWritePath(t *testing.T) {
 	// Primary name through the v1 reverse registrar (the EOA path).
 	rr, err := v1.NewClient(root).ReverseRegistrar()
 	require.NoError(t, err)
-	tx, err = rr.SetName(opts, name)
+	tx, err := rr.SetName(&bind.TransactOpts{From: me, Signer: signer.Sign, Context: ctx}, name)
 	require.NoError(t, err)
-	_, err = wait(ctx, tx)
+	_, err = ens.WaitMinedOK(ctx, root.Backend(), tx)
 	require.NoError(t, err)
 	eventually(t, func() bool {
 		primary, err := root.ReverseResolve(ctx, me)
@@ -150,9 +147,9 @@ func TestMainnetWritePath(t *testing.T) {
 	claimOK, _, err := c.ReverseAdapters().IsEnabled(ctx)
 	require.NoError(t, err)
 	if claimOK {
-		txs, err := c.SetPrimaryNameWithPermissionedResolver(ctx, opts, me, resolverAddr, name, wait)
+		primary, err := c.PlanPrimaryName(ctx, me, resolverAddr, name)
 		require.NoError(t, err)
-		require.Len(t, txs, 2)
+		require.Len(t, from.Execute(primary), 2)
 		eventually(t, func() bool {
 			primary, err := root.ReverseResolve(ctx, me)
 			return err == nil && primary == name
@@ -164,10 +161,9 @@ func TestMainnetWritePath(t *testing.T) {
 	// Scoped resolver roles: a delegate may set one text key only.
 	delegate := common.HexToAddress("0x000000000000000000000000000000000000d00d")
 	scope := v2.SetterScope{Kind: v2.SetterText, Key: "com.example"}
-	tx, err = pr.GrantSetterRoles(opts, scope, delegate)
+	call, err = pr.GrantSetterRoles(scope, delegate)
 	require.NoError(t, err)
-	_, err = wait(ctx, tx)
-	require.NoError(t, err)
+	from.Send(call)
 	eventually(t, func() bool {
 		has, err := pr.HasRoles(ctx, scope.Resource(), v2.NewRoles(scope.Role()), delegate)
 		return err == nil && has
@@ -175,31 +171,24 @@ func TestMainnetWritePath(t *testing.T) {
 	hasRoot, err := pr.HasRootRoles(ctx, v2.NewRoles(scope.Role()), delegate)
 	require.NoError(t, err)
 	require.False(t, hasRoot)
-	tx, err = pr.RevokeScopedRoles(opts, scope, delegate)
-	require.NoError(t, err)
-	_, err = wait(ctx, tx)
-	require.NoError(t, err)
+	from.Send(pr.RevokeScopedRoles(scope, delegate))
 
 	// Records.
-	tx, err = pr.SetRecords(opts, name, v2.RecordSet{Texts: map[string]string{"description": "go-ens mainnet test"}})
+	call, err = pr.SetRecords(name, v2.RecordSet{Texts: map[string]string{"description": "go-ens mainnet test"}})
 	require.NoError(t, err)
-	_, err = wait(ctx, tx)
-	require.NoError(t, err)
+	from.Send(call)
 	eventually(t, func() bool {
 		desc, err := root.Text(ctx, name, "description")
 		return err == nil && desc == "go-ens mainnet test"
 	}, "text record visible after SetRecords")
 
 	// Subname on a fresh user registry (current UserRegistryImpl), then clean up.
-	receipts, err := c.CreateSubname(ctx, opts, v2.SubnameParams{Name: "sub." + name, Owner: me, Resolver: resolverAddr}, wait)
+	subname, err := c.PlanCreateSubname(ctx, me, v2.SubnameParams{Name: "sub." + name, Owner: me, Resolver: resolverAddr})
 	require.NoError(t, err)
-	require.NotEmpty(t, receipts)
-	n, err := c.Name(ctx, "sub."+name)
+	require.NotEmpty(t, from.Execute(subname.Plan))
+	call, err = c.Registry(subname.ParentRegistry).Unregister("sub")
 	require.NoError(t, err)
-	tx, err = n.Unregister(opts)
-	require.NoError(t, err)
-	_, err = wait(ctx, tx)
-	require.NoError(t, err)
+	from.Send(call)
 
 	ethAfter, err := backend.BalanceAt(ctx, me, nil)
 	require.NoError(t, err)
@@ -226,13 +215,13 @@ func TestMainnetNameLifecycle(t *testing.T) {
 	}
 	key, err := crypto.HexToECDSA(keyHex)
 	require.NoError(t, err)
-	root := livetest.Mainnet(t)
+	root := livetest.Mainnet(t, livetest.WriteOptions()...)
 	ctx := context.Background()
 	c := v2.NewClient(root)
-	opts, err := bind.NewKeyedTransactorWithChainID(key, big.NewInt(int64(ens.ChainIDMainnet)))
-	require.NoError(t, err)
-	me := opts.From
-	wait := c.DefaultWait()
+	signer := ens.NewKeySigner(big.NewInt(int64(ens.ChainIDMainnet)), key)
+	me := signer.Address
+	from := livetest.Sender{T: t, Client: root, Signer: signer}
+	var call ens.Call
 	reg := c.ETHRegistry()
 	name := label + ".eth"
 	owner, err := reg.Owner(ctx, label)
@@ -248,16 +237,9 @@ func TestMainnetNameLifecycle(t *testing.T) {
 	require.Equal(t, c.Config().V2.ETHRegistrar, renewer.Address())
 	amount, err := renewer.RenewPrice(ctx, label, 24*time.Hour, common.Address{})
 	require.NoError(t, err)
-	tx, err := c.EnsureAllowance(ctx, opts, common.Address{}, renewer.Address(), amount)
+	renew, err := c.Renew(ctx, me, v2.RenewData{Label: label, Duration: 24 * time.Hour}, common.Address{})
 	require.NoError(t, err)
-	if tx != nil {
-		_, err = wait(ctx, tx)
-		require.NoError(t, err)
-	}
-	tx, err = c.Renew(ctx, opts, v2.RenewData{Label: label, Duration: 24 * time.Hour}, common.Address{})
-	require.NoError(t, err)
-	_, err = wait(ctx, tx)
-	require.NoError(t, err)
+	from.Execute(renew)
 	eventually(t, func() bool {
 		after, err := reg.Expiry(ctx, label)
 		return err == nil && after.Equal(before.Add(24*time.Hour))
@@ -269,11 +251,9 @@ func TestMainnetNameLifecycle(t *testing.T) {
 	delegate := common.HexToAddress("0x000000000000000000000000000000000000d00d")
 	idBefore, err := reg.TokenID(ctx, label)
 	require.NoError(t, err)
-	tx, err = reg.GrantRoles(opts, label, v2.NewRoles(v2.RoleSetResolver), delegate)
+	call, err = reg.GrantRoles(label, v2.NewRoles(v2.RoleSetResolver), delegate)
 	require.NoError(t, err)
-	receipt, err := wait(ctx, tx)
-	require.NoError(t, err)
-	regen := reg.ParseTokenRegenerated(receipt)
+	regen := reg.ParseTokenRegenerated(from.Send(call))
 	t.Logf("grant: %d TokenRegenerated events", len(regen))
 	eventually(t, func() bool {
 		id, err := reg.TokenID(ctx, label)
@@ -289,17 +269,18 @@ func TestMainnetNameLifecycle(t *testing.T) {
 	require.False(t, chk.OnlyAssigneeStrict)
 	nonce, err := livetest.MainnetRPC(t).PendingNonceAt(ctx, me)
 	require.NoError(t, err)
-	_, err = reg.Transfer(ctx, opts, label, delegate, nil)
+	// CheckTransfer passes on the relaxed rule, so the call is built; the
+	// registry's strict rule refuses it at the gas estimate.
+	_, err = root.Send(ctx, signer, reg.TransferToken(me, delegate, chk.TokenID, nil))
 	require.Error(t, err, "the .eth registry must refuse a safe transfer while another account holds a role")
 	var unsafe *v2.TransferUnsafeError
 	require.ErrorAs(t, err, &unsafe, "refusal should decode to TransferUnsafeError, got %v", err)
 	nonceAfter, err := livetest.MainnetRPC(t).PendingNonceAt(ctx, me)
 	require.NoError(t, err)
 	require.Equal(t, nonce, nonceAfter, "a refused transfer must not send a transaction")
-	tx, err = reg.RevokeRoles(opts, label, v2.NewRoles(v2.RoleSetResolver), delegate)
+	call, err = reg.RevokeRoles(label, v2.NewRoles(v2.RoleSetResolver), delegate)
 	require.NoError(t, err)
-	_, err = wait(ctx, tx)
-	require.NoError(t, err)
+	from.Send(call)
 
 	// Record linking on the name's PermissionedResolver: link to record 0
 	// clears the records, setting the address restores it.
@@ -307,18 +288,16 @@ func TestMainnetNameLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	pr, err := n.PermissionedResolver(ctx)
 	require.NoError(t, err)
-	tx, err = pr.LinkToRecord(opts, name, nil)
+	call, err = pr.LinkToRecord(name, nil)
 	require.NoError(t, err)
-	_, err = wait(ctx, tx)
-	require.NoError(t, err)
+	from.Send(call)
 	eventually(t, func() bool {
 		_, err := root.ResolveAddress(ctx, name)
 		return errors.Is(err, ens.ErrNoAddress)
 	}, "address cleared by linking to record 0")
-	tx, err = pr.SetAddr(opts, name, me)
+	call, err = pr.SetAddr(name, me)
 	require.NoError(t, err)
-	_, err = wait(ctx, tx)
-	require.NoError(t, err)
+	from.Send(call)
 	eventually(t, func() bool {
 		addr, err := root.ResolveAddress(ctx, name)
 		return err == nil && addr == me
@@ -333,10 +312,9 @@ func TestMainnetNameLifecycle(t *testing.T) {
 	_, err = rand.Read(rnd[:])
 	require.NoError(t, err)
 	recipient := common.BytesToAddress(rnd[:])
-	tx, err = reg.Transfer(ctx, opts, label, recipient, nil)
+	call, err = reg.Transfer(ctx, label, recipient, nil)
 	require.NoError(t, err)
-	_, err = wait(ctx, tx)
-	require.NoError(t, err)
+	from.Send(call)
 	eventually(t, func() bool {
 		o, err := reg.Owner(ctx, label)
 		return err == nil && o == recipient
@@ -354,16 +332,9 @@ func TestMainnetNameLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	amount, err = v1r.RenewPrice(ctx, v1Label, 24*time.Hour, common.Address{})
 	require.NoError(t, err)
-	tx, err = c.EnsureAllowance(ctx, opts, common.Address{}, v1r.Address(), amount)
+	renew, err = c.Renew(ctx, me, v2.RenewData{Label: v1Label, Duration: 24 * time.Hour}, common.Address{})
 	require.NoError(t, err)
-	if tx != nil {
-		_, err = wait(ctx, tx)
-		require.NoError(t, err)
-	}
-	tx, err = c.Renew(ctx, opts, v2.RenewData{Label: v1Label, Duration: 24 * time.Hour}, common.Address{})
-	require.NoError(t, err)
-	_, err = wait(ctx, tx)
-	require.NoError(t, err)
+	from.Execute(renew)
 	eventually(t, func() bool {
 		after, err := c.ETHRegistry().State(ctx, v1Label)
 		return err == nil && after.Status == v2.StatusReserved && after.Expiry.Equal(v1st.Expiry.Add(24*time.Hour))

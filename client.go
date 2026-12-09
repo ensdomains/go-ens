@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/ensdomains/go-ens/v5/ccipread"
+	"github.com/ensdomains/go-ens/v5/internal/chain"
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
 )
@@ -35,6 +36,9 @@ type Client struct {
 
 	// block pins every read to one block; nil reads the latest.
 	block *big.Int
+
+	// lag is the WithReadYourWrites tolerance.
+	lag chain.Lag
 
 	grace *graceCache
 }
@@ -57,6 +61,7 @@ type clientOptions struct {
 	maxHops   int
 	gateways  []string
 	skipProbe bool
+	lag       chain.Lag
 }
 
 // WithChainConfig supplies a full configuration and skips the chain-ID probe.
@@ -93,6 +98,18 @@ func WithMaxHops(n int) Option {
 // uses, routing reads through resolveWithGateways and reverseWithGateways.
 func WithGatewayURLs(urls []string) Option {
 	return func(o *clientOptions) { o.gateways = urls }
+}
+
+// WithReadYourWrites makes the client tolerate an RPC endpoint whose nodes
+// can be behind the chain head, as load-balanced endpoints are: a node that
+// has not yet seen the caller's previous transaction answers from state
+// before it. With this option a gas estimate that reverts, and a pre-flight
+// check that fails in a way such state explains, is retried up to retries
+// times, interval apart, before the failure is reported. A genuine failure
+// is therefore reported retries*interval later. Without the option nothing
+// is retried.
+func WithReadYourWrites(retries int, interval time.Duration) Option {
+	return func(o *clientOptions) { o.lag = chain.Lag{Retries: retries, Interval: interval} }
 }
 
 // NewClient creates a client for the chain reached through backend. Unless
@@ -138,6 +155,7 @@ func NewClient(ctx context.Context, backend Backend, opts ...Option) (*Client, e
 		http:     o.http,
 		maxHops:  o.maxHops,
 		gateways: o.gateways,
+		lag:      o.lag,
 		grace:    &graceCache{},
 	}, nil
 }

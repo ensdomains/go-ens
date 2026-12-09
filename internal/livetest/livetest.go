@@ -12,8 +12,10 @@ import (
 	"context"
 	"os"
 	"testing"
+	"time"
 
 	ens "github.com/ensdomains/go-ens/v5"
+	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/stretchr/testify/require"
 )
@@ -105,4 +107,37 @@ func RequireENSv2(t *testing.T, c *ens.Client) {
 	if !ok {
 		t.Skipf("universal resolver at %s is not ENSv2 yet (cutover pending)", c.Config().V2.UniversalResolver.Hex())
 	}
+}
+
+// WriteOptions are the client options the live write tests use: public RPC
+// endpoints are load-balanced, so a node can be behind the one that mined
+// the test's previous transaction.
+func WriteOptions() []ens.Option {
+	return []ens.Option{ens.WithReadYourWrites(5, 3*time.Second)}
+}
+
+// Sender sends transactions from one key and fails the test when one fails.
+type Sender struct {
+	T      *testing.T
+	Client *ens.Client
+	Signer ens.Signer
+}
+
+// Send sends a call and waits for its receipt.
+func (s Sender) Send(call ens.Call) *types.Receipt {
+	s.T.Helper()
+	ctx := context.Background()
+	tx, err := s.Client.Send(ctx, s.Signer, call)
+	require.NoError(s.T, err)
+	receipt, err := ens.WaitMinedOK(ctx, s.Client.Backend(), tx)
+	require.NoError(s.T, err)
+	return receipt
+}
+
+// Execute runs a plan and returns its receipts.
+func (s Sender) Execute(plan ens.Plan) []*types.Receipt {
+	s.T.Helper()
+	receipts, err := s.Client.Execute(context.Background(), s.Signer, plan)
+	require.NoError(s.T, err)
+	return receipts
 }

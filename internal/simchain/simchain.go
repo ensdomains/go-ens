@@ -18,7 +18,6 @@ import (
 	"crypto/ecdsa"
 	"embed"
 	"encoding/hex"
-	"fmt"
 	"math/big"
 	"strings"
 	"testing"
@@ -63,8 +62,13 @@ type Account struct {
 	Address common.Address
 }
 
-// Opts returns transact options for the account.
-func (a Account) Opts(t *testing.T) *bind.TransactOpts {
+// Signer returns the account as a transaction signer.
+func (a Account) Signer() ens.Signer {
+	return ens.NewKeySigner(big.NewInt(ChainID), a.Key)
+}
+
+// opts returns transact options for the account.
+func (a Account) opts(t *testing.T) *bind.TransactOpts {
 	t.Helper()
 	opts, err := bind.NewKeyedTransactorWithChainID(a.Key, big.NewInt(ChainID))
 	require.NoError(t, err)
@@ -97,9 +101,25 @@ func New(t *testing.T) *Chain {
 	}
 	backend := simulated.NewBackend(alloc, simulated.WithBlockGasLimit(60_000_000))
 	t.Cleanup(func() { _ = backend.Close() })
-	c := &Chain{Backend: backend, Client: backend.Client(), Deployer: deployer, Alice: alice, Bob: bob}
+	c := &Chain{Backend: backend, Client: autoMine{backend.Client(), backend}, Deployer: deployer, Alice: alice, Bob: bob}
 	c.deploy(t)
 	return c
+}
+
+// autoMine mines a block after every transaction it accepts, so that code
+// which waits for a receipt finds one.
+type autoMine struct {
+	simulated.Client
+
+	backend *simulated.Backend
+}
+
+func (a autoMine) SendTransaction(ctx context.Context, tx *types.Transaction) error {
+	if err := a.Client.SendTransaction(ctx, tx); err != nil {
+		return err
+	}
+	a.backend.Commit()
+	return nil
 }
 
 func newAccount(t *testing.T) Account {
@@ -121,31 +141,30 @@ func (c *Chain) code(t *testing.T, name string) []byte {
 // Mine commits a block.
 func (c *Chain) Mine() { c.Backend.Commit() }
 
-// Wait mines a block and returns the receipt of tx, failing on a reverted
-// transaction.
+// Send sends a call from an account and returns its receipt, failing on a
+// revert.
+func (c *Chain) Send(t *testing.T, from Account, call ens.Call) *types.Receipt {
+	t.Helper()
+	tx, err := c.ENS.Send(context.Background(), from.Signer(), call)
+	require.NoError(t, err)
+	return c.Wait(t, tx)
+}
+
+// Execute runs a plan from an account and returns its receipts.
+func (c *Chain) Execute(t *testing.T, from Account, plan ens.Plan) []*types.Receipt {
+	t.Helper()
+	receipts, err := c.ENS.Execute(context.Background(), from.Signer(), plan)
+	require.NoError(t, err)
+	return receipts
+}
+
+// Wait returns the receipt of a mined tx, failing on a revert.
 func (c *Chain) Wait(t *testing.T, tx *types.Transaction) *types.Receipt {
 	t.Helper()
-	c.Mine()
 	receipt, err := c.Client.TransactionReceipt(context.Background(), tx.Hash())
 	require.NoError(t, err)
 	require.Equal(t, types.ReceiptStatusSuccessful, receipt.Status, "transaction %s reverted", tx.Hash().Hex())
 	return receipt
-}
-
-// WaitFunc adapts Wait to the v2 package's WaitFunc.
-func (c *Chain) WaitFunc(t *testing.T) func(context.Context, *types.Transaction) (*types.Receipt, error) {
-	t.Helper()
-	return func(_ context.Context, tx *types.Transaction) (*types.Receipt, error) {
-		c.Mine()
-		receipt, err := c.Client.TransactionReceipt(context.Background(), tx.Hash())
-		if err != nil {
-			return nil, err
-		}
-		if receipt.Status != types.ReceiptStatusSuccessful {
-			return receipt, fmt.Errorf("transaction %s reverted", tx.Hash().Hex())
-		}
-		return receipt, nil
-	}
 }
 
 // AdvanceTime moves the chain clock forward and mines a block.
@@ -202,7 +221,7 @@ func mustArgs(t *testing.T, types []string, values ...any) []byte {
 
 func (c *Chain) deploy(t *testing.T) {
 	t.Helper()
-	opts := c.Deployer.Opts(t)
+	opts := c.Deployer.opts(t)
 	deployer := c.Deployer.Address
 	ctx := context.Background()
 
@@ -312,5 +331,5 @@ func (c *Chain) MintUSDC(t *testing.T, to common.Address, amount *big.Int) {
 	t.Helper()
 	sel := ens.Selector("mint(address,uint256)")
 	data := append(sel[:], mustArgs(t, []string{"address", "uint256"}, to, amount)...)
-	c.send(t, c.Deployer.Opts(t), c.USDC, data)
+	c.send(t, c.Deployer.opts(t), c.USDC, data)
 }

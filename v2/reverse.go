@@ -13,9 +13,7 @@ import (
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/defaultreverseregistraradapter"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/reverseregistraradapter"
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/core/types"
 )
 
 var (
@@ -35,35 +33,19 @@ type ReverseAdapters struct {
 
 func newReverseAdapters(c *Client) *ReverseAdapters { return &ReverseAdapters{client: c} }
 
-// BuildClaim packs ReverseRegistrarAdapter.claim(account, resolver): the
+// Claim packs ReverseRegistrarAdapter.claim(account, resolver): the
 // sender becomes the owner of <account>.addr.reverse with the given resolver.
-func (a *ReverseAdapters) BuildClaim(account, resolver common.Address) ens.Call {
+func (a *ReverseAdapters) Claim(account, resolver common.Address) ens.Call {
 	return a.client.call(a.client.cfg.V2.ReverseRegistrarAdapter, reverseAdapterBinding.PackClaim(account, resolver))
 }
 
-// Claim claims the reverse node of an account the sender may name: itself,
-// an Ownable it owns, or a contract that names it through IContractNamer.
-func (a *ReverseAdapters) Claim(opts *bind.TransactOpts, account, resolver common.Address) (*types.Transaction, error) {
-	return a.client.send(opts, a.BuildClaim(account, resolver))
-}
-
-// BuildSetDefaultName packs DefaultReverseRegistrarAdapter.setName(account, name).
-func (a *ReverseAdapters) BuildSetDefaultName(account common.Address, name string) (ens.Call, error) {
+// SetDefaultName packs DefaultReverseRegistrarAdapter.setName(account, name).
+func (a *ReverseAdapters) SetDefaultName(account common.Address, name string) (ens.Call, error) {
 	data, err := defaultReverseAdapterBinding.TryPackSetName(account, name)
 	if err != nil {
 		return ens.Call{}, err
 	}
 	return a.client.call(a.client.cfg.V2.DefaultReverseRegistrarAdapter, data), nil
-}
-
-// SetDefaultName sets the ENSIP-19 default primary name of an account the
-// sender may name.
-func (a *ReverseAdapters) SetDefaultName(opts *bind.TransactOpts, account common.Address, name string) (*types.Transaction, error) {
-	c, err := a.BuildSetDefaultName(account, name)
-	if err != nil {
-		return nil, err
-	}
-	return a.client.send(opts, c)
 }
 
 // IsEnabled reports whether the v1 reverse registrars have authorised the
@@ -93,39 +75,26 @@ func (a *ReverseAdapters) isController(ctx context.Context, registrar, adapter c
 	return len(out) == 32 && out[31] == 1, nil
 }
 
-// SetPrimaryNameWithPermissionedResolver claims the reverse node of account
-// with resolver, then stores the primary name in that resolver's
-// <account>.addr.reverse record, waiting for each transaction. The sender
-// must be allowed to name account and hold ROLE_SET_NAME on the resolver.
-// It verifies afterwards that the name resolves forward to account, since
-// the Universal Resolver rejects mismatched reverse records.
-func (c *Client) SetPrimaryNameWithPermissionedResolver(ctx context.Context, opts *bind.TransactOpts, account, resolver common.Address, name string, wait WaitFunc) ([]*types.Transaction, error) {
-	if wait == nil {
-		wait = c.DefaultWait()
-	}
+// PlanPrimaryName plans setting the primary name of account in a
+// PermissionedResolver: claim the reverse node of account with resolver,
+// then store name in that resolver's <account>.addr.reverse record. The
+// sender must be allowed to name account and hold ROLE_SET_NAME on the
+// resolver. It refuses a name that does not resolve forward to account,
+// since the Universal Resolver rejects such a reverse record.
+func (c *Client) PlanPrimaryName(ctx context.Context, account, resolver common.Address, name string) (ens.Plan, error) {
 	forward, err := c.ens.ResolveAddress(ctx, name)
 	if err != nil {
-		return nil, fmt.Errorf("forward resolution of %q: %w", name, err)
+		return ens.Plan{}, fmt.Errorf("forward resolution of %q: %w", name, err)
 	}
 	if forward != account {
-		return nil, fmt.Errorf("%q resolves to %s, not %s: the reverse record would be rejected", name, forward.Hex(), account.Hex())
+		return ens.Plan{}, fmt.Errorf("%q resolves to %s, not %s: the reverse record would be rejected", name, forward.Hex(), account.Hex())
 	}
-	var txs []*types.Transaction
-	tx, err := c.ReverseAdapters().Claim(opts, account, resolver)
+	setName, err := c.PermissionedResolver(resolver).SetName(ens.ReverseName(account.Bytes(), ens.CoinTypeETH), name)
 	if err != nil {
-		return nil, err
+		return ens.Plan{}, err
 	}
-	txs = append(txs, tx)
-	if _, err := wait(ctx, tx); err != nil {
-		return txs, err
-	}
-	tx, err = c.PermissionedResolver(resolver).SetName(opts, ens.ReverseName(account.Bytes(), ens.CoinTypeETH), name)
-	if err != nil {
-		return txs, err
-	}
-	txs = append(txs, tx)
-	if _, err := wait(ctx, tx); err != nil {
-		return txs, err
-	}
-	return txs, nil
+	var plan ens.Plan
+	plan.Add(ens.StepClaimReverse, c.ReverseAdapters().Claim(account, resolver))
+	plan.Add(ens.StepSetName, setName)
+	return plan, nil
 }

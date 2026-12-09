@@ -13,7 +13,6 @@ import (
 
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/ethrenewerv1"
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 )
@@ -60,10 +59,8 @@ type Renewer interface {
 	RenewPrice(ctx context.Context, label string, duration time.Duration, token common.Address) (*big.Int, error)
 	RemainingGracePeriod(ctx context.Context, label string) (time.Duration, error)
 	GracePeriod(ctx context.Context) (time.Duration, error)
-	BuildRenew(rd RenewData, token common.Address) (ens.Call, error)
-	Renew(opts *bind.TransactOpts, rd RenewData, token common.Address) (*types.Transaction, error)
-	BuildRenewBatch(rds []RenewData, token common.Address) (ens.Call, error)
-	RenewBatch(opts *bind.TransactOpts, rds []RenewData, token common.Address) (*types.Transaction, error)
+	Renew(rd RenewData, token common.Address) (ens.Call, error)
+	RenewBatch(rds []RenewData, token common.Address) (ens.Call, error)
 	ParseRenewed(receipt *types.Receipt) ([]RenewalResult, error)
 }
 
@@ -136,30 +133,22 @@ func (r *RenewerV1) GracePeriod(ctx context.Context) (time.Duration, error) {
 	return time.Duration(v) * time.Second, err
 }
 
-// BuildRenew packs renew((label,duration,referrer), token).
-func (r *RenewerV1) BuildRenew(rd RenewData, token common.Address) (ens.Call, error) {
+// Renew packs renew((label,duration,referrer), token).
+func (r *RenewerV1) Renew(rd RenewData, token common.Address) (ens.Call, error) {
 	w, err := rd.wire()
 	if err != nil {
 		return ens.Call{}, err
 	}
-	data, err := renewerV1Binding.TryPackRenew(ethrenewerv1.RenewData(w), r.client.paymentToken(token))
+	token = r.client.paymentToken(token)
+	data, err := renewerV1Binding.TryPackRenew(ethrenewerv1.RenewData(w), token)
 	if err != nil {
 		return ens.Call{}, err
 	}
-	return r.call(data), nil
+	return r.client.paidCall(r.addr, data, token), nil
 }
 
-// Renew extends an unmigrated v1 name.
-func (r *RenewerV1) Renew(opts *bind.TransactOpts, rd RenewData, token common.Address) (*types.Transaction, error) {
-	c, err := r.BuildRenew(rd, token)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
-// BuildRenewBatch packs renewBatch(rds, token).
-func (r *RenewerV1) BuildRenewBatch(rds []RenewData, token common.Address) (ens.Call, error) {
+// RenewBatch packs renewBatch(rds, token).
+func (r *RenewerV1) RenewBatch(rds []RenewData, token common.Address) (ens.Call, error) {
 	wires := make([]ethrenewerv1.RenewData, 0, len(rds))
 	for _, rd := range rds {
 		w, err := rd.wire()
@@ -168,25 +157,17 @@ func (r *RenewerV1) BuildRenewBatch(rds []RenewData, token common.Address) (ens.
 		}
 		wires = append(wires, ethrenewerv1.RenewData(w))
 	}
-	data, err := renewerV1Binding.TryPackRenewBatch(wires, r.client.paymentToken(token))
+	token = r.client.paymentToken(token)
+	data, err := renewerV1Binding.TryPackRenewBatch(wires, token)
 	if err != nil {
 		return ens.Call{}, err
 	}
-	return r.call(data), nil
+	return r.client.paidCall(r.addr, data, token), nil
 }
 
-// RenewBatch renews several unmigrated v1 names in one transaction.
-func (r *RenewerV1) RenewBatch(opts *bind.TransactOpts, rds []RenewData, token common.Address) (*types.Transaction, error) {
-	c, err := r.BuildRenewBatch(rds, token)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
-// BuildSyncWrapper packs syncWrapper(labels), which refreshes NameWrapper
+// SyncWrapper packs syncWrapper(labels), which refreshes NameWrapper
 // expiries of wrapped v1 names after a renewal.
-func (r *RenewerV1) BuildSyncWrapper(labels []string) (ens.Call, error) {
+func (r *RenewerV1) SyncWrapper(labels []string) (ens.Call, error) {
 	norm := make([]string, 0, len(labels))
 	for _, l := range labels {
 		n, err := ens.Normalize(l)
@@ -200,15 +181,6 @@ func (r *RenewerV1) BuildSyncWrapper(labels []string) (ens.Call, error) {
 		return ens.Call{}, err
 	}
 	return r.call(data), nil
-}
-
-// SyncWrapper sends syncWrapper(labels).
-func (r *RenewerV1) SyncWrapper(opts *bind.TransactOpts, labels []string) (*types.Transaction, error) {
-	c, err := r.BuildSyncWrapper(labels)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
 }
 
 // ParseRenewed finds every NameRenewed event of the renewer in a receipt.
@@ -285,29 +257,20 @@ func (c *Client) ChooseRenewer(ctx context.Context, label string) (Renewer, *Sta
 	return candidate, st, nil
 }
 
-// Renew routes a renewal to the right renewer, checks the ERC-20 allowance
-// and balance of opts.From, and sends it.
-func (c *Client) Renew(ctx context.Context, opts *bind.TransactOpts, rd RenewData, token common.Address) (*types.Transaction, error) {
-	renewer, _, err := c.ChooseRenewer(ctx, rd.Label)
-	if err != nil {
-		return nil, err
-	}
-	token = c.paymentToken(token)
-	amount, err := renewer.RenewPrice(ctx, rd.Label, rd.Duration, token)
-	if err != nil {
-		return nil, err
-	}
-	if err := c.checkPayment(ctx, token, opts.From, renewer.Address(), amount); err != nil {
-		return nil, err
-	}
-	return c.sendPaid(ctx, token, func() (*types.Transaction, error) { return renewer.Renew(opts, rd, token) })
+// Renew plans a renewal paid by payer: it routes to the right renewer and
+// returns the approval of the price, when payer's allowance does not cover
+// it, followed by the renewal. It returns *InsufficientBalanceError when
+// payer cannot pay.
+func (c *Client) Renew(ctx context.Context, payer common.Address, rd RenewData, token common.Address) (ens.Plan, error) {
+	return c.RenewBatch(ctx, payer, []RenewData{rd}, token)
 }
 
-// RenewBatch renews several labels that all route to the same renewer. It
-// returns ErrMixedRenewers when they do not.
-func (c *Client) RenewBatch(ctx context.Context, opts *bind.TransactOpts, rds []RenewData, token common.Address) (*types.Transaction, error) {
+// RenewBatch is Renew for several labels in one transaction. The labels
+// must all route to the same renewer; it returns ErrMixedRenewers when they
+// do not.
+func (c *Client) RenewBatch(ctx context.Context, payer common.Address, rds []RenewData, token common.Address) (ens.Plan, error) {
 	if len(rds) == 0 {
-		return nil, &NameNotRenewableError{}
+		return ens.Plan{}, &NameNotRenewableError{}
 	}
 	var renewer Renewer
 	token = c.paymentToken(token)
@@ -315,20 +278,32 @@ func (c *Client) RenewBatch(ctx context.Context, opts *bind.TransactOpts, rds []
 	for _, rd := range rds {
 		r, _, err := c.ChooseRenewer(ctx, rd.Label)
 		if err != nil {
-			return nil, err
+			return ens.Plan{}, err
 		}
 		if renewer != nil && r.Address() != renewer.Address() {
-			return nil, ErrMixedRenewers
+			return ens.Plan{}, ErrMixedRenewers
 		}
 		renewer = r
 		amount, err := r.RenewPrice(ctx, rd.Label, rd.Duration, token)
 		if err != nil {
-			return nil, err
+			return ens.Plan{}, err
 		}
 		total.Add(total, amount)
 	}
-	if err := c.checkPayment(ctx, token, opts.From, renewer.Address(), total); err != nil {
-		return nil, err
+	var plan ens.Plan
+	if err := c.planPayment(ctx, &plan, token, payer, renewer.Address(), total); err != nil {
+		return ens.Plan{}, err
 	}
-	return c.sendPaid(ctx, token, func() (*types.Transaction, error) { return renewer.RenewBatch(opts, rds, token) })
+	var call ens.Call
+	var err error
+	if len(rds) == 1 {
+		call, err = renewer.Renew(rds[0], token)
+	} else {
+		call, err = renewer.RenewBatch(rds, token)
+	}
+	if err != nil {
+		return ens.Plan{}, err
+	}
+	plan.Add(ens.StepRenew, call)
+	return plan, nil
 }

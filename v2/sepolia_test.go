@@ -77,7 +77,7 @@ func TestSepoliaWritePath(t *testing.T) {
 	}
 	key, err := crypto.HexToECDSA(keyHex)
 	require.NoError(t, err)
-	root := livetest.SepoliaV2(t)
+	root := livetest.SepoliaV2(t, livetest.WriteOptions()...)
 	ctx := context.Background()
 	c := v2.NewClient(root)
 	open, err := c.RegistrationOpen(ctx)
@@ -85,10 +85,10 @@ func TestSepoliaWritePath(t *testing.T) {
 	if !open {
 		t.Skip("v2 registration is not enabled on Sepolia yet")
 	}
-	opts, err := bind.NewKeyedTransactorWithChainID(key, big.NewInt(int64(ens.ChainIDSepolia)))
-	require.NoError(t, err)
-	me := opts.From
-	wait := c.DefaultWait()
+	signer := ens.NewKeySigner(big.NewInt(int64(ens.ChainIDSepolia)), key)
+	me := signer.Address
+	from := livetest.Sender{T: t, Client: root, Signer: signer}
+	var call ens.Call
 
 	var rnd [6]byte
 	_, err = rand.Read(rnd[:])
@@ -102,39 +102,32 @@ func TestSepoliaWritePath(t *testing.T) {
 	resolverAddr, err := c.Factory().PredictProxyAddress(ctx, me, salt)
 	require.NoError(t, err)
 	pr := c.PermissionedResolver(resolverAddr)
-	setAddr, err := pr.BuildSetAddress(name, ens.CoinTypeETH, me.Bytes())
+	setAddr, err := pr.SetAddress(name, ens.CoinTypeETH, me.Bytes())
 	require.NoError(t, err)
-	tx, _, err := c.DeployPermissionedResolver(ctx, opts, v2.DeployResolverParams{Salt: salt, InitCalls: []ens.Call{setAddr}})
+	call, _, err = c.DeployPermissionedResolver(ctx, me, v2.DeployResolverParams{Salt: salt, InitCalls: []ens.Call{setAddr}})
 	require.NoError(t, err)
-	_, err = wait(ctx, tx)
-	require.NoError(t, err)
+	from.Send(call)
 
 	// Mock USDC: mint, approve.
 	price, err := c.ETHRegistrar().RegisterPrice(ctx, label, 28*24*time.Hour, common.Address{})
 	require.NoError(t, err)
-	tx, err = c.Token(price.Token).Mint(opts, me, price.Total())
+	from.Send(c.Token(price.Token).Mint(me, price.Total()))
+	approval, err := c.PlanApproval(ctx, price.Token, me, c.Config().V2.ETHRegistrar, price.Total())
 	require.NoError(t, err)
-	_, err = wait(ctx, tx)
-	require.NoError(t, err)
-	tx, err = c.EnsureAllowance(ctx, opts, price.Token, c.Config().V2.ETHRegistrar, price.Total())
-	require.NoError(t, err)
-	if tx != nil {
-		_, err = wait(ctx, tx)
-		require.NoError(t, err)
-	}
+	from.Execute(approval)
 
 	// Commit, wait, register.
 	secret, err := v2.NewSecret()
 	require.NoError(t, err)
 	params := v2.RegistrationParams{Commitment: v2.Commitment{Label: label, Owner: me, Secret: secret, Resolver: resolverAddr, Duration: 28 * 24 * time.Hour}}
-	tx, h, err := c.ETHRegistrar().Commit(opts, params.Commitment)
+	call, h, err := c.ETHRegistrar().Commit(params.Commitment)
 	require.NoError(t, err)
-	_, err = wait(ctx, tx)
-	require.NoError(t, err)
+	from.Send(call)
 	require.NoError(t, c.ETHRegistrar().WaitForCommitment(ctx, h))
-	tx, err = c.ETHRegistrar().Register(ctx, opts, params)
+	require.NoError(t, c.ETHRegistrar().CheckRegister(ctx, me, params))
+	call, err = c.ETHRegistrar().Register(params)
 	require.NoError(t, err)
-	res, err := c.ETHRegistrar().WaitRegistered(ctx, tx)
+	res, err := c.ETHRegistrar().ParseRegistered(from.Send(call))
 	require.NoError(t, err)
 	require.Equal(t, label, res.Label)
 
@@ -150,9 +143,9 @@ func TestSepoliaWritePath(t *testing.T) {
 	// Primary name through the v1 reverse registrar (the EOA path).
 	rr, err := v1.NewClient(root).ReverseRegistrar()
 	require.NoError(t, err)
-	tx, err = rr.SetName(opts, name)
+	tx, err := rr.SetName(&bind.TransactOpts{From: me, Signer: signer.Sign, Context: ctx}, name)
 	require.NoError(t, err)
-	_, err = wait(ctx, tx)
+	_, err = ens.WaitMinedOK(ctx, root.Backend(), tx)
 	require.NoError(t, err)
 	eventually(t, func() bool {
 		primary, err := root.ReverseResolve(ctx, me)
@@ -163,9 +156,9 @@ func TestSepoliaWritePath(t *testing.T) {
 	claimOK, _, err := c.ReverseAdapters().IsEnabled(ctx)
 	require.NoError(t, err)
 	if claimOK {
-		txs, err := c.SetPrimaryNameWithPermissionedResolver(ctx, opts, me, resolverAddr, name, wait)
+		primary, err := c.PlanPrimaryName(ctx, me, resolverAddr, name)
 		require.NoError(t, err)
-		require.Len(t, txs, 2)
+		require.Len(t, from.Execute(primary), 2)
 		eventually(t, func() bool {
 			primary, err := root.ReverseResolve(ctx, me)
 			return err == nil && primary == name
@@ -180,10 +173,9 @@ func TestSepoliaWritePath(t *testing.T) {
 	// Scoped resolver roles: a delegate may set one text key only.
 	delegate := common.HexToAddress("0x000000000000000000000000000000000000d00d")
 	scope := v2.SetterScope{Kind: v2.SetterText, Key: "com.example"}
-	tx, err = pr.GrantSetterRoles(opts, scope, delegate)
+	call, err = pr.GrantSetterRoles(scope, delegate)
 	require.NoError(t, err)
-	_, err = wait(ctx, tx)
-	require.NoError(t, err)
+	from.Send(call)
 	eventually(t, func() bool {
 		has, err := pr.HasRoles(ctx, scope.Resource(), v2.NewRoles(scope.Role()), delegate)
 		return err == nil && has
@@ -191,28 +183,23 @@ func TestSepoliaWritePath(t *testing.T) {
 	hasRoot, err := pr.HasRootRoles(ctx, v2.NewRoles(scope.Role()), delegate)
 	require.NoError(t, err)
 	require.False(t, hasRoot)
-	tx, err = pr.RevokeScopedRoles(opts, scope, delegate)
-	require.NoError(t, err)
-	_, err = wait(ctx, tx)
-	require.NoError(t, err)
+	from.Send(pr.RevokeScopedRoles(scope, delegate))
 	eventually(t, func() bool {
 		has, err := pr.HasRoles(ctx, scope.Resource(), v2.NewRoles(scope.Role()), delegate)
 		return err == nil && !has
 	}, "scoped role revoked")
 
 	// Records: set, link to the default record (clears), set again.
-	tx, err = pr.SetRecords(opts, name, v2.RecordSet{Texts: map[string]string{"description": "go-ens sepolia"}})
+	call, err = pr.SetRecords(name, v2.RecordSet{Texts: map[string]string{"description": "go-ens sepolia"}})
 	require.NoError(t, err)
-	_, err = wait(ctx, tx)
-	require.NoError(t, err)
+	from.Send(call)
 	eventually(t, func() bool {
 		desc, err := root.Text(ctx, name, "description")
 		return err == nil && desc == "go-ens sepolia"
 	}, "text record visible after SetRecords")
-	tx, err = pr.LinkToRecord(opts, name, nil)
+	call, err = pr.LinkToRecord(name, nil)
 	require.NoError(t, err)
-	_, err = wait(ctx, tx)
-	require.NoError(t, err)
+	from.Send(call)
 	eventually(t, func() bool {
 		desc, err := root.Text(ctx, name, "description")
 		return err == nil && desc == ""
@@ -221,25 +208,21 @@ func TestSepoliaWritePath(t *testing.T) {
 		_, err := root.ResolveAddress(ctx, name)
 		return errors.Is(err, ens.ErrNoAddress)
 	}, "address cleared with the record")
-	tx, err = pr.SetAddr(opts, name, me)
+	call, err = pr.SetAddr(name, me)
 	require.NoError(t, err)
-	_, err = wait(ctx, tx)
-	require.NoError(t, err)
+	from.Send(call)
 	eventually(t, func() bool {
 		addr, err := root.ResolveAddress(ctx, name)
 		return err == nil && addr == me
 	}, "address set again")
 
 	// Subname, then clean up.
-	receipts, err := c.CreateSubname(ctx, opts, v2.SubnameParams{Name: "sub." + name, Owner: me, Resolver: resolverAddr}, wait)
+	subname, err := c.PlanCreateSubname(ctx, me, v2.SubnameParams{Name: "sub." + name, Owner: me, Resolver: resolverAddr})
 	require.NoError(t, err)
-	require.NotEmpty(t, receipts)
-	n, err := c.Name(ctx, "sub."+name)
+	require.NotEmpty(t, from.Execute(subname.Plan))
+	call, err = c.Registry(subname.ParentRegistry).Unregister("sub")
 	require.NoError(t, err)
-	tx, err = n.Unregister(opts)
-	require.NoError(t, err)
-	_, err = wait(ctx, tx)
-	require.NoError(t, err)
+	from.Send(call)
 	t.Logf("registered and exercised %s", name)
 }
 
@@ -253,12 +236,11 @@ func TestSepoliaRenewReservedV1(t *testing.T) {
 	}
 	key, err := crypto.HexToECDSA(keyHex)
 	require.NoError(t, err)
-	root := livetest.SepoliaV2(t)
+	root := livetest.SepoliaV2(t, livetest.WriteOptions()...)
 	ctx := context.Background()
 	c := v2.NewClient(root)
-	opts, err := bind.NewKeyedTransactorWithChainID(key, big.NewInt(int64(ens.ChainIDSepolia)))
-	require.NoError(t, err)
-	wait := c.DefaultWait()
+	signer := ens.NewKeySigner(big.NewInt(int64(ens.ChainIDSepolia)), key)
+	from := livetest.Sender{T: t, Client: root, Signer: signer}
 
 	const label = "bnmig-0091-leg-rn-003-r04" // "ETHRenewerV1 renews active reserved name in both systems"
 	renewer, st, err := c.ChooseRenewer(ctx, label)
@@ -275,21 +257,11 @@ func TestSepoliaRenewReservedV1(t *testing.T) {
 	duration := 24 * time.Hour
 	amount, err := renewer.RenewPrice(ctx, label, duration, common.Address{})
 	require.NoError(t, err)
-	tx, err := c.Token(c.Config().DefaultPaymentToken).Mint(opts, opts.From, amount)
+	from.Send(c.Token(c.Config().DefaultPaymentToken).Mint(signer.Address, amount))
+	renew, err := c.Renew(ctx, signer.Address, v2.RenewData{Label: label, Duration: duration}, common.Address{})
 	require.NoError(t, err)
-	_, err = wait(ctx, tx)
-	require.NoError(t, err)
-	tx, err = c.EnsureAllowance(ctx, opts, common.Address{}, renewer.Address(), amount)
-	require.NoError(t, err)
-	if tx != nil {
-		_, err = wait(ctx, tx)
-		require.NoError(t, err)
-	}
-	tx, err = c.Renew(ctx, opts, v2.RenewData{Label: label, Duration: duration}, common.Address{})
-	require.NoError(t, err)
-	receipt, err := wait(ctx, tx)
-	require.NoError(t, err)
-	renewals, err := renewer.ParseRenewed(receipt)
+	receipts := from.Execute(renew)
+	renewals, err := renewer.ParseRenewed(receipts[len(receipts)-1])
 	require.NoError(t, err)
 	require.Len(t, renewals, 1)
 	require.Equal(t, st.Expiry.Add(duration), renewals[0].NewExpiry)

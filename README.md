@@ -73,41 +73,57 @@ v2c := v2.NewClient(c)
 
 open, err := v2c.RegistrationOpen(ctx) // true on mainnet since the 2026-10-26 go-live; false on forks without phase 6
 
-// A resolver for the name, with its first records set during deployment.
-pr := v2c.PermissionedResolver(predicted) // predicted := Factory().PredictProxyAddress(ctx, opts.From, salt)
-setAddr, _ := pr.BuildSetAddress("example.eth", ens.CoinTypeETH, opts.From.Bytes())
-tx, resolver, err := v2c.DeployPermissionedResolver(ctx, opts, v2.DeployResolverParams{Salt: salt, InitCalls: []ens.Call{setAddr}})
+// Every write returns an unsigned ens.Call, or an ens.Plan when it takes
+// several transactions. The root client signs and sends them.
+signer := ens.NewKeySigner(chainID, key)
+me := signer.Address
 
-// Commit, wait, pay in USDC, register.
+// A resolver for the name, with its first records set during deployment.
+pr := v2c.PermissionedResolver(predicted) // predicted := Factory().PredictProxyAddress(ctx, me, salt)
+setAddr, _ := pr.SetAddress("example.eth", ens.CoinTypeETH, me.Bytes())
+deploy, resolver, err := v2c.DeployPermissionedResolver(ctx, me, v2.DeployResolverParams{Salt: salt, InitCalls: []ens.Call{setAddr}})
+tx, err := c.Send(ctx, signer, deploy)
+
+// Commit, wait, approve USDC, register.
+reg := v2c.ETHRegistrar()
 secret, _ := v2.NewSecret()
 params := v2.RegistrationParams{Commitment: v2.Commitment{
-    Label: "example", Owner: opts.From, Secret: secret, Resolver: resolver, Duration: 365 * 24 * time.Hour,
+    Label: "example", Owner: me, Secret: secret, Resolver: resolver, Duration: 365 * 24 * time.Hour,
 }}
-tx, hash, err := v2c.ETHRegistrar().Commit(opts, params.Commitment)
-err = v2c.ETHRegistrar().WaitForCommitment(ctx, hash)
-price, err := v2c.ETHRegistrar().RegisterPrice(ctx, "example", params.Duration, common.Address{})
-tx, err = v2c.EnsureAllowance(ctx, opts, price.Token, v2c.Config().V2.ETHRegistrar, price.Total())
-tx, err = v2c.ETHRegistrar().Register(ctx, opts, params)
-res, err := v2c.ETHRegistrar().WaitRegistered(ctx, tx)
+commit, hash, err := reg.Commit(params.Commitment)
+tx, err = c.Send(ctx, signer, commit)
+err = reg.WaitForCommitment(ctx, hash)
+price, err := reg.RegisterPrice(ctx, "example", params.Duration, common.Address{})
+approval, err := v2c.PlanApproval(ctx, price.Token, me, reg.Address(), price.Total())
+_, err = c.Execute(ctx, signer, approval)
+err = reg.CheckRegister(ctx, me, params) // typed errors before any gas is spent
+register, err := reg.Register(params)
+tx, err = c.Send(ctx, signer, register)
+res, err := reg.WaitRegistered(ctx, tx)
 
-// Renew (routes to ETHRegistrar or, for unmigrated v1 names, ETHRenewerV1).
-tx, err = v2c.Renew(ctx, opts, v2.RenewData{Label: "example", Duration: 365 * 24 * time.Hour}, common.Address{})
+// Renew: the plan routes to ETHRegistrar or, for unmigrated v1 names,
+// ETHRenewerV1, and approves the price first when the allowance is short.
+renew, err := v2c.Renew(ctx, me, v2.RenewData{Label: "example", Duration: 365 * 24 * time.Hour}, common.Address{})
+receipts, err := c.Execute(ctx, signer, renew)
 
 // Records, roles, subnames, transfer.
-tx, err = pr.SetRecords(opts, "example.eth", v2.RecordSet{Texts: map[string]string{"url": "https://example.org"}})
+setRecords, err := pr.SetRecords("example.eth", v2.RecordSet{Texts: map[string]string{"url": "https://example.org"}})
+grant, err := v2c.ETHRegistry().GrantRoles("example", v2.NewRoles(v2.RoleSetResolver), delegate)
+subname, err := v2c.PlanCreateSubname(ctx, me, v2.SubnameParams{Name: "sub.example.eth", Owner: friend, Resolver: resolver})
+receipts, err = c.Execute(ctx, signer, subname.Plan)
 n, err := v2c.Name(ctx, "example.eth")
-tx, err = n.GrantRoles(opts, v2.NewRoles(v2.RoleSetResolver), delegate)
-receipts, err := v2c.CreateSubname(ctx, opts, v2.SubnameParams{Name: "sub.example.eth", Owner: friend, Resolver: resolver}, nil)
-tx, err = n.Transfer(ctx, opts, newOwner)
+transfer, err := n.Transfer(ctx, newOwner)
 ```
 
-Registration and renewal are paid in ERC-20 (USDC or DAI on mainnet). `Register` checks the commitment window, availability, allowance and balance before sending and returns typed errors (`errors.Is(err, v2.ErrInsufficientAllowance)`, `errors.As(err, &v2.CommitmentTooNewError{})`, …). Every write has a `Build*` twin returning an `ens.Call` for multisigs or offline signing.
+Registration and renewal are paid in ERC-20 (USDC or DAI on mainnet). `CheckRegister` checks the commitment window, availability, allowance and balance and returns typed errors (`errors.Is(err, v2.ErrInsufficientAllowance)`, `errors.As(err, &v2.CommitmentTooNewError{})`, …); a revert at `Send`'s gas estimate decodes to the same types. A `Call` can also go to a multisig, a batcher or an offline signer, and `Send` takes `ens.WithNonce`, `ens.WithGasLimit`, `ens.WithGasFees` and `ens.WithGasPrice`.
+
+Behind a load-balanced RPC endpoint a node can be a block behind the one that mined your last transaction, and so report an approval or commitment as missing. `ens.WithReadYourWrites(retries, interval)` on `NewClient` retries a reverting gas estimate and the failed pre-flight checks that such a node explains. It is off by default: without it the library never sleeps.
 
 Primary names are still stored by the v1 reverse registrars:
 
 ```go
 rr, err := v1.NewClient(c).ReverseRegistrar()
-tx, err := rr.SetName(opts, "example.eth")
+tx, err := rr.SetName(opts, "example.eth") // opts is a *bind.TransactOpts: the v1 package still signs for itself
 ```
 
 ## Other chains

@@ -18,7 +18,6 @@ import (
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/ethregistrar"
 	"github.com/ensdomains/go-ens/v5/internal/abiutil"
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/crypto"
@@ -328,79 +327,36 @@ func (r *Registrar) CommitmentWindow(ctx context.Context, commitment common.Hash
 	return at.Add(c.MinCommitmentAge), at.Add(c.MaxCommitmentAge), nil
 }
 
-// Commitment visibility. On a load-balanced RPC the node that answers a read
-// can be a block or two behind the one that returned the commit receipt, so a
-// commitment that exists can read as missing for a few seconds.
-var (
-	commitmentPollInterval = 2 * time.Second
-	// commitmentVisibilityTimeout bounds how long WaitForCommitment waits
-	// for a missing commitment to appear.
-	commitmentVisibilityTimeout = time.Minute
-	// registerVisibilityRetries is how many extra reads Register makes
-	// before reporting ErrNoCommitment.
-	registerVisibilityRetries = 2
-	// registerClockLagTolerance is how far before the commitment's
-	// valid-from time a block time may read and still be treated as a
-	// lagging node: Register re-reads it for up to this long instead of
-	// returning CommitmentTooNewError. WaitForCommitment can return as soon
-	// as one node's head passes valid-from while the node that answers
-	// Register is a block or two behind.
-	registerClockLagTolerance = 30 * time.Second
-)
+// isNoCommitment reports a missing commitment, which a node that has not
+// yet seen the commit transaction also reports.
+func isNoCommitment(err error) bool { return errors.Is(err, ErrNoCommitment) }
 
-// registerTime reads the block time for Register's commitment-age check. A
-// time at most registerClockLagTolerance before from is re-read every
-// commitmentPollInterval, for up to registerClockLagTolerance, until it
-// reaches from; an earlier time is returned at once.
-func (r *Registrar) registerTime(ctx context.Context, from time.Time) (time.Time, error) {
-	deadline := time.Now().Add(registerClockLagTolerance)
-	for {
-		now, err := r.chainTime(ctx)
-		if err != nil || !now.Before(from) || from.Sub(now) > registerClockLagTolerance || time.Now().After(deadline) {
-			return now, err
-		}
-		select {
-		case <-ctx.Done():
-			return time.Time{}, ctx.Err()
-		case <-time.After(commitmentPollInterval):
-		}
+// commitmentWindow is CommitmentWindow that returns ErrNoCommitment for a
+// commitment that does not exist.
+func (r *Registrar) commitmentWindow(ctx context.Context, commitment common.Hash) (time.Time, time.Time, error) {
+	from, to, err := r.CommitmentWindow(ctx, commitment)
+	if err == nil && from.IsZero() {
+		err = ErrNoCommitment
 	}
-}
-
-// commitmentWindow reads the commitment window, re-reading up to retries
-// more times (commitmentPollInterval apart) while the commitment is missing.
-func (r *Registrar) commitmentWindow(ctx context.Context, commitment common.Hash, retries int) (time.Time, time.Time, error) {
-	for attempt := 0; ; attempt++ {
-		from, to, err := r.CommitmentWindow(ctx, commitment)
-		if err != nil || !from.IsZero() || attempt >= retries {
-			return from, to, err
-		}
-		select {
-		case <-ctx.Done():
-			return time.Time{}, time.Time{}, ctx.Err()
-		case <-time.After(commitmentPollInterval):
-		}
-	}
+	return from, to, err
 }
 
 // WaitForCommitment blocks until the commitment is old enough to register
-// against, polling the chain's head timestamp. A commitment that is not
-// visible yet (RPC lag after the commit receipt) is polled for up to a
-// minute before WaitForCommitment returns ErrNoCommitment; it returns
-// ErrCommitmentExpired once the window has passed. A commitment that was
-// never made, or was already consumed by register, also takes that minute
-// to report; give ctx a shorter deadline to fail sooner.
+// against, polling the chain's head timestamp. It returns ErrNoCommitment
+// for a commitment that was never made or was already consumed by register,
+// and ErrCommitmentExpired once the window has passed.
 func (r *Registrar) WaitForCommitment(ctx context.Context, commitment common.Hash) error {
-	retries := int(commitmentVisibilityTimeout / commitmentPollInterval)
-	from, to, err := r.commitmentWindow(ctx, commitment, retries)
+	var from, to time.Time
+	err := r.client.ens.RetryStale(ctx, func() error {
+		var err error
+		from, to, err = r.commitmentWindow(ctx, commitment)
+		return err
+	}, isNoCommitment)
 	if err != nil {
 		return err
 	}
-	if from.IsZero() {
-		return ErrNoCommitment
-	}
 	for {
-		now, err := r.chainTime(ctx)
+		now, err := r.client.ens.ChainTime(ctx)
 		if err != nil {
 			return err
 		}
@@ -410,29 +366,16 @@ func (r *Registrar) WaitForCommitment(ctx context.Context, commitment common.Has
 		if !now.Before(from) {
 			return nil
 		}
-		wait := from.Sub(now)
-		if wait > 5*time.Second {
-			wait = 5 * time.Second
-		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(wait):
+		case <-time.After(min(from.Sub(now), 5*time.Second)):
 		}
 	}
 }
 
-// chainTime returns the latest block timestamp.
-func (r *Registrar) chainTime(ctx context.Context) (time.Time, error) {
-	h, err := r.client.Backend().HeaderByNumber(ctx, nil)
-	if err != nil {
-		return time.Time{}, err
-	}
-	return time.Unix(int64(h.Time), 0).UTC(), nil
-}
-
-// BuildCommit packs commit(hash) and returns the hash.
-func (r *Registrar) BuildCommit(c Commitment) (ens.Call, common.Hash, error) {
+// Commit packs commit(hash) and returns the hash.
+func (r *Registrar) Commit(c Commitment) (ens.Call, common.Hash, error) {
 	h, err := c.Hash()
 	if err != nil {
 		return ens.Call{}, common.Hash{}, err
@@ -440,94 +383,73 @@ func (r *Registrar) BuildCommit(c Commitment) (ens.Call, common.Hash, error) {
 	return r.call(registrarBinding.PackCommit(h)), h, nil
 }
 
-// Commit sends the commitment. An unexpired identical commitment makes the
-// registrar revert with *UnexpiredCommitmentExistsError; use a new secret.
-func (r *Registrar) Commit(opts *bind.TransactOpts, c Commitment) (*types.Transaction, common.Hash, error) {
-	call, h, err := r.BuildCommit(c)
-	if err != nil {
-		return nil, common.Hash{}, err
-	}
-	tx, err := r.client.send(opts, call)
-	return tx, h, err
-}
-
-// BuildRegister packs register(...) without any pre-flight.
-func (r *Registrar) BuildRegister(p RegistrationParams) (ens.Call, error) {
+// Register packs register(...). CheckRegister is its pre-flight.
+func (r *Registrar) Register(p RegistrationParams) (ens.Call, error) {
 	label, err := ens.Normalize(p.Label)
 	if err != nil {
 		return ens.Call{}, err
 	}
-	data, err := registrarBinding.TryPackRegister(label, p.Owner, p.Secret, p.Subregistry, p.Resolver, durationSeconds(p.Duration), r.client.paymentToken(p.PaymentToken), p.Referrer)
+	token := r.client.paymentToken(p.PaymentToken)
+	data, err := registrarBinding.TryPackRegister(label, p.Owner, p.Secret, p.Subregistry, p.Resolver, durationSeconds(p.Duration), token, p.Referrer)
 	if err != nil {
 		return ens.Call{}, err
 	}
-	return r.call(data), nil
+	return r.client.paidCall(r.addr, data, token), nil
 }
 
-// Register completes a registration. Before sending it checks, and returns
-// typed errors for, a zero owner, a short duration, the commitment window
-// (a missing commitment is re-read twice, two seconds apart, to ride out
-// RPC lag),
-// availability, an ETH value on opts, and the ERC-20 allowance and balance
-// of opts.From. It never approves on the caller's behalf: see
-// Client.ApprovePayment.
-func (r *Registrar) Register(ctx context.Context, opts *bind.TransactOpts, p RegistrationParams) (*types.Transaction, error) {
-	if opts == nil {
-		return nil, errors.New("v2: nil transact opts")
-	}
-	if opts.Value != nil && opts.Value.Sign() != 0 {
-		return nil, ErrValueNotAllowed
-	}
+// CheckRegister checks what register will: the owner, the duration, the
+// commitment window, availability, and payer's ERC-20 balance and allowance
+// for the price. It returns the typed error the registrar would revert
+// with, carrying details the revert does not, such as when a commitment
+// becomes valid.
+func (r *Registrar) CheckRegister(ctx context.Context, payer common.Address, p RegistrationParams) error {
 	if p.Owner == (common.Address{}) {
-		return nil, &InvalidOwnerError{}
+		return &InvalidOwnerError{}
 	}
 	consts, err := r.Constants(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if p.Duration < consts.MinRegisterDuration {
-		return nil, &DurationTooShortError{Duration: p.Duration, Min: consts.MinRegisterDuration}
+		return &DurationTooShortError{Duration: p.Duration, Min: consts.MinRegisterDuration}
 	}
 	h, err := p.Hash()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	from, to, err := r.commitmentWindow(ctx, h, registerVisibilityRetries)
+	return r.client.ens.RetryStale(ctx, func() error { return r.checkRegister(ctx, payer, p, h) }, func(err error) bool {
+		return isNoCommitment(err) || errors.Is(err, ens.ErrCommitmentTooNew) || isPaymentShortfall(err)
+	})
+}
+
+// checkRegister is the part of CheckRegister that depends on chain state.
+func (r *Registrar) checkRegister(ctx context.Context, payer common.Address, p RegistrationParams, commitment common.Hash) error {
+	from, to, err := r.commitmentWindow(ctx, commitment)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if from.IsZero() {
-		return nil, ErrNoCommitment
-	}
-	now, err := r.registerTime(ctx, from)
+	now, err := r.client.ens.ChainTime(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if now.Before(from) {
-		return nil, &CommitmentTooNewError{Commitment: h, ValidFrom: from, BlockTime: now}
+		return &CommitmentTooNewError{Commitment: commitment, ValidFrom: from, BlockTime: now}
 	}
 	if !now.Before(to) {
-		return nil, &CommitmentTooOldError{Commitment: h, ValidTo: to, BlockTime: now}
+		return &CommitmentTooOldError{Commitment: commitment, ValidTo: to, BlockTime: now}
 	}
 	available, err := r.IsAvailable(ctx, p.Label)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if !available {
-		return nil, &NameNotAvailableError{Label: p.Label}
+		return &NameNotAvailableError{Label: p.Label}
 	}
 	price, err := r.RegisterPrice(ctx, p.Label, p.Duration, p.PaymentToken)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if err := r.client.checkPayment(ctx, price.Token, opts.From, r.addr, price.Total()); err != nil {
-		return nil, err
-	}
-	call, err := r.BuildRegister(p)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.sendPaid(ctx, price.Token, func() (*types.Transaction, error) { return r.client.send(opts, call) })
+	return r.client.checkPayment(ctx, price.Token, payer, r.addr, price.Total())
 }
 
 // RegistrationResult is decoded from the NameRegistered event.
@@ -574,31 +496,22 @@ func (r *Registrar) WaitRegistered(ctx context.Context, tx *types.Transaction) (
 
 // Renewer implementation.
 
-// BuildRenew packs renew((label,duration,referrer), token).
-func (r *Registrar) BuildRenew(rd RenewData, token common.Address) (ens.Call, error) {
+// Renew packs renew((label,duration,referrer), token).
+func (r *Registrar) Renew(rd RenewData, token common.Address) (ens.Call, error) {
 	wire, err := rd.wire()
 	if err != nil {
 		return ens.Call{}, err
 	}
-	data, err := registrarBinding.TryPackRenew(ethregistrar.RenewData(wire), r.client.paymentToken(token))
+	token = r.client.paymentToken(token)
+	data, err := registrarBinding.TryPackRenew(ethregistrar.RenewData(wire), token)
 	if err != nil {
 		return ens.Call{}, err
 	}
-	return r.call(data), nil
+	return r.client.paidCall(r.addr, data, token), nil
 }
 
-// Renew extends a v2-registered name. See Client.Renew for state-based
-// routing between this registrar and the v1 renewer.
-func (r *Registrar) Renew(opts *bind.TransactOpts, rd RenewData, token common.Address) (*types.Transaction, error) {
-	c, err := r.BuildRenew(rd, token)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
-// BuildRenewBatch packs renewBatch(rds, token).
-func (r *Registrar) BuildRenewBatch(rds []RenewData, token common.Address) (ens.Call, error) {
+// RenewBatch packs renewBatch(rds, token).
+func (r *Registrar) RenewBatch(rds []RenewData, token common.Address) (ens.Call, error) {
 	wires := make([]ethregistrar.RenewData, 0, len(rds))
 	for _, rd := range rds {
 		w, err := rd.wire()
@@ -607,20 +520,12 @@ func (r *Registrar) BuildRenewBatch(rds []RenewData, token common.Address) (ens.
 		}
 		wires = append(wires, ethregistrar.RenewData(w))
 	}
-	data, err := registrarBinding.TryPackRenewBatch(wires, r.client.paymentToken(token))
+	token = r.client.paymentToken(token)
+	data, err := registrarBinding.TryPackRenewBatch(wires, token)
 	if err != nil {
 		return ens.Call{}, err
 	}
-	return r.call(data), nil
-}
-
-// RenewBatch renews several v2-registered names in one transaction.
-func (r *Registrar) RenewBatch(opts *bind.TransactOpts, rds []RenewData, token common.Address) (*types.Transaction, error) {
-	c, err := r.BuildRenewBatch(rds, token)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
+	return r.client.paidCall(r.addr, data, token), nil
 }
 
 // ParseRenewed finds every NameRenewed event of the registrar in a receipt.

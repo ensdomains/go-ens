@@ -15,7 +15,6 @@ import (
 
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/permissionedregistry"
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 )
@@ -360,8 +359,8 @@ func expiryArg(t time.Time) uint64 {
 	return uint64(t.Unix())
 }
 
-// BuildRegister packs register(label, owner, subregistry, resolver, roles, expiry).
-func (r *Registry) BuildRegister(p RegisterParams) (ens.Call, error) {
+// Register packs register(label, owner, subregistry, resolver, roles, expiry).
+func (r *Registry) Register(p RegisterParams) (ens.Call, error) {
 	label, err := ens.Normalize(p.Label)
 	if err != nil {
 		return ens.Call{}, err
@@ -373,17 +372,8 @@ func (r *Registry) BuildRegister(p RegisterParams) (ens.Call, error) {
 	return r.call(data), nil
 }
 
-// Register sends register(...).
-func (r *Registry) Register(opts *bind.TransactOpts, p RegisterParams) (*types.Transaction, error) {
-	c, err := r.BuildRegister(p)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
-// BuildSetResolver packs setResolver(labelhash, resolver).
-func (r *Registry) BuildSetResolver(label string, resolver common.Address) (ens.Call, error) {
+// SetResolver packs setResolver(labelhash, resolver).
+func (r *Registry) SetResolver(label string, resolver common.Address) (ens.Call, error) {
 	id, err := labelID(label)
 	if err != nil {
 		return ens.Call{}, err
@@ -391,17 +381,8 @@ func (r *Registry) BuildSetResolver(label string, resolver common.Address) (ens.
 	return r.call(registryBinding.PackSetResolver(id, resolver)), nil
 }
 
-// SetResolver sets the resolver of a label. Needs ROLE_SET_RESOLVER.
-func (r *Registry) SetResolver(opts *bind.TransactOpts, label string, resolver common.Address) (*types.Transaction, error) {
-	c, err := r.BuildSetResolver(label, resolver)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
-// BuildSetSubregistry packs setSubregistry(labelhash, registry).
-func (r *Registry) BuildSetSubregistry(label string, sub common.Address) (ens.Call, error) {
+// SetSubregistry packs setSubregistry(labelhash, registry).
+func (r *Registry) SetSubregistry(label string, sub common.Address) (ens.Call, error) {
 	id, err := labelID(label)
 	if err != nil {
 		return ens.Call{}, err
@@ -409,17 +390,8 @@ func (r *Registry) BuildSetSubregistry(label string, sub common.Address) (ens.Ca
 	return r.call(registryBinding.PackSetSubregistry(id, sub)), nil
 }
 
-// SetSubregistry sets the child registry of a label. Needs ROLE_SET_SUBREGISTRY.
-func (r *Registry) SetSubregistry(opts *bind.TransactOpts, label string, sub common.Address) (*types.Transaction, error) {
-	c, err := r.BuildSetSubregistry(label, sub)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
-// BuildSetParent packs setParent(parent, label).
-func (r *Registry) BuildSetParent(parent common.Address, label string) (ens.Call, error) {
+// SetParent packs setParent(parent, label).
+func (r *Registry) SetParent(parent common.Address, label string) (ens.Call, error) {
 	label, err := ens.Normalize(label)
 	if err != nil {
 		return ens.Call{}, err
@@ -427,17 +399,8 @@ func (r *Registry) BuildSetParent(parent common.Address, label string) (ens.Call
 	return r.call(registryBinding.PackSetParent(parent, label)), nil
 }
 
-// SetParent records the registry's canonical parent. Needs root ROLE_SET_PARENT.
-func (r *Registry) SetParent(opts *bind.TransactOpts, parent common.Address, label string) (*types.Transaction, error) {
-	c, err := r.BuildSetParent(parent, label)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
-// BuildRenew packs renew(labelhash, newExpiry). Expiry is absolute.
-func (r *Registry) BuildRenew(label string, newExpiry time.Time) (ens.Call, error) {
+// Renew packs renew(labelhash, newExpiry). Expiry is absolute.
+func (r *Registry) Renew(label string, newExpiry time.Time) (ens.Call, error) {
 	id, err := labelID(label)
 	if err != nil {
 		return ens.Call{}, err
@@ -445,21 +408,8 @@ func (r *Registry) BuildRenew(label string, newExpiry time.Time) (ens.Call, erro
 	return r.call(registryBinding.PackRenew(id, expiryArg(newExpiry))), nil
 }
 
-// Renew sets a new absolute expiry. Needs ROLE_RENEW, which the .eth
-// registrar does not grant to owners: renew .eth names with Client.Renew.
-// In user registries deployed from the 2026-11-17 implementation
-// (contracts-v2 #505) ROLE_RENEW is checked on the registry root only; a
-// token-scoped grant no longer lets a name renew itself.
-func (r *Registry) Renew(opts *bind.TransactOpts, label string, newExpiry time.Time) (*types.Transaction, error) {
-	c, err := r.BuildRenew(label, newExpiry)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
-// BuildUnregister packs unregister(labelhash).
-func (r *Registry) BuildUnregister(label string) (ens.Call, error) {
+// Unregister packs unregister(labelhash).
+func (r *Registry) Unregister(label string) (ens.Call, error) {
 	id, err := labelID(label)
 	if err != nil {
 		return ens.Call{}, err
@@ -467,18 +417,9 @@ func (r *Registry) BuildUnregister(label string) (ens.Call, error) {
 	return r.call(registryBinding.PackUnregister(id)), nil
 }
 
-// Unregister burns a name. Needs ROLE_UNREGISTER.
-func (r *Registry) Unregister(opts *bind.TransactOpts, label string) (*types.Transaction, error) {
-	c, err := r.BuildUnregister(label)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
-// BuildGrantRoles packs grantRoles(labelhash, roles, account). Granting
+// GrantRoles packs grantRoles(labelhash, roles, account). Granting
 // regenerates the token id.
-func (r *Registry) BuildGrantRoles(label string, roles Roles, account common.Address) (ens.Call, error) {
+func (r *Registry) GrantRoles(label string, roles Roles, account common.Address) (ens.Call, error) {
 	id, err := labelID(label)
 	if err != nil {
 		return ens.Call{}, err
@@ -486,18 +427,8 @@ func (r *Registry) BuildGrantRoles(label string, roles Roles, account common.Add
 	return r.call(registryBinding.PackGrantRoles(id, roles.Big(), account)), nil
 }
 
-// GrantRoles grants roles on a label. The caller must hold the admin role
-// of each granted role; only the name owner can hold admin roles.
-func (r *Registry) GrantRoles(opts *bind.TransactOpts, label string, roles Roles, account common.Address) (*types.Transaction, error) {
-	c, err := r.BuildGrantRoles(label, roles, account)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
-// BuildRevokeRoles packs revokeRoles(labelhash, roles, account).
-func (r *Registry) BuildRevokeRoles(label string, roles Roles, account common.Address) (ens.Call, error) {
+// RevokeRoles packs revokeRoles(labelhash, roles, account).
+func (r *Registry) RevokeRoles(label string, roles Roles, account common.Address) (ens.Call, error) {
 	id, err := labelID(label)
 	if err != nil {
 		return ens.Call{}, err
@@ -505,44 +436,19 @@ func (r *Registry) BuildRevokeRoles(label string, roles Roles, account common.Ad
 	return r.call(registryBinding.PackRevokeRoles(id, roles.Big(), account)), nil
 }
 
-// RevokeRoles revokes roles on a label.
-func (r *Registry) RevokeRoles(opts *bind.TransactOpts, label string, roles Roles, account common.Address) (*types.Transaction, error) {
-	c, err := r.BuildRevokeRoles(label, roles, account)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
-// BuildGrantRootRoles packs grantRootRoles(roles, account).
-func (r *Registry) BuildGrantRootRoles(roles Roles, account common.Address) ens.Call {
+// GrantRootRoles packs grantRootRoles(roles, account).
+func (r *Registry) GrantRootRoles(roles Roles, account common.Address) ens.Call {
 	return r.call(registryBinding.PackGrantRootRoles(roles.Big(), account))
 }
 
-// GrantRootRoles grants registry-wide roles.
-func (r *Registry) GrantRootRoles(opts *bind.TransactOpts, roles Roles, account common.Address) (*types.Transaction, error) {
-	return r.client.send(opts, r.BuildGrantRootRoles(roles, account))
-}
-
-// BuildRevokeRootRoles packs revokeRootRoles(roles, account).
-func (r *Registry) BuildRevokeRootRoles(roles Roles, account common.Address) ens.Call {
+// RevokeRootRoles packs revokeRootRoles(roles, account).
+func (r *Registry) RevokeRootRoles(roles Roles, account common.Address) ens.Call {
 	return r.call(registryBinding.PackRevokeRootRoles(roles.Big(), account))
 }
 
-// RevokeRootRoles revokes registry-wide roles.
-func (r *Registry) RevokeRootRoles(opts *bind.TransactOpts, roles Roles, account common.Address) (*types.Transaction, error) {
-	return r.client.send(opts, r.BuildRevokeRootRoles(roles, account))
-}
-
-// BuildSetApprovalForAll packs setApprovalForAll(operator, approved).
-func (r *Registry) BuildSetApprovalForAll(operator common.Address, approved bool) ens.Call {
+// SetApprovalForAll packs setApprovalForAll(operator, approved).
+func (r *Registry) SetApprovalForAll(operator common.Address, approved bool) ens.Call {
 	return r.call(registryBinding.PackSetApprovalForAll(operator, approved))
-}
-
-// SetApprovalForAll grants or revokes an operator over all of the sender's
-// names in this registry. Operators inherit the owner's roles.
-func (r *Registry) SetApprovalForAll(opts *bind.TransactOpts, operator common.Address, approved bool) (*types.Transaction, error) {
-	return r.client.send(opts, r.BuildSetApprovalForAll(operator, approved))
 }
 
 // Transfers.
@@ -564,9 +470,7 @@ type TransferCheck struct {
 	SafeTransferOK     bool // Emancipated, OnlyAssignee and CanTransfer
 }
 
-// CheckTransfer runs the checks safeTransferFrom will apply. It refuses only
-// on the relaxed rule; a registry that still applies the strict one reverts
-// with *TransferUnsafeError, which Transfer decodes.
+// CheckTransfer reads what safeTransferFrom will check.
 func (r *Registry) CheckTransfer(ctx context.Context, label string) (*TransferCheck, error) {
 	st, err := r.State(ctx, label)
 	if err != nil {
@@ -595,56 +499,57 @@ func (r *Registry) CheckTransfer(ctx context.Context, label string) (*TransferCh
 	return chk, nil
 }
 
-// BuildTransfer packs safeTransferFrom(from, to, tokenID, 1, data) for a
-// token id the caller has just fetched.
-func (r *Registry) BuildTransfer(from, to common.Address, tokenID *big.Int, data []byte) ens.Call {
+// TransferToken packs safeTransferFrom(from, to, tokenID, 1, data) for a
+// token id the caller has just fetched. A nil data is sent as empty.
+func (r *Registry) TransferToken(from, to common.Address, tokenID *big.Int, data []byte) ens.Call {
+	if data == nil {
+		data = []byte{}
+	}
 	return r.call(registryBinding.PackSafeTransferFrom(from, to, tokenID, big.NewInt(1), data))
 }
 
-// Transfer moves a name to another account with safeTransferFrom. It fetches
-// the current token id first and runs CheckTransfer, returning
-// *TransferDisallowedError or *TransferUnsafeError before spending gas. On
-// the mainnet root and .eth registries any other role holder on the name,
-// even one with only the renew role, still makes the contract refuse; that
-// revert decodes to *TransferUnsafeError too, and UnsafeTransfer is the way
-// around it.
-func (r *Registry) Transfer(ctx context.Context, opts *bind.TransactOpts, label string, to common.Address, data []byte) (*types.Transaction, error) {
+// Transfer builds the safeTransferFrom that moves a name to another
+// account. It reads the current token id and runs CheckTransfer, returning
+// *TransferDisallowedError or *TransferUnsafeError for a transfer the
+// registry would refuse. The mainnet root and .eth registries apply a
+// stricter rule than CheckTransfer refuses on: there any other role holder
+// on the name, even one with only the renew role, makes the transaction
+// revert with *TransferUnsafeError, and UnsafeTransfer is the way around it.
+func (r *Registry) Transfer(ctx context.Context, label string, to common.Address, data []byte) (ens.Call, error) {
 	chk, err := r.CheckTransfer(ctx, label)
 	if err != nil {
-		return nil, err
+		return ens.Call{}, err
 	}
 	if !chk.CanTransfer {
-		return nil, &TransferDisallowedError{TokenID: chk.TokenID, From: chk.Owner}
+		return ens.Call{}, &TransferDisallowedError{TokenID: chk.TokenID, From: chk.Owner}
 	}
 	if !chk.Emancipated {
-		return nil, &TransferUnsafeError{Reason: TransferUnsafeNotEmancipated, TokenID: chk.TokenID, From: chk.Owner}
+		return ens.Call{}, &TransferUnsafeError{Reason: TransferUnsafeNotEmancipated, TokenID: chk.TokenID, From: chk.Owner}
 	}
 	if !chk.OnlyAssignee {
-		return nil, &TransferUnsafeError{Reason: TransferUnsafeMultipleAssignees, TokenID: chk.TokenID, From: chk.Owner}
+		return ens.Call{}, &TransferUnsafeError{Reason: TransferUnsafeMultipleAssignees, TokenID: chk.TokenID, From: chk.Owner}
 	}
+	return r.TransferToken(chk.Owner, to, chk.TokenID, data), nil
+}
+
+// UnsafeTransferToken packs unsafeTransfer(to, tokenID, data). A nil data is
+// sent as empty.
+func (r *Registry) UnsafeTransferToken(to common.Address, tokenID *big.Int, data []byte) ens.Call {
 	if data == nil {
 		data = []byte{}
 	}
-	return r.client.send(opts, r.BuildTransfer(chk.Owner, to, chk.TokenID, data))
-}
-
-// BuildUnsafeTransfer packs unsafeTransfer(to, tokenID, data).
-func (r *Registry) BuildUnsafeTransfer(to common.Address, tokenID *big.Int, data []byte) ens.Call {
 	return r.call(registryBinding.PackUnsafeTransfer(to, tokenID, data))
 }
 
-// UnsafeTransfer moves a name without the emancipation and sole-assignee
-// checks. Roles move with the token, but other accounts keep any roles they
-// were granted on the name.
-func (r *Registry) UnsafeTransfer(ctx context.Context, opts *bind.TransactOpts, label string, to common.Address, data []byte) (*types.Transaction, error) {
+// UnsafeTransfer builds the unsafeTransfer that moves a name without the
+// emancipation and sole-assignee checks. Roles move with the token, but
+// other accounts keep any roles they were granted on the name.
+func (r *Registry) UnsafeTransfer(ctx context.Context, label string, to common.Address, data []byte) (ens.Call, error) {
 	tokenID, err := r.TokenID(ctx, label)
 	if err != nil {
-		return nil, err
+		return ens.Call{}, err
 	}
-	if data == nil {
-		data = []byte{}
-	}
-	return r.client.send(opts, r.BuildUnsafeTransfer(to, tokenID, data))
+	return r.UnsafeTransferToken(to, tokenID, data), nil
 }
 
 // Events.
