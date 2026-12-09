@@ -357,6 +357,11 @@ func (n *Name) ResolverFamily() ResolverFamily { return n.family }
 // Wrapped reports whether the v1 NameWrapper holds the name.
 func (n *Name) Wrapped() bool { return n.wrapped }
 
+// Fuses returns the NameWrapper fuses burned on a wrapped name, and zero
+// for any other. A burned fuse makes the wrapper refuse the operation it
+// names with ErrFuseBurned.
+func (n *Name) Fuses() Fuses { return Fuses(n.fuses) }
+
 // Locked reports a wrapped name that can no longer be unwrapped.
 func (n *Name) Locked() bool { return n.wrapped && n.fuses.Has(legacy.FuseCannotUnwrap) }
 
@@ -499,8 +504,8 @@ func (n *Name) UnsafeTransfer(ctx context.Context, to common.Address) (Plan, err
 //
 // On v2 the plan deploys and attaches a registry for the name when it has
 // none, then registers the label; see registry.Client.PlanCreateSubname. A
-// wrapped name creates a wrapped subname. An unwrapped v1 name creates the
-// subnode for from, sets its resolver and hands it to owner.
+// wrapped name creates a wrapped subname. An unwrapped v1 name sets the
+// subnode's owner and resolver in one transaction.
 func (n *Name) CreateSubname(ctx context.Context, from common.Address, label string, owner, resolver common.Address) (Plan, error) {
 	label, err := names.Normalize(label)
 	if err != nil {
@@ -528,19 +533,7 @@ func (n *Name) CreateSubname(ctx context.Context, from common.Address, label str
 		if err != nil {
 			return Plan{}, err
 		}
-		if resolver == (common.Address{}) {
-			plan.Add(StepRegister, v1.SetSubnodeOwner(n.node, labelHash, owner))
-			return plan, nil
-		}
-		subnode, err := names.NameHash(sub)
-		if err != nil {
-			return Plan{}, err
-		}
-		plan.Add(StepRegister, v1.SetSubnodeOwner(n.node, labelHash, from))
-		plan.Add(StepSetResolver, v1.SetResolver(subnode, resolver))
-		if owner != from {
-			plan.Add(StepTransfer, v1.SetOwner(subnode, owner))
-		}
+		plan.Add(StepRegister, v1.SetSubnodeRecord(n.node, labelHash, owner, resolver))
 		return plan, nil
 	case StateAvailable, StateGrace:
 	}
@@ -581,3 +574,24 @@ func (c *Client) SetDefaultPrimaryName(name string) (Call, error) {
 	}
 	return legacy.New(&c.conn).SetDefaultPrimaryName(normal), nil
 }
+
+// Fuses is the NameWrapper's fuse bitmap of a wrapped v1 name.
+type Fuses uint32
+
+// NameWrapper fuses. The first seven can be burned by the name's owner once
+// FuseCannotUnwrap is; the last three are set by the parent or the wrapper.
+const (
+	FuseCannotUnwrap          = Fuses(legacy.FuseCannotUnwrap)
+	FuseCannotBurnFuses       = Fuses(legacy.FuseCannotBurnFuses)
+	FuseCannotTransfer        = Fuses(legacy.FuseCannotTransfer)
+	FuseCannotSetResolver     = Fuses(legacy.FuseCannotSetResolver)
+	FuseCannotSetTTL          = Fuses(legacy.FuseCannotSetTTL)
+	FuseCannotCreateSubdomain = Fuses(legacy.FuseCannotCreateSubdomain)
+	FuseCannotApprove         = Fuses(legacy.FuseCannotApprove)
+	FuseParentCannotControl   = Fuses(legacy.FuseParentCannotControl)
+	FuseIsDotETH              = Fuses(legacy.FuseIsDotETH)
+	FuseCanExtendExpiry       = Fuses(legacy.FuseCanExtendExpiry)
+)
+
+// Has reports whether every fuse in f is burned.
+func (b Fuses) Has(f Fuses) bool { return b&f == f }

@@ -11,7 +11,6 @@ import (
 	"crypto/ecdsa"
 	"errors"
 	"fmt"
-	"math/big"
 	"time"
 
 	ens "github.com/ensdomains/go-ens/v5"
@@ -76,7 +75,7 @@ func ExampleName_SetText() {
 	var (
 		c       *ens.Client       // from ens.NewClient
 		key     *ecdsa.PrivateKey // the name's manager
-		chainID = big.NewInt(1)
+		chainID = ens.ChainIDMainnet
 	)
 	signer := ens.NewKeySigner(chainID, key)
 

@@ -68,6 +68,8 @@ Fixed:
 - `PermissionedResolver.SetRecords` packs text keys and coin types in ascending order, so the same record set always produces the same calldata, and refuses a set that gives the coin type 60 address twice. Both resolvers' `Multicall` refuse an item for another contract or with value; `PublicResolverV2.SetMultiAddr` checks EVM address length.
 - `Registrar.WaitForCommitment` reads the head clock on a client pinned to a block, where it could not finish. `Client.Owner` reads at one block and honours `WithReadYourWrites`. A zlib ABI record over 1 MiB is an error, not a truncated string. `names.EVMCoinType(0)` and a DNS name with bytes after its terminator are errors. An event duration over 292 years is capped instead of wrapping negative.
 - Removed four sentinels nothing returned: `ens.ErrNotENSv2`, `registrar.ErrRegistrationClosed`, `registry.ErrNoSubregistry`, `resolver.ErrResolverFamily`.
+- `Client.Execute` takes the `Send` options: fees apply to every step and `WithNonce` gives the first step's nonce. `Name.CreateSubname` under an unwrapped v1 name is one `setSubnodeRecord` transaction; it was up to three, with the sender owning the subname in between.
+- `NewKeySigner` takes the chain ID as `uint64`, as `Client.ChainID` returns it. `Name.Fuses` reports the fuses of a wrapped name (`ens.Fuses`, `FuseCannotTransfer`, …). `registry.RootResource` is a function, so no caller can change the value. `registrar.Constants` no longer holds the price oracle, which the registrar's owner can replace: read `Registrar.OracleAddress`.
 
 Development:
 

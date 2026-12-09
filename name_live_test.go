@@ -67,6 +67,7 @@ func probeRouting(t *testing.T, c *ens.Client, samples []string) map[ens.NameSta
 			t.Logf("%s at block %s: %s owner=%s manager=%s resolver=%s (%s) wrapped=%v locked=%v expiry=%s",
 				n, n.Block(), n.State(), n.Owner().Hex(), n.Manager().Hex(), n.Resolver().Hex(), n.ResolverFamily(), n.Wrapped(), n.Locked(), n.Expiry().Format(time.DateOnly))
 			states[n.State()]++
+			require.Equal(t, n.Locked(), n.Fuses().Has(ens.FuseCannotUnwrap))
 			pinned := c.At(n.Block())
 			// What must work is decided here, from the snapshot, so that a
 			// regression which refuses every write cannot pass.
@@ -128,7 +129,7 @@ func probeRouting(t *testing.T, c *ens.Client, samples []string) map[ens.NameSta
 			simulate("SetAddress", n.Manager(), call, err, recordRefusal)
 			p, err := n.Transfer(ctx, recipient)
 			plan("Transfer", n.Owner(), p, err, unsupported(held))
-			p, err = n.CreateSubname(ctx, n.Manager(), "go-ens-probe", n.Manager(), common.Address{})
+			p, err = n.CreateSubname(ctx, n.Manager(), "go-ens-probe", n.Manager(), n.Resolver())
 			plan("CreateSubname", n.Manager(), p, err, unsupported(held))
 			p, err = n.Renew(ctx, n.Owner(), 24*time.Hour, common.Address{})
 			if renewable && errors.Is(err, registrar.ErrInsufficientBalance) {

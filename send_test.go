@@ -64,6 +64,31 @@ func TestExecuteNamesTheFailedStep(t *testing.T) {
 	require.Len(t, receipts, 1)
 }
 
+// Execute passes fee options to every step and counts the nonce up from the
+// one given.
+func TestExecuteOptions(t *testing.T) {
+	chain := simchain.New(t)
+	ctx := context.Background()
+	alice := chain.Alice.Signer()
+	var plan ens.Plan
+	plan.Add(ens.StepApprove, ens.NewCall(chain.Bob.Address, nil, big.NewInt(1)))
+	plan.Add(ens.StepRenew, ens.NewCall(chain.Bob.Address, nil, big.NewInt(2)))
+
+	nonce, err := chain.Client.PendingNonceAt(ctx, alice.Address)
+	require.NoError(t, err)
+	feeCap, tip := big.NewInt(50_000_000_000), big.NewInt(2_000_000_000)
+	receipts, err := chain.ENS.Execute(ctx, alice, plan, ens.WithGasFees(feeCap, tip), ens.WithNonce(nonce))
+	require.NoError(t, err)
+	require.Len(t, receipts, 2)
+	for i, receipt := range receipts {
+		tx, _, err := chain.Client.TransactionByHash(ctx, receipt.TxHash)
+		require.NoError(t, err)
+		require.Equal(t, nonce+uint64(i), tx.Nonce())
+		require.Equal(t, feeCap, tx.GasFeeCap())
+		require.Equal(t, tip, tx.GasTipCap())
+	}
+}
+
 // TestClientOptions checks that the HTTP client and redirect cap reach the
 // CCIP-Read options and that gateway URLs switch reads to the
 // resolveWithGateways entry point.

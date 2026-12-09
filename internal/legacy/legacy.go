@@ -181,9 +181,10 @@ func (c *Client) SetOwner(node [32]byte, owner common.Address) chain.Call {
 	return c.call(c.conn.Config.V1.Registry, registryBinding.PackSetOwner(node, owner))
 }
 
-// SetSubnodeOwner packs the registry's setSubnodeOwner(node, label, owner).
-func (c *Client) SetSubnodeOwner(node, labelHash [32]byte, owner common.Address) chain.Call {
-	return c.call(c.conn.Config.V1.Registry, registryBinding.PackSetSubnodeOwner(node, labelHash, owner))
+// SetSubnodeRecord packs the registry's setSubnodeRecord(node, label, owner,
+// resolver, 0): the subnode, its owner and its resolver in one transaction.
+func (c *Client) SetSubnodeRecord(node, labelHash [32]byte, owner, resolver common.Address) chain.Call {
+	return c.call(c.conn.Config.V1.Registry, registryBinding.PackSetSubnodeRecord(node, labelHash, owner, resolver, 0))
 }
 
 // Reclaim packs the BaseRegistrar's reclaim(id, owner), with which the

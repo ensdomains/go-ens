@@ -64,7 +64,7 @@ type Account struct {
 
 // Signer returns the account as a transaction signer.
 func (a Account) Signer() ens.Signer {
-	return ens.NewKeySigner(big.NewInt(ChainID), a.Key)
+	return ens.NewKeySigner(uint64(ChainID), a.Key)
 }
 
 // opts returns transact options for the account.

@@ -11,7 +11,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"math/big"
 	"os"
 	"testing"
 	"time"
@@ -86,7 +85,7 @@ func TestSepoliaWritePath(t *testing.T) {
 	if !open {
 		t.Skip("v2 registration is not enabled on Sepolia yet")
 	}
-	signer := ens.NewKeySigner(big.NewInt(int64(ens.ChainIDSepolia)), key)
+	signer := ens.NewKeySigner(ens.ChainIDSepolia, key)
 	me := signer.Address
 	from := livetest.Sender{T: t, Client: root, Signer: signer}
 	var call ens.Call
@@ -319,7 +318,7 @@ func TestSepoliaRenewReservedV1(t *testing.T) {
 	root := livetest.SepoliaV2(t, livetest.WriteOptions()...)
 	ctx := context.Background()
 	c := root
-	signer := ens.NewKeySigner(big.NewInt(int64(ens.ChainIDSepolia)), key)
+	signer := ens.NewKeySigner(ens.ChainIDSepolia, key)
 	from := livetest.Sender{T: t, Client: root, Signer: signer}
 
 	const label = "bnmig-0091-leg-rn-003-r04" // "ETHRenewerV1 renews active reserved name in both systems"

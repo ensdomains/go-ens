@@ -52,7 +52,7 @@ func TestMainnetWritePath(t *testing.T) {
 	open, err := c.Registrars().RegistrationOpen(ctx)
 	require.NoError(t, err)
 	require.True(t, open, "v2 registration is not open on mainnet")
-	signer := ens.NewKeySigner(big.NewInt(int64(ens.ChainIDMainnet)), key)
+	signer := ens.NewKeySigner(ens.ChainIDMainnet, key)
 	me := signer.Address
 	from := livetest.Sender{T: t, Client: root, Signer: signer}
 	var call ens.Call
@@ -216,7 +216,7 @@ func TestMainnetNameLifecycle(t *testing.T) {
 	root := livetest.Mainnet(t, livetest.WriteOptions()...)
 	ctx := context.Background()
 	c := root
-	signer := ens.NewKeySigner(big.NewInt(int64(ens.ChainIDMainnet)), key)
+	signer := ens.NewKeySigner(ens.ChainIDMainnet, key)
 	me := signer.Address
 	from := livetest.Sender{T: t, Client: root, Signer: signer}
 	var call ens.Call
