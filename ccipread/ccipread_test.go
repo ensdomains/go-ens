@@ -21,7 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ensdomains/go-ens/v5/ccipread"
-	"github.com/ensdomains/go-ens/v5/internal/revert"
+	"github.com/ensdomains/go-ens/v5/internal/revert/reverttest"
 )
 
 // mockRevertErr satisfies the rpc.DataError interface used by
@@ -56,7 +56,7 @@ func (b *loopBackend) CodeAt(_ context.Context, _ common.Address, _ *big.Int) ([
 func buildOffchainLookupRevert(t *testing.T, sender common.Address, urls []string) string {
 	t.Helper()
 	callback := [4]byte{0xaa, 0xbb, 0xcc, 0xdd}
-	data, err := revert.Encode("OffchainLookup(address,string[],bytes,bytes4,bytes)", sender, urls, []byte{0x01, 0x02}, callback, []byte{0x03, 0x04})
+	data, err := reverttest.Encode("OffchainLookup(address,string[],bytes,bytes4,bytes)", sender, urls, []byte{0x01, 0x02}, callback, []byte{0x03, 0x04})
 	require.NoError(t, err)
 	return "0x" + hex.EncodeToString(data)
 }

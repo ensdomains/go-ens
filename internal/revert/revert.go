@@ -5,8 +5,8 @@
 //     http://www.apache.org/licenses/LICENSE-2.0
 
 // Package revert extracts EVM revert payloads from go-ethereum RPC errors and
-// decodes them into typed Go errors through a selector-keyed registry that
-// the ens, v1 and v2 packages populate at init.
+// decodes them into typed Go errors through a selector-keyed table built
+// from the generated bindings' typed error decoders.
 package revert
 
 import (
@@ -17,7 +17,7 @@ import (
 	"strings"
 
 	"github.com/ensdomains/go-ens/v5/internal/abiutil"
-	"github.com/ethereum/go-ethereum/accounts/abi"
+	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
 )
 
@@ -29,7 +29,7 @@ func Data(err error) ([]byte, bool) {
 	if err == nil {
 		return nil, false
 	}
-	type dataError interface{ ErrorData() any }
+	type dataError interface{ ErrorData() any } // audit:any go-ethereum rpc.DataError
 	var de dataError
 	if !errors.As(err, &de) {
 		return nil, false
@@ -62,7 +62,7 @@ func IsRevert(err error) bool {
 	return strings.Contains(strings.ToLower(err.Error()), "execution reverted")
 }
 
-func normalize(v any) ([]byte, bool) {
+func normalize(v any) ([]byte, bool) { // audit:any the JSON-RPC error data field
 	switch d := v.(type) {
 	case string:
 		raw, err := hex.DecodeString(strings.TrimPrefix(d, "0x"))
@@ -84,65 +84,40 @@ func Selector(sig string) [4]byte {
 	return s
 }
 
-// Encode returns the revert payload selector(sig) || abi.encode(args) for a
-// canonical error signature such as "HttpError(uint16,string)". It is the
-// inverse of TranslateData and is mainly useful for building test fixtures.
-func Encode(sig string, args ...any) ([]byte, error) {
-	fields, err := parseArgs(sig)
-	if err != nil {
-		return nil, fmt.Errorf("revert: encode %q: %w", sig, err)
-	}
-	body, err := fields.Pack(args...)
-	if err != nil {
-		return nil, fmt.Errorf("revert: encode %q: %w", sig, err)
-	}
-	sel := Selector(sig)
-	return append(sel[:], body...), nil
-}
-
-// Builder turns the ABI-decoded arguments of a custom error into a Go error.
-type Builder func(args []any) error
-
-type entry struct {
-	sig   string
-	args  abi.Arguments
-	build Builder
-}
-
-// Decoder maps custom-error selectors to builders.
+// Decoder maps custom-error selectors to functions that decode the
+// ABI-encoded arguments into a Go error.
 type Decoder struct {
-	entries map[[4]byte]entry
+	entries map[[4]byte]decodeFunc
 }
 
-// NewDecoder returns an empty decoder.
+// decodeFunc turns a custom error's ABI-encoded arguments into the Go error
+// it stands for. err is set when the arguments do not decode.
+type decodeFunc func(args []byte) (reverted error, err error)
+
+// NewDecoder returns a decoder that knows only Error(string), Panic(uint256)
+// and the empty revert.
 func NewDecoder() *Decoder {
-	return &Decoder{entries: map[[4]byte]entry{}}
+	return &Decoder{entries: map[[4]byte]decodeFunc{}}
 }
 
-// Register adds a custom error by canonical signature, for example
-// "CommitmentTooNew(bytes32,uint64,uint64)". It panics on a malformed
-// signature, which is a programming error.
-func (d *Decoder) Register(sig string, build Builder) *Decoder {
-	args, err := parseArgs(sig)
-	if err != nil {
-		panic(fmt.Sprintf("revert: register %q: %v", sig, err))
+// Add registers a custom error from a generated binding: id is its ErrorID,
+// unpack its Unpack…Error method and build maps the decoded struct to the
+// error callers see.
+func Add[T any](d *Decoder, id common.Hash, unpack func(args []byte) (*T, error), build func(*T) error) {
+	d.entries[[4]byte(id[:4])] = func(args []byte) (error, error) {
+		decoded, err := unpack(args)
+		if err != nil {
+			return nil, err
+		}
+		return build(decoded), nil
 	}
-	d.entries[Selector(sig)] = entry{sig: sig, args: args, build: build}
-	return d
 }
 
-// Merge copies every entry of the given decoders into d. Later decoders win
-// on selector collisions.
-func (d *Decoder) Merge(others ...*Decoder) *Decoder {
-	for _, o := range others {
-		if o == nil {
-			continue
-		}
-		for sel, e := range o.entries {
-			d.entries[sel] = e
-		}
-	}
-	return d
+// AddNamed registers a custom error by canonical signature, for example
+// "ERC1967NonPayable()", without decoding its arguments: build receives them
+// ABI-encoded. It is for errors that are only reported by name.
+func (d *Decoder) AddNamed(sig string, build func(args []byte) error) {
+	d.entries[Selector(sig)] = func(args []byte) (error, error) { return build(args), nil }
 }
 
 // Translate decodes err if it carries a revert payload the decoder
@@ -164,7 +139,7 @@ func (d *Decoder) Translate(err error) error {
 }
 
 // TranslateData decodes a raw revert payload. The boolean is false when the
-// payload is non-empty but the selector is unknown; the returned error is
+// selector is unknown or its arguments do not decode; the returned error is
 // then an *UnknownRevertError the caller may still use.
 func (d *Decoder) TranslateData(data []byte) (error, bool) {
 	if len(data) == 0 {
@@ -173,8 +148,7 @@ func (d *Decoder) TranslateData(data []byte) (error, bool) {
 	if len(data) < 4 {
 		return &UnknownRevertError{Data: data}, false
 	}
-	var sel [4]byte
-	copy(sel[:], data[:4])
+	sel := [4]byte(data[:4])
 	body := data[4:]
 	switch sel {
 	case selError:
@@ -190,12 +164,10 @@ func (d *Decoder) TranslateData(data []byte) (error, bool) {
 			}
 		}
 	}
-	if e, ok := d.entries[sel]; ok {
-		vals, err := e.args.Unpack(body)
-		if err != nil {
-			return &UnknownRevertError{Data: data, Selector: sel}, false
+	if decode, ok := d.entries[sel]; ok {
+		if reverted, err := decode(body); err == nil {
+			return reverted, true
 		}
-		return e.build(vals), true
 	}
 	return &UnknownRevertError{Data: data, Selector: sel}, false
 }
@@ -206,28 +178,6 @@ var (
 	argsString  = abiutil.Args("string")
 	argsUint256 = abiutil.Args("uint256")
 )
-
-// parseArgs builds abi.Arguments from the parameter list of a canonical
-// signature. Tuples are not supported; no ENS custom error uses them.
-func parseArgs(sig string) (abi.Arguments, error) {
-	open := strings.IndexByte(sig, '(')
-	if open < 0 || !strings.HasSuffix(sig, ")") {
-		return nil, errors.New("not a canonical signature")
-	}
-	list := sig[open+1 : len(sig)-1]
-	if list == "" {
-		return abi.Arguments{}, nil
-	}
-	var args abi.Arguments
-	for _, t := range strings.Split(list, ",") {
-		typ, err := abi.NewType(strings.TrimSpace(t), "", nil)
-		if err != nil {
-			return nil, err
-		}
-		args = append(args, abi.Argument{Type: typ})
-	}
-	return args, nil
-}
 
 // StringRevertError is a revert carrying Error(string).
 type StringRevertError struct{ Reason string }

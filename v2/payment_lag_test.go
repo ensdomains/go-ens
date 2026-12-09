@@ -16,7 +16,7 @@ import (
 	"time"
 
 	ens "github.com/ensdomains/go-ens/v5"
-	"github.com/ensdomains/go-ens/v5/internal/revert"
+	"github.com/ensdomains/go-ens/v5/internal/revert/reverttest"
 	"github.com/ensdomains/go-ens/v5/internal/simchain"
 	v2 "github.com/ensdomains/go-ens/v5/v2"
 	"github.com/ethereum/go-ethereum"
@@ -49,7 +49,7 @@ func (l *paymentLagBackend) CallContract(ctx context.Context, msg ethereum.CallM
 func (l *paymentLagBackend) EstimateGas(ctx context.Context, msg ethereum.CallMsg) (uint64, error) {
 	if l.failEstimate.Load() > 0 {
 		l.failEstimate.Add(-1)
-		data, err := revert.Encode("ERC20InsufficientAllowance(address,uint256,uint256)", l.spender, big.NewInt(0), big.NewInt(1))
+		data, err := reverttest.Encode("ERC20InsufficientAllowance(address,uint256,uint256)", l.spender, big.NewInt(0), big.NewInt(1))
 		if err != nil {
 			return 0, err
 		}
