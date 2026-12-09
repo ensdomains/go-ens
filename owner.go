@@ -13,11 +13,15 @@ import (
 )
 
 // Owner returns the owner of a name, whichever contracts hold it; see
-// Name.Owner. It is the zero address for a name nobody holds.
+// Name.Owner. It is the zero address for a name nobody holds. It reads who
+// holds the name and nothing about its resolver.
 func (c *Client) Owner(ctx context.Context, name string) (common.Address, error) {
-	n, err := c.Name(ctx, name)
+	n, err := c.newName(name)
 	if err != nil {
 		return common.Address{}, err
 	}
-	return n.Owner(), nil
+	if err := n.loadOwnership(ctx); err != nil {
+		return common.Address{}, err
+	}
+	return n.owner, nil
 }

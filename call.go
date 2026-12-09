@@ -180,10 +180,11 @@ func (c *Client) RetryStale(ctx context.Context, fn func() error, stale func(err
 	return c.conn.Lag.Retry(ctx, fn, stale)
 }
 
-// Simulate executes the call with eth_call from the given sender and
-// returns the raw result, decoding reverts into typed errors.
+// Simulate executes the call with eth_call from the given sender, at the
+// client's block, and returns the raw result, decoding reverts into typed
+// errors.
 func (c *Client) Simulate(ctx context.Context, from common.Address, call Call) ([]byte, error) {
-	out, err := c.conn.Backend.CallContract(ctx, call.CallMsg(from), nil)
+	out, err := c.conn.Backend.CallContract(ctx, call.CallMsg(from), c.conn.Block)
 	if err != nil {
 		return nil, call.Decode(err)
 	}
