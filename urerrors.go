@@ -8,9 +8,12 @@ package ens
 
 import (
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"math/big"
+	"strings"
 
+	"github.com/ensdomains/go-ens/v5/internal/bindings/v2/compositeresolver"
 	"github.com/ensdomains/go-ens/v5/internal/bindings/v2/universalresolver"
 	"github.com/ensdomains/go-ens/v5/internal/legacy"
 	"github.com/ensdomains/go-ens/v5/internal/revert"
@@ -66,6 +69,10 @@ type ResolverRevertError struct {
 }
 
 func (e *ResolverRevertError) Error() string {
+	var unknown *UnknownRevertError
+	if inner := e.Inner(); inner != nil && !errors.As(inner, &unknown) {
+		return "ens: resolver reverted: " + strings.TrimPrefix(inner.Error(), "ens: ")
+	}
 	return fmt.Sprintf("ens: resolver reverted: 0x%s", hex.EncodeToString(e.Data))
 }
 
@@ -285,8 +292,35 @@ func buildURDecoder() *revert.Decoder {
 		func(*universalresolver.UniversalResolverV2InvalidOffchainLookup) error {
 			return &InvalidOffchainLookupError{}
 		})
+
+	// The mirror resolvers (ENSV1Resolver, ENSV2Resolver, DNSTLDResolver)
+	// answer with UnreachableName for a name the system they mirror does
+	// not have.
+	mirror := compositeresolver.NewCompositeResolver()
+	revert.Add(d, compositeresolver.CompositeResolverUnreachableNameErrorID(), mirror.UnpackUnreachableNameError,
+		func(e *compositeresolver.CompositeResolverUnreachableName) error {
+			return &UnreachableNameError{DNSName: e.Name}
+		})
 	return d
 }
+
+// UnreachableNameError corresponds to UnreachableName(bytes): a mirror
+// resolver was asked for a name the registry or DNS zone it mirrors does not
+// have. It unwraps to ErrUnregistered.
+type UnreachableNameError struct {
+	// DNSName is the name in DNS wire format, as the resolver reported it.
+	DNSName []byte
+}
+
+func (e *UnreachableNameError) Error() string {
+	if name, err := names.DNSDecode(e.DNSName); err == nil {
+		return fmt.Sprintf("ens: name %q is not reachable through its parent's resolver", name)
+	}
+	return fmt.Sprintf("ens: name 0x%x is not reachable through its parent's resolver", e.DNSName)
+}
+
+// Unwrap returns ErrUnregistered.
+func (e *UnreachableNameError) Unwrap() error { return ErrUnregistered }
 
 // allDecoder decodes the custom errors of every contract the module binds.
 var allDecoder = func() *revert.Decoder {
