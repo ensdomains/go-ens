@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"math/big"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -86,6 +87,7 @@ func WithMaxHops(n int) Option {
 // WithGatewayURLs overrides the batch gateway URLs the Universal Resolver
 // uses, routing reads through resolveWithGateways and reverseWithGateways.
 func WithGatewayURLs(urls []string) Option {
+	urls = slices.Clone(urls)
 	return func(o *clientOptions) { o.gateways = urls }
 }
 

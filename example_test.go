@@ -135,8 +135,9 @@ func ExampleName_Renew() {
 func ExampleClient_Registrars() {
 	ctx := context.Background()
 	var (
-		c      *ens.Client // from ens.NewClient
-		signer ens.Signer  // from ens.NewKeySigner
+		backend ens.Backend // the one given to ens.NewClient
+		c       *ens.Client // from ens.NewClient
+		signer  ens.Signer  // from ens.NewKeySigner
 	)
 	reg := c.Registrars().ETHRegistrar()
 
@@ -151,7 +152,11 @@ func ExampleClient_Registrars() {
 	if err != nil {
 		panic(err)
 	}
-	if _, err := c.Execute(ctx, signer, ens.Plan{Steps: []ens.Step{{Kind: "commit", Call: commit}}}); err != nil {
+	tx, err := c.Send(ctx, signer, commit)
+	if err != nil {
+		panic(err)
+	}
+	if _, err := ens.WaitMinedOK(ctx, backend, tx); err != nil {
 		panic(err)
 	}
 	if err := reg.WaitForCommitment(ctx, hash); err != nil {

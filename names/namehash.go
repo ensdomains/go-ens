@@ -38,14 +38,25 @@ func Normalize(input string) (string, error) {
 // LabelHash returns the keccak256 hash of one normalised label. A label
 // holds no dot: use NameHash for a name.
 func LabelHash(label string) ([32]byte, error) {
-	normal, err := Normalize(label)
+	normal, err := NormalizeLabel(label)
 	if err != nil {
 		return [32]byte{}, err
 	}
-	if strings.Contains(normal, ".") {
-		return [32]byte{}, fmt.Errorf("%w: %q", ErrNotLabel, label)
-	}
 	return keccak(([]byte)(normal)), nil
+}
+
+// NormalizeLabel normalises one label and refuses a name: "vitalik", not
+// "vitalik.eth". The contracts hash whatever label they are given, so a
+// name passed as a label would silently address a different one.
+func NormalizeLabel(label string) (string, error) {
+	normal, err := Normalize(label)
+	if err != nil {
+		return "", err
+	}
+	if strings.Contains(normal, ".") {
+		return "", fmt.Errorf("%w: %q", ErrNotLabel, label)
+	}
+	return normal, nil
 }
 
 // NameHash returns the ENS namehash of a name, which identifies it in the

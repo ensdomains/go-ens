@@ -76,13 +76,13 @@ func (e *ResolverRevertError) Error() string {
 	return fmt.Sprintf("ens: resolver reverted: 0x%s", hex.EncodeToString(e.Data))
 }
 
-// Inner decodes the nested revert payload with the Universal Resolver
-// decoder. It returns nil when the payload is empty.
+// Inner decodes the nested revert payload with the error tables of every
+// contract this module binds. It returns nil when the payload is empty.
 func (e *ResolverRevertError) Inner() error {
 	if len(e.Data) == 0 {
 		return nil
 	}
-	inner, _ := urDecoder.TranslateData(e.Data)
+	inner, _ := allDecoder.TranslateData(e.Data)
 	return inner
 }
 
@@ -195,6 +195,10 @@ type RegistryRevertError struct {
 }
 
 func (e *RegistryRevertError) Error() string {
+	var unknown *UnknownRevertError
+	if inner := e.Inner(); inner != nil && !errors.As(inner, &unknown) {
+		return fmt.Sprintf("ens: registry %s reverted: %s", e.Registry.Hex(), strings.TrimPrefix(inner.Error(), "ens: "))
+	}
 	return fmt.Sprintf("ens: registry %s reverted: 0x%s", e.Registry.Hex(), hex.EncodeToString(e.Data))
 }
 
@@ -203,7 +207,7 @@ func (e *RegistryRevertError) Inner() error {
 	if len(e.Data) == 0 {
 		return nil
 	}
-	inner, _ := urDecoder.TranslateData(e.Data)
+	inner, _ := allDecoder.TranslateData(e.Data)
 	return inner
 }
 
@@ -217,9 +221,6 @@ type InvalidOffchainLookupError struct{}
 func (e *InvalidOffchainLookupError) Error() string {
 	return "ens: resolver produced an invalid OffchainLookup"
 }
-
-// urDecoder decodes the Universal Resolver custom errors.
-var urDecoder = buildURDecoder()
 
 func buildURDecoder() *revert.Decoder {
 	d := revert.NewDecoder()
@@ -336,7 +337,9 @@ var allDecoder = func() *revert.Decoder {
 // binds into a typed error: the Universal Resolver's errors are in this
 // package, the others in packages registry, registrar and resolver. An
 // error that carries no recognised revert payload is returned unchanged.
-func DecodeRevert(err error) error { return registrar.DecodeRevert(allDecoder.Translate(err)) }
+// The payment-token reading of an Error(string) revert is left to
+// registrar.DecodeRevert, which the registrar's own calls use.
+func DecodeRevert(err error) error { return allDecoder.Translate(err) }
 
 // translateURRevert is DecodeRevert under the name the read paths use.
 func translateURRevert(err error) error { return DecodeRevert(err) }

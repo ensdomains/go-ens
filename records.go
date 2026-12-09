@@ -29,9 +29,12 @@ func inflateJSON(data []byte) (string, error) {
 		return "", fmt.Errorf("decompress ABI: %w", err)
 	}
 	defer r.Close()
-	out, err := io.ReadAll(io.LimitReader(r, abiMaxDecompressedLength))
+	out, err := io.ReadAll(io.LimitReader(r, abiMaxDecompressedLength+1))
 	if err != nil {
 		return "", fmt.Errorf("decompress ABI: %w", err)
+	}
+	if len(out) > abiMaxDecompressedLength {
+		return "", fmt.Errorf("ens: decompressed ABI exceeds %d bytes", abiMaxDecompressedLength)
 	}
 	return string(out), nil
 }
@@ -181,9 +184,8 @@ func (c *Client) Records(ctx context.Context, name string, req RecordsRequest) (
 			continue
 		}
 		if len(data)%32 != 0 {
-			// Reverts are selector-prefixed and never word-aligned; decode
-			// them with the Universal Resolver error table when possible.
-			inner, _ := urDecoder.TranslateData(data)
+			// Reverts are selector-prefixed and never word-aligned.
+			inner, _ := allDecoder.TranslateData(data)
 			out.Errors[item.key] = inner
 			continue
 		}

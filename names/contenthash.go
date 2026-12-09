@@ -301,7 +301,7 @@ func hex32(s string) ([]byte, error) {
 		return nil, err
 	}
 	if len(b) != 32 {
-		return nil, fmt.Errorf("ens: must be 32 bytes, got %d", len(b))
+		return nil, fmt.Errorf("must be 32 bytes, got %d", len(b))
 	}
 	return b, nil
 }

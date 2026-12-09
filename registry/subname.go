@@ -57,10 +57,11 @@ type SubnameParams struct {
 	// empty means [{from, AllRoles}].
 	RegistryGrants []Grant
 	// Overwrite lets the plan update an existing subname instead of failing
-	// with ErrSubnameExists. Only the fields that are set and differ from
-	// the chain become steps: a zero Resolver or Subregistry leaves the
-	// existing value in place (use Registry.SetResolver or
-	// Registry.SetSubregistry to clear one).
+	// with ErrSubnameExists. It updates the resolver and the subregistry
+	// only, and each only when it is set and differs from the chain: a zero
+	// Resolver or Subregistry leaves the existing value in place (use
+	// Registry.SetResolver or Registry.SetSubregistry to clear one). The
+	// owner, roles and expiry of an existing subname are not changed.
 	Overwrite bool
 	// AllowAffectedRegistry lets the plan register into, or attach, a
 	// parent registry that runs an implementation affected by a security

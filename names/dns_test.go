@@ -205,3 +205,21 @@ func TestDNSEncode_NonASCIIUppercase(t *testing.T) {
 	}
 	assert.Equal(t, expected, out)
 }
+
+func TestDNSDecode_TrailingBytes(t *testing.T) {
+	_, err := names.DNSDecode([]byte{3, 'e', 't', 'h', 0, 0xff})
+	require.Error(t, err)
+}
+
+func TestNormalizeLabel(t *testing.T) {
+	label, err := names.NormalizeLabel("Vitalik")
+	require.NoError(t, err)
+	require.Equal(t, "vitalik", label)
+	_, err = names.NormalizeLabel("vitalik.eth")
+	require.ErrorIs(t, err, names.ErrNotLabel)
+}
+
+func TestEVMCoinType_ZeroChainID(t *testing.T) {
+	_, err := names.EVMCoinType(0)
+	require.ErrorIs(t, err, names.ErrChainID)
+}

@@ -9,3 +9,6 @@ import (
 func (c *Client) GracePeriodForTest(ctx context.Context) (time.Duration, error) {
 	return c.gracePeriod(ctx)
 }
+
+// InflateJSONForTest exposes the ABI record decompressor.
+var InflateJSONForTest = inflateJSON

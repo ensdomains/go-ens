@@ -120,7 +120,7 @@ func (c *Client) WritableResolver(ctx context.Context, name string) (*ResolverIn
 		// for DNSSEC names not imported on chain), so follow it.
 		out, err := ccipread.Call(ctx, c.conn.Backend, to, cr.PackGetResolver(dnsName), c.CCIPOptions())
 		if err != nil {
-			return nil, fmt.Errorf("unwrapping composite resolver %s: %w", to.Hex(), err)
+			return nil, fmt.Errorf("unwrapping composite resolver %s: %w", to.Hex(), translateURRevert(err))
 		}
 		res, err := cr.UnpackGetResolver(out)
 		if err != nil {
@@ -144,6 +144,13 @@ func (c *Client) resolverFamily(ctx context.Context, addr common.Address) (Resol
 	if addr == (common.Address{}) {
 		return ResolverFamilyUnknown, nil
 	}
+	// The resolvers the chain's configuration names need no probe.
+	if addr == c.conn.Config.V2.ENSV1Resolver || addr == c.conn.Config.V2.ENSV2Resolver || addr == c.conn.Config.V2.DNSTLDResolver {
+		return ResolverFamilyMirror, nil
+	}
+	if addr == c.conn.Config.V2.PublicResolverV2 || addr == c.conn.Config.V1.PublicResolver {
+		return ResolverFamilyNodeKeyed, nil
+	}
 	permissioned, err := c.supportsInterface(ctx, addr, InterfaceIDPermissionedResolver)
 	if err != nil {
 		return ResolverFamilyUnknown, err
@@ -159,12 +166,6 @@ func (c *Client) resolverFamily(ctx context.Context, addr common.Address) (Resol
 		// A composite that unwrapped to another composite, or a mirror
 		// reached directly: either way nothing is writable here.
 		return ResolverFamilyMirror, nil
-	}
-	if addr == c.conn.Config.V2.ENSV1Resolver || addr == c.conn.Config.V2.ENSV2Resolver || addr == c.conn.Config.V2.DNSTLDResolver {
-		return ResolverFamilyMirror, nil
-	}
-	if addr == c.conn.Config.V2.PublicResolverV2 || addr == c.conn.Config.V1.PublicResolver {
-		return ResolverFamilyNodeKeyed, nil
 	}
 	nodeKeyed, err := c.supportsInterface(ctx, addr, InterfaceIDAddr)
 	if err != nil {

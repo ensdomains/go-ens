@@ -8,6 +8,8 @@ package resolver
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"math/big"
 
 	"github.com/ensdomains/go-ens/v5/internal/bindings/v2/publicresolver"
@@ -159,6 +161,9 @@ func (r *PublicResolverV2) SetAddr(name string, address common.Address) (chain.C
 
 // SetMultiAddr packs setAddr(node, coinType, address).
 func (r *PublicResolverV2) SetMultiAddr(name string, coinType uint64, address []byte) (chain.Call, error) {
+	if names.IsEVMCoinType(coinType) && len(address) != 0 && len(address) != 20 {
+		return chain.Call{}, &InvalidEVMAddressError{Data: address}
+	}
 	n, err := node(name)
 	if err != nil {
 		return chain.Call{}, err
@@ -283,6 +288,12 @@ func (r *PublicResolverV2) Multicall(name string, calls []chain.Call) (chain.Cal
 	}
 	datas := make([][]byte, 0, len(calls))
 	for _, c := range calls {
+		if c.To != r.addr {
+			return chain.Call{}, fmt.Errorf("ens: multicall item targets %s, not resolver %s", c.To.Hex(), r.addr.Hex())
+		}
+		if c.Value != nil && c.Value.Sign() != 0 {
+			return chain.Call{}, errors.New("ens: multicall item carries value")
+		}
 		datas = append(datas, c.Data)
 	}
 	data, err := publicResolverBinding.TryPackMulticallWithNodeCheck(n, datas)

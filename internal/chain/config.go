@@ -14,16 +14,15 @@ import (
 )
 
 // V1Contracts holds the ENS v1 contracts a client may still need: for reads
-// of unmigrated names, for primary-name writes (which stay on the v1 reverse
-// registrars under v2), and for the v1 package.
+// and writes of unmigrated names, and for primary-name writes (which stay
+// on the v1 reverse registrars under v2).
 type V1Contracts struct {
 	Registry               common.Address // ENSRegistry
 	BaseRegistrar          common.Address // .eth ERC-721 registrar
 	ETHRegistrarController common.Address // wrapped v1 controller (the one ETHRenewerV1 syncs with); disabled at migration phase 3
-	// LegacyETHRegistrarController is the original v1 controller, whose
-	// makeCommitment(string,address,bytes32) and four-argument register are
-	// what v1.ETHController and v1.Name speak. The wrapped controller has a
-	// different ABI.
+	// LegacyETHRegistrarController is the original v1 controller, with
+	// makeCommitment(string,address,bytes32) and a four-argument register.
+	// The wrapped controller has a different ABI.
 	LegacyETHRegistrarController common.Address
 	NameWrapper                  common.Address
 	PublicResolver               common.Address
@@ -106,7 +105,7 @@ type Config struct {
 	// SupersededUserRegistryImpls lists earlier UserRegistry implementations
 	// that were replaced but are not on the advisories' affected list.
 	// Registries running one keep working and are not refused by
-	// v2.PlanCreateSubname, but new registries should be deployed from
+	// registry.Client.PlanCreateSubname, but new registries should be deployed from
 	// V2.UserRegistryImpl. They may still lack later hardening: the
 	// mainnet 2026-11-11 implementation predates contracts-v2 #506, so an
 	// account holding ROLE_UPGRADE on such a registry can tamper with its

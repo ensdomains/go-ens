@@ -27,7 +27,7 @@ var (
 // Primary names are still stored by the v1 addr.reverse and default.reverse
 // registrars; the adapters add authorisation for contracts (Ownable owners
 // and IContractNamer) and let a PermissionedResolver hold the reverse record.
-// An externally owned account can keep using v1.ReverseRegistrar.SetName.
+// An externally owned account sets its own with ens.Client.SetPrimaryName.
 type ReverseAdapters struct {
 	client *Client
 }
@@ -40,8 +40,14 @@ func (a *ReverseAdapters) Claim(account, resolver common.Address) chain.Call {
 	return a.client.call(a.client.conn.Config.V2.ReverseRegistrarAdapter, reverseAdapterBinding.PackClaim(account, resolver))
 }
 
-// SetDefaultName packs DefaultReverseRegistrarAdapter.setName(account, name).
+// SetDefaultName packs DefaultReverseRegistrarAdapter.setName(account, name),
+// with the name normalised: the Universal Resolver rejects a primary name
+// that is not.
 func (a *ReverseAdapters) SetDefaultName(account common.Address, name string) (chain.Call, error) {
+	name, err := names.Normalize(name)
+	if err != nil {
+		return chain.Call{}, err
+	}
 	data, err := defaultReverseAdapterBinding.TryPackSetName(account, name)
 	if err != nil {
 		return chain.Call{}, err
@@ -84,6 +90,10 @@ func (a *ReverseAdapters) isController(ctx context.Context, registrar, adapter c
 // does not resolve forward to account; ens.Client.PlanPrimaryName checks
 // that first.
 func (c *Client) PlanPrimaryName(account, resolver common.Address, name string) (chain.Plan, error) {
+	name, err := names.Normalize(name)
+	if err != nil {
+		return chain.Plan{}, err
+	}
 	setName, err := c.PermissionedResolver(resolver).SetName(names.ReverseName(account.Bytes(), names.CoinTypeETH), name)
 	if err != nil {
 		return chain.Plan{}, err

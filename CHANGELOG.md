@@ -60,6 +60,14 @@ Fixed:
 - A mirror resolver's `UnreachableName(bytes)` is decoded as `*UnreachableNameError`, which unwraps to `ErrUnregistered`. A DNS name without a record under a synced TLD, or a name the v1 mirror does not have, was reported as `resolver reverted: 0x5fe9a5df…`. `ResolverRevertError` prints the decoded inner error when it has one.
 - `Client.Config` returns a copy that shares no slice with the client.
 - `Send` raises a gas estimate by 25% plus 50,000 gas unless `WithGasLimit` is given: a node that lags the chain can estimate a write against state from before a just-mined one.
+- A `.eth` name the v2 registry never saw, whose v1 registration lapsed more than the v1 grace period ago, is available and has no owner. The v1 registrar keeps the expiry of a lapsed name, and the NameWrapper its last owner, so such a name read as in grace for ever, with a stale owner if it had been wrapped.
+- `Name.CreateSubname` under a wrapped name gives the subname its parent's expiry; it asked for an expiry of zero. `PlanPrimaryName` and `ReverseAdapters.SetDefaultName` store the name normalised, as the Universal Resolver requires.
+- Arguments that are a single label (`registry.Registry`, `registrar.Registrar`, `RenewerV1`, `Oracle`, `Commitment`) refuse a name such as `vitalik.eth` with `names.ErrNotLabel` instead of hashing it as a label. `names.NormalizeLabel` is the check.
+- A registry or resolver error nested in a Universal Resolver revert, or in a `Records` item, decodes to its typed error. `RenewerV1.ParseRenewed` on a receipt without the event no longer returns `ErrNameNotRenewable`. `WritableResolver` decodes a mirror resolver's `UnreachableName`.
+- `ens.DecodeRevert` no longer reads any `Error(string)` that mentions an allowance or a balance as a payment failure; `registrar.DecodeRevert`, which the registrar's calls use, still does, and so does `ExplainFailedTx` for a registrar or renewer transaction.
+- `PermissionedResolver.SetRecords` packs text keys and coin types in ascending order, so the same record set always produces the same calldata, and refuses a set that gives the coin type 60 address twice. Both resolvers' `Multicall` refuse an item for another contract or with value; `PublicResolverV2.SetMultiAddr` checks EVM address length.
+- `Registrar.WaitForCommitment` reads the head clock on a client pinned to a block, where it could not finish. `Client.Owner` reads at one block and honours `WithReadYourWrites`. A zlib ABI record over 1 MiB is an error, not a truncated string. `names.EVMCoinType(0)` and a DNS name with bytes after its terminator are errors. An event duration over 292 years is capped instead of wrapping negative.
+- Removed four sentinels nothing returned: `ens.ErrNotENSv2`, `registrar.ErrRegistrationClosed`, `registry.ErrNoSubregistry`, `resolver.ErrResolverFamily`.
 
 Development:
 

@@ -157,7 +157,10 @@ func (c *Client) MigrationStatus(ctx context.Context, name string) (*MigrationSt
 			// name registered on v1 after they were.
 			st.State = MigrationStateUnknown
 			if c.conn.Config.V1.BaseRegistrar != (common.Address{}) {
-				return st, c.fillV1Owner(ctx, st)
+				if err := c.fillV1Owner(ctx, st); err != nil {
+					return nil, err
+				}
+				return st, c.dropLapsedV1(ctx, st, now)
 			}
 		case !now.Before(st.GraceEnds):
 			st.State = MigrationStateAvailable
@@ -219,6 +222,26 @@ func (c *Client) fillV1Owner(ctx context.Context, st *MigrationStatus) error {
 	st.Owner = data.Owner
 	st.Fuses = uint32(data.Fuses)
 	st.Locked = data.Fuses.Has(legacy.FuseCannotUnwrap)
+	return nil
+}
+
+// dropLapsedV1 makes a name the v2 registry never saw available once its v1
+// registration is past the v1 grace period. The BaseRegistrar keeps the
+// expiry of a lapsed name, and the NameWrapper its last owner, for ever.
+func (c *Client) dropLapsedV1(ctx context.Context, st *MigrationStatus, now time.Time) error {
+	if st.V1Expiry.IsZero() || now.Before(st.V1Expiry) {
+		return nil
+	}
+	grace, err := legacy.New(&c.conn).GracePeriod(ctx)
+	if err != nil {
+		return err
+	}
+	if now.Before(st.V1Expiry.Add(grace)) {
+		return nil
+	}
+	st.State = MigrationStateAvailable
+	st.Owner, st.V1Owner = common.Address{}, common.Address{}
+	st.Wrapped, st.Fuses, st.Locked = false, 0, false
 	return nil
 }
 
