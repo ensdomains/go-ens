@@ -9,6 +9,7 @@ package registrar
 import (
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"strings"
 	"time"
@@ -37,7 +38,6 @@ var (
 	ErrPaymentFailed            = errors.New("ens: ERC-20 payment failed")
 	ErrPaymentTokenNotSupported = errors.New("ens: payment token not supported")
 	ErrInvalidLabel             = errors.New("ens: label is not valid")
-	ErrRegistrationClosed       = errors.New("ens: v2 registration is not enabled")
 	ErrMixedRenewers            = errors.New("ens: labels route to different renewers")
 	ErrCommitmentExpired        = errors.New("ens: commitment expired")
 	ErrNoCommitment             = errors.New("ens: no commitment found")
@@ -179,6 +179,15 @@ func DecodeRevert(err error) error {
 }
 
 func unixTime(seconds uint64) time.Time { return time.Unix(int64(seconds), 0).UTC() }
+
+// seconds converts an on-chain duration, capped at the longest a
+// time.Duration holds (about 292 years).
+func seconds(n uint64) time.Duration {
+	if n > uint64(math.MaxInt64/int64(time.Second)) {
+		return math.MaxInt64
+	}
+	return time.Duration(n) * time.Second
+}
 
 // addRegistrarErrors covers the registrar, the v1 renewer (which shares the
 // registrar's errors), the rent price oracle and the payment token.

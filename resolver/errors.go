@@ -24,7 +24,6 @@ var (
 	ErrInvalidContentType = errors.New("ens: ABI content type must be a single bit")
 	ErrInvalidEVMAddress  = errors.New("ens: EVM address must be empty or 20 bytes")
 	ErrUnauthorizedNamer  = errors.New("ens: caller may not name this account")
-	ErrResolverFamily     = errors.New("ens: resolver is not of the expected family")
 )
 
 type InvalidRecordError struct{}
@@ -49,7 +48,7 @@ func (e *InvalidEVMAddressError) Unwrap() error { return ErrInvalidEVMAddress }
 type UnauthorizedNamerError struct{ Namer common.Address }
 
 func (e *UnauthorizedNamerError) Error() string {
-	return e.Namer.Hex() + "ens:  is not authorised to name this account"
+	return "ens: " + e.Namer.Hex() + " is not authorised to name this account"
 }
 func (e *UnauthorizedNamerError) Unwrap() error { return ErrUnauthorizedNamer }
 

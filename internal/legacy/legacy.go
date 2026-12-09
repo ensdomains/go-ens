@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"time"
 
@@ -149,9 +150,24 @@ func (c *Client) Wrapped(ctx context.Context, node [32]byte) (Wrapped, error) {
 	}
 	w := Wrapped{Owner: data.Owner, Fuses: Fuses(data.Fuses)}
 	if data.Expiry != 0 {
-		w.Expiry = time.Unix(int64(data.Expiry), 0).UTC()
+		// The wrapper stores the largest uint64 for a name that never
+		// expires, which a time cannot hold.
+		w.Expiry = time.Unix(int64(min(data.Expiry, maxExpiry)), 0).UTC()
 	}
 	return w, nil
+}
+
+// maxExpiry is the last second of the year 9999, the latest expiry reported.
+const maxExpiry = uint64(253402300799)
+
+// GracePeriod returns the BaseRegistrar's GRACE_PERIOD: how long after its
+// expiry a .eth name can still be renewed and by nobody else registered.
+func (c *Client) GracePeriod(ctx context.Context) (time.Duration, error) {
+	grace, err := view(ctx, c, c.conn.Config.V1.BaseRegistrar, registrarBinding.PackGRACEPERIOD(), registrarBinding.UnpackGRACEPERIOD)
+	if err != nil {
+		return 0, err
+	}
+	return time.Duration(grace.Int64()) * time.Second, nil
 }
 
 // SetResolver packs the registry's setResolver(node, resolver), which the
@@ -192,10 +208,11 @@ func (c *Client) WrappedTransfer(from, to common.Address, node [32]byte) chain.C
 }
 
 // WrappedSetSubnode packs the NameWrapper's setSubnodeRecord(parent, label,
-// owner, resolver, 0, 0, 0): a wrapped subname with no fuses, whose expiry
-// the wrapper caps at the parent's.
+// owner, resolver, 0, 0, max): a wrapped subname with no fuses. The wrapper
+// caps the expiry at the parent's, so asking for the largest gives the
+// subname its parent's expiry.
 func (c *Client) WrappedSetSubnode(parent [32]byte, label string, owner, resolver common.Address) chain.Call {
-	return c.call(c.conn.Config.V1.NameWrapper, wrapperBinding.PackSetSubnodeRecord(parent, label, owner, resolver, 0, 0, 0))
+	return c.call(c.conn.Config.V1.NameWrapper, wrapperBinding.PackSetSubnodeRecord(parent, label, owner, resolver, 0, 0, math.MaxUint64))
 }
 
 // SetPrimaryName packs the ReverseRegistrar's setName(name), which sets the

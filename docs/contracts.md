@@ -5,7 +5,7 @@
 | Tree | Source | Generator |
 | --- | --- | --- |
 | `internal/bindings/v1/*` | the five ENS v1 contracts unmigrated names still use (`registry`, `baseregistrar`, `reverseregistrar`, plus `namewrapper` and `defaultreverseregistrar` from `ensdomains/ens-contracts` at the submodule revision contracts-v2 pins) | abigen `--v2` |
-| `internal/bindings/v2/*` | `ensdomains/contracts-v2` deployment artifacts at the commit in `ContractsV2Ref` (branch `post-audit-2`, or the head of an open deployment PR while one is pending): the current address of each contract is read from `contracts/docs/addresses/<network>.md` and its artifact from `contracts/deployments/<network>-adhoc` or `<network>`, whichever matches; pinned by commit in `contracts/v2/manifest.json` | abigen `--v2` bindings |
+| `internal/bindings/v2/*` | `ensdomains/contracts-v2` deployment artifacts at the commit in `ContractsV2Ref` (branch `post-audit-2`, or the head of an open deployment PR while one is pending): the current address of each contract is read from `contracts/docs/addresses/<network>.md` and its artifact from `contracts/deployments/<network>-adhoc` or `<network>`, whichever matches; pinned by commit in `internal/bindings/v2/manifest.json` | abigen `--v2` bindings |
 | `internal/bindings/v2/erc20` | hand-written minimal ERC-20 ABI (plus the mock tokens' `mint` and the OpenZeppelin v5 insufficiency errors) | abigen `--v2` |
 
 ABIs are vendored from the mainnet artifacts. Sepolia may lag a mainnet redeploy, so the vendoring tool only requires the two to agree on functions and events; custom errors may differ (newer builds add some).
@@ -38,7 +38,7 @@ abigen is run as `go run github.com/ethereum/go-ethereum/cmd/abigen@v1.17.10`, m
 
 ## Simulated chain
 
-`internal/simchain` deploys the creation bytecode vendored into `internal/simchain/testdata/*.bin` onto an `ethclient/simulated` backend: the contract namer, label store, root and `.eth` registries, the mainnet oracle parameters priced in a mock USDC, the registrar, `UniversalResolverV2` with a stub gateway provider, the helper, the factory and the two proxy implementations. The `.eth` registry is emancipated as on mainnet. `v2/sim_test.go` runs the full write path against it under `go test -short`.
+`internal/simchain` deploys the creation bytecode vendored into `internal/simchain/testdata/*.bin` onto an `ethclient/simulated` backend: the contract namer, label store, root and `.eth` registries, the mainnet oracle parameters priced in a mock USDC, the registrar, `UniversalResolverV2` with a stub gateway provider, the helper, the factory and the two proxy implementations. The `.eth` registry is emancipated as on mainnet. `e2e_sim_test.go` runs the full write path against it under `go test -short`.
 
 ## Sepolia
 

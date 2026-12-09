@@ -29,6 +29,9 @@ func (l Lag) Retry(ctx context.Context, fn func() error, stale func(error) bool)
 		if err == nil || attempt >= l.Retries || !stale(err) {
 			return err
 		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()

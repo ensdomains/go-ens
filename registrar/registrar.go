@@ -10,7 +10,6 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
-	"fmt"
 	"math/big"
 	"sync"
 	"time"
@@ -64,7 +63,7 @@ func durationSeconds(d time.Duration) uint64 {
 // keccak256(abi.encode(label, owner, secret, subregistry, resolver,
 // duration, referrer)).
 func (c Commitment) Hash() (common.Hash, error) {
-	label, err := names.Normalize(c.Label)
+	label, err := names.NormalizeLabel(c.Label)
 	if err != nil {
 		return common.Hash{}, err
 	}
@@ -212,7 +211,7 @@ func (r *Registrar) OracleAddress(ctx context.Context) (common.Address, error) {
 // IsAvailable reports whether a label can be registered: it is neither
 // registered, reserved for a v1 name, nor within the grace period.
 func (r *Registrar) IsAvailable(ctx context.Context, label string) (bool, error) {
-	label, err := names.Normalize(label)
+	label, err := names.NormalizeLabel(label)
 	if err != nil {
 		return false, err
 	}
@@ -222,7 +221,7 @@ func (r *Registrar) IsAvailable(ctx context.Context, label string) (bool, error)
 // IsValid reports whether the oracle accepts the label (length and
 // characters) and the label is ENSIP-15 normalised.
 func (r *Registrar) IsValid(ctx context.Context, label string) (bool, error) {
-	normalised, err := names.Normalize(label)
+	normalised, err := names.NormalizeLabel(label)
 	if err != nil {
 		return false, err
 	}
@@ -239,7 +238,7 @@ func (r *Registrar) IsValid(ctx context.Context, label string) (bool, error) {
 // RegisterPrice quotes a registration in the given token. It reverts (as a
 // typed error) when the name is not available or the duration too short.
 func (r *Registrar) RegisterPrice(ctx context.Context, label string, duration time.Duration, token common.Address) (Price, error) {
-	label, err := names.Normalize(label)
+	label, err := names.NormalizeLabel(label)
 	if err != nil {
 		return Price{}, err
 	}
@@ -257,7 +256,7 @@ func (r *Registrar) RegisterPrice(ctx context.Context, label string, duration ti
 
 // RenewPrice quotes a renewal in the given token. Renewals carry no premium.
 func (r *Registrar) RenewPrice(ctx context.Context, label string, duration time.Duration, token common.Address) (*big.Int, error) {
-	label, err := names.Normalize(label)
+	label, err := names.NormalizeLabel(label)
 	if err != nil {
 		return nil, err
 	}
@@ -267,7 +266,7 @@ func (r *Registrar) RenewPrice(ctx context.Context, label string, duration time.
 // IsRenewable reports whether this registrar can renew the label: it is
 // registered on v2 or in the post-registration grace period.
 func (r *Registrar) IsRenewable(ctx context.Context, label string) (bool, error) {
-	label, err := names.Normalize(label)
+	label, err := names.NormalizeLabel(label)
 	if err != nil {
 		return false, err
 	}
@@ -276,7 +275,7 @@ func (r *Registrar) IsRenewable(ctx context.Context, label string) (bool, error)
 
 // RemainingGracePeriod returns how long an expired name stays renewable.
 func (r *Registrar) RemainingGracePeriod(ctx context.Context, label string) (time.Duration, error) {
-	label, err := names.Normalize(label)
+	label, err := names.NormalizeLabel(label)
 	if err != nil {
 		return 0, err
 	}
@@ -293,7 +292,7 @@ func (r *Registrar) GracePeriod(ctx context.Context) (time.Duration, error) {
 // MakeCommitmentOnChain asks the registrar for the commitment hash; it is a
 // pure function and exists mainly to verify Commitment.Hash.
 func (r *Registrar) MakeCommitmentOnChain(ctx context.Context, c Commitment) (common.Hash, error) {
-	label, err := names.Normalize(c.Label)
+	label, err := names.NormalizeLabel(c.Label)
 	if err != nil {
 		return common.Hash{}, err
 	}
@@ -360,8 +359,12 @@ func (r *Registrar) WaitForCommitment(ctx context.Context, commitment common.Has
 	if err != nil {
 		return err
 	}
+	// The wait is for the chain to advance, so it reads the head even on a
+	// client pinned to a block.
+	head := *r.client.conn
+	head.Block = nil
 	for {
-		now, err := r.client.conn.ChainTime(ctx)
+		now, err := head.ChainTime(ctx)
 		if err != nil {
 			return err
 		}
@@ -390,7 +393,7 @@ func (r *Registrar) Commit(c Commitment) (chain.Call, common.Hash, error) {
 
 // Register packs register(...). CheckRegister is its pre-flight.
 func (r *Registrar) Register(p RegistrationParams) (chain.Call, error) {
-	label, err := names.Normalize(p.Label)
+	label, err := names.NormalizeLabel(p.Label)
 	if err != nil {
 		return chain.Call{}, err
 	}
@@ -483,7 +486,7 @@ func (r *Registrar) ParseRegistered(receipt *types.Receipt) (*RegistrationResult
 		}
 		return &RegistrationResult{
 			TokenID: ev.TokenId, Label: ev.Label, Owner: ev.Owner, Subregistry: ev.Subregistry, Resolver: ev.Resolver,
-			Duration: time.Duration(ev.Duration) * time.Second, PaymentToken: ev.PaymentToken, Referrer: ev.Referrer,
+			Duration: seconds(ev.Duration), PaymentToken: ev.PaymentToken, Referrer: ev.Referrer,
 			Base: ev.Base, Premium: ev.Premium,
 		}, nil
 	}
@@ -536,12 +539,12 @@ func (r *Registrar) ParseRenewed(receipt *types.Receipt) ([]RenewalResult, error
 			continue
 		}
 		out = append(out, RenewalResult{
-			TokenID: ev.TokenId, Label: ev.Label, Duration: time.Duration(ev.Duration) * time.Second,
+			TokenID: ev.TokenId, Label: ev.Label, Duration: seconds(ev.Duration),
 			NewExpiry: time.Unix(int64(ev.NewExpiry), 0).UTC(), PaymentToken: ev.PaymentToken, Referrer: ev.Referrer, Amount: ev.Amount,
 		})
 	}
 	if len(out) == 0 {
-		return nil, fmt.Errorf("ens: no NameRenewed event in receipt")
+		return nil, errors.New("ens: no NameRenewed event in receipt")
 	}
 	return out, nil
 }

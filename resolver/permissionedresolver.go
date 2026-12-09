@@ -12,8 +12,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math/big"
 	"math/bits"
+	"slices"
 
 	"github.com/ensdomains/go-ens/v5/internal/bindings/v2/permissionedresolver"
 	"github.com/ensdomains/go-ens/v5/internal/chain"
@@ -250,6 +252,9 @@ func (r *PermissionedResolver) Multicall(calls []chain.Call) (chain.Call, error)
 		if c.To != r.addr {
 			return chain.Call{}, fmt.Errorf("ens: multicall item targets %s, not resolver %s", c.To.Hex(), r.addr.Hex())
 		}
+		if c.Value != nil && c.Value.Sign() != 0 {
+			return chain.Call{}, errors.New("ens: multicall item carries value")
+		}
 		datas = append(datas, c.Data)
 	}
 	data, err := resolverBinding.TryPackMulticall(datas)
@@ -274,8 +279,12 @@ type RecordSet struct {
 	Name *string
 }
 
-// SetRecords packs the record set as one setter or a multicall.
+// SetRecords packs the record set as one setter or a multicall, text keys
+// and coin types in ascending order so the same set always packs the same.
 func (r *PermissionedResolver) SetRecords(name string, recs RecordSet) (chain.Call, error) {
+	if _, both := recs.Coins[names.CoinTypeETH]; both && recs.ETHAddress != nil {
+		return chain.Call{}, errors.New("ens: record set gives the coin type 60 address twice")
+	}
 	var calls []chain.Call
 	add := func(c chain.Call, err error) error {
 		if err != nil {
@@ -289,8 +298,8 @@ func (r *PermissionedResolver) SetRecords(name string, recs RecordSet) (chain.Ca
 			return chain.Call{}, err
 		}
 	}
-	for key, value := range recs.Texts {
-		if err := add(r.SetText(name, key, value)); err != nil {
+	for _, key := range slices.Sorted(maps.Keys(recs.Texts)) {
+		if err := add(r.SetText(name, key, recs.Texts[key])); err != nil {
 			return chain.Call{}, err
 		}
 	}
@@ -303,8 +312,8 @@ func (r *PermissionedResolver) SetRecords(name string, recs RecordSet) (chain.Ca
 			return chain.Call{}, err
 		}
 	}
-	for coin, value := range recs.Coins {
-		if err := add(r.SetAddress(name, coin, value)); err != nil {
+	for _, coin := range slices.Sorted(maps.Keys(recs.Coins)) {
+		if err := add(r.SetAddress(name, coin, recs.Coins[coin])); err != nil {
 			return chain.Call{}, err
 		}
 	}

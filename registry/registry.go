@@ -160,7 +160,7 @@ func (r *Registry) Resource(ctx context.Context, label string) (*big.Int, error)
 // It is the parent-level record and does not follow wildcards; use
 // ens.Client.WritableResolver for the resolver that serves a name.
 func (r *Registry) Resolver(ctx context.Context, label string) (common.Address, error) {
-	label, err := names.Normalize(label)
+	label, err := names.NormalizeLabel(label)
 	if err != nil {
 		return common.Address{}, err
 	}
@@ -169,7 +169,7 @@ func (r *Registry) Resolver(ctx context.Context, label string) (common.Address, 
 
 // Subregistry returns the child registry of a label, or zero.
 func (r *Registry) Subregistry(ctx context.Context, label string) (common.Address, error) {
-	label, err := names.Normalize(label)
+	label, err := names.NormalizeLabel(label)
 	if err != nil {
 		return common.Address{}, err
 	}
@@ -355,7 +355,7 @@ type RegisterParams struct {
 
 // Register packs register(label, owner, subregistry, resolver, roles, expiry).
 func (r *Registry) Register(p RegisterParams) (chain.Call, error) {
-	label, err := names.Normalize(p.Label)
+	label, err := names.NormalizeLabel(p.Label)
 	if err != nil {
 		return chain.Call{}, err
 	}
@@ -390,7 +390,7 @@ func (r *Registry) SetSubregistry(label string, sub common.Address) (chain.Call,
 
 // SetParent packs setParent(parent, label).
 func (r *Registry) SetParent(parent common.Address, label string) (chain.Call, error) {
-	label, err := names.Normalize(label)
+	label, err := names.NormalizeLabel(label)
 	if err != nil {
 		return chain.Call{}, err
 	}

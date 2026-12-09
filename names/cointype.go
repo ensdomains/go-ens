@@ -28,12 +28,12 @@ const evmCoinTypeFlag = uint64(0x80000000)
 
 // EVMCoinType returns the SLIP-0044 coin type ENSIP-11 assigns to an EVM
 // chain: 60 for Ethereum mainnet, 0x80000000 | chainID otherwise. A chain ID
-// of 2^31 or more has no coin type and returns ErrChainID.
+// of zero, or of 2^31 or more, has no coin type and returns ErrChainID.
 func EVMCoinType(chainID uint64) (uint64, error) {
 	if chainID == mainnetChainID {
 		return CoinTypeETH, nil
 	}
-	if chainID >= evmCoinTypeFlag {
+	if chainID == 0 || chainID >= evmCoinTypeFlag {
 		return 0, fmt.Errorf("%w: %d", ErrChainID, chainID)
 	}
 	return evmCoinTypeFlag | chainID, nil

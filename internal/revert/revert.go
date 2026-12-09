@@ -189,10 +189,10 @@ type PanicError struct{ Code uint64 }
 
 func (e *PanicError) Error() string {
 	name := panicNames[e.Code]
-	if name == "ens: " {
+	if name == "" {
 		name = "unknown"
 	}
-	return fmt.Sprintf("panic 0x%02x (%s)", e.Code, name)
+	return fmt.Sprintf("ens: panic 0x%02x (%s)", e.Code, name)
 }
 
 var panicNames = map[uint64]string{

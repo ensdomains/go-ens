@@ -79,5 +79,8 @@ func DNSDecode(dnsName []byte) (string, error) {
 		labels = append(labels, label)
 		i += n
 	}
+	if i != len(dnsName) {
+		return "", fmt.Errorf("ens: dns name has %d bytes after its terminator", len(dnsName)-i)
+	}
 	return strings.Join(labels, "."), nil
 }

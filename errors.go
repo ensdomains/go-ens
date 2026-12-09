@@ -30,9 +30,6 @@ var (
 	// ErrNot2LD is returned when an operation that only applies to
 	// second-level .eth names is given another name.
 	ErrNot2LD = errors.New("ens: name is not a second-level .eth name")
-	// ErrNotENSv2 is returned when the configured Universal Resolver is not
-	// UniversalResolverV2.
-	ErrNotENSv2 = errors.New("ens: universal resolver is not ENSv2")
 )
 
 // Registrar sentinels, re-exported from package registrar.

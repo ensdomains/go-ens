@@ -15,6 +15,7 @@ import (
 
 	"github.com/ensdomains/go-ens/v5/internal/chain"
 	"github.com/ensdomains/go-ens/v5/internal/revert"
+	"github.com/ensdomains/go-ens/v5/registrar"
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
@@ -184,6 +185,9 @@ func (c *Client) RetryStale(ctx context.Context, fn func() error, stale func(err
 // client's block, and returns the raw result, decoding reverts into typed
 // errors.
 func (c *Client) Simulate(ctx context.Context, from common.Address, call Call) ([]byte, error) {
+	if call.To == (common.Address{}) {
+		return nil, ErrNotConfigured
+	}
 	out, err := c.conn.Backend.CallContract(ctx, call.CallMsg(from), c.conn.Block)
 	if err != nil {
 		return nil, call.Decode(err)
@@ -205,6 +209,9 @@ func (c *Client) ReplayFailedTx(ctx context.Context, tx *types.Transaction, rece
 	if err != nil {
 		return fmt.Errorf("recover sender: %w", err)
 	}
+	if receipt.BlockNumber == nil || receipt.BlockNumber.Sign() <= 0 {
+		return errors.New("ens: receipt has no block number")
+	}
 	block := new(big.Int).Sub(receipt.BlockNumber, big.NewInt(1))
 	_, err = c.conn.Backend.CallContract(ctx, ethereum.CallMsg{From: from, To: tx.To(), Data: tx.Data(), Value: tx.Value(), Gas: tx.Gas()}, block)
 	return err
@@ -213,7 +220,12 @@ func (c *Client) ReplayFailedTx(ctx context.Context, tx *types.Transaction, rece
 // ExplainFailedTx is ReplayFailedTx with the revert decoded into a typed
 // error.
 func (c *Client) ExplainFailedTx(ctx context.Context, tx *types.Transaction, receipt *types.Receipt) error {
-	return DecodeRevert(c.ReplayFailedTx(ctx, tx, receipt))
+	err := DecodeRevert(c.ReplayFailedTx(ctx, tx, receipt))
+	if to := tx.To(); err != nil && to != nil && (*to == c.conn.Config.V2.ETHRegistrar || *to == c.conn.Config.V2.ETHRenewerV1) {
+		// These pay in ERC-20, whose failures are Error(string) reverts.
+		return registrar.DecodeRevert(err)
+	}
+	return err
 }
 
 // WaitMinedOK waits for tx to be mined and returns an error if it failed.

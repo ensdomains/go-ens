@@ -7,6 +7,7 @@
 package resolver
 
 import (
+	"errors"
 	"math/big"
 
 	"github.com/ensdomains/go-ens/v5/registry"
@@ -44,11 +45,11 @@ var resolverRoleNames = map[registry.Role]string{
 type setterKind int
 
 const (
-	setterAddress   setterKind = iota // setAddress(coinType)
-	setterText                        // setText(key)
-	setterData                        // setData(key)
-	setterABI                         // setABI(contentType)
-	setterInterface                   // setInterface(interfaceId)
+	setterAddress   setterKind = iota + 1 // setAddress(coinType)
+	setterText                            // setText(key)
+	setterData                            // setData(key)
+	setterABI                             // setABI(contentType)
+	setterInterface                       // setInterface(interfaceId)
 )
 
 // SetterScope is a scoped resolver permission: one setter, limited to one
@@ -119,6 +120,8 @@ func (s SetterScope) Resource() *big.Int {
 	return new(big.Int).SetBytes(h)
 }
 
+var errEmptyScope = errors.New("ens: empty setter scope; build one with AddressScope, TextScope, DataScope, ABIScope or InterfaceScope")
+
 // EncodeSetter returns the calldata grantSetterRoles expects: the setter
 // with a placeholder name (0x00) and an empty value.
 func (s SetterScope) EncodeSetter() ([]byte, error) {
@@ -133,8 +136,9 @@ func (s SetterScope) EncodeSetter() ([]byte, error) {
 	case setterABI:
 		return resolverBinding.TryPackSetABI(placeholder, new(big.Int).SetUint64(s.contentType), []byte{})
 	case setterInterface:
+		return resolverBinding.TryPackSetInterface(placeholder, s.interfaceID, common.Address{})
 	}
-	return resolverBinding.TryPackSetInterface(placeholder, s.interfaceID, common.Address{})
+	return nil, errEmptyScope
 }
 
 // ABI content types as defined by EIP-205.

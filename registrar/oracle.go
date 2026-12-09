@@ -42,7 +42,7 @@ func (o *Oracle) view(ctx context.Context, data []byte) ([]byte, error) {
 // IsValid reports whether the oracle prices the label at all (it rejects
 // labels of fewer than three codepoints on mainnet).
 func (o *Oracle) IsValid(ctx context.Context, label string) (bool, error) {
-	label, err := names.Normalize(label)
+	label, err := names.NormalizeLabel(label)
 	if err != nil {
 		return false, err
 	}
@@ -112,7 +112,7 @@ func (o *Oracle) ApplyDiscount(ctx context.Context, amount *big.Int, duration ti
 // BasePrice returns the discounted base price of a label for a duration,
 // in standard units.
 func (o *Oracle) BasePrice(ctx context.Context, label string, duration time.Duration) (*big.Int, error) {
-	label, err := names.Normalize(label)
+	label, err := names.NormalizeLabel(label)
 	if err != nil {
 		return nil, err
 	}
@@ -160,7 +160,7 @@ func (o *Oracle) ConvertUnits(ctx context.Context, amount *big.Int, token common
 
 // Length returns the label length the oracle prices on (codepoints).
 func (o *Oracle) Length(ctx context.Context, label string) (uint64, error) {
-	label, err := names.Normalize(label)
+	label, err := names.NormalizeLabel(label)
 	if err != nil {
 		return 0, err
 	}

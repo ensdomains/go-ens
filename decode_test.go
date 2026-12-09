@@ -151,10 +151,14 @@ func TestDecodeRevert_EACAndTransfer(t *testing.T) {
 }
 
 func TestDecodeRevert_TokensAndStrings(t *testing.T) {
-	err := ens.DecodeRevert(revertOf(t, "Error(string)", "ERC20: transfer amount exceeds allowance"))
+	// Only the registrar's decoder reads a token's Error(string): from any
+	// other contract a reason that mentions a balance is just a reason.
+	err := registrar.DecodeRevert(revertOf(t, "Error(string)", "ERC20: transfer amount exceeds allowance"))
 	require.True(t, errors.Is(err, registrar.ErrInsufficientAllowance), "%v", err)
-	err = ens.DecodeRevert(revertOf(t, "Error(string)", "Dai/insufficient-balance"))
+	err = registrar.DecodeRevert(revertOf(t, "Error(string)", "Dai/insufficient-balance"))
 	require.True(t, errors.Is(err, registrar.ErrInsufficientBalance))
+	err = ens.DecodeRevert(revertOf(t, "Error(string)", "balance of power"))
+	require.False(t, errors.Is(err, registrar.ErrInsufficientBalance))
 	err = ens.DecodeRevert(revertOf(t, "Error(string)", "something else"))
 	var s *ens.StringRevertError
 	require.ErrorAs(t, err, &s)

@@ -33,7 +33,6 @@ var (
 	ErrVerificationFailed     = errors.New("ens: proxy verification failed")
 	ErrInitializationFailed   = errors.New("ens: proxy did not initialise to the requested implementation")
 	ErrSaltInUse              = errors.New("ens: proxy salt already used by this deployer")
-	ErrNoSubregistry          = errors.New("ens: name has no subregistry")
 	ErrNotV2Name              = errors.New("ens: name is not held in a v2 registry")
 	ErrSubnameExists          = errors.New("ens: subname already registered")
 	ErrRegistryAffected       = errors.New("ens: registry runs an implementation affected by a security advisory; copy its names into a new registry")
@@ -235,8 +234,6 @@ func AddErrors(d *revert.Decoder) {
 // returned unchanged.
 func DecodeRevert(err error) error { return decoder.Translate(err) }
 
-func unixTime(seconds uint64) time.Time { return time.Unix(int64(seconds), 0).UTC() }
-
 func addRegistryErrors(d *revert.Decoder) {
 	r := permissionedregistry.NewPermissionedRegistry()
 	revert.Add(d, permissionedregistry.PermissionedRegistryLabelAlreadyRegisteredErrorID(), r.UnpackLabelAlreadyRegisteredError,
@@ -253,11 +250,11 @@ func addRegistryErrors(d *revert.Decoder) {
 		})
 	revert.Add(d, permissionedregistry.PermissionedRegistryCannotReduceExpiryErrorID(), r.UnpackCannotReduceExpiryError,
 		func(e *permissionedregistry.PermissionedRegistryCannotReduceExpiry) error {
-			return &CannotReduceExpiryError{Old: unixTime(e.OldExpiry), New: unixTime(e.NewExpiry)}
+			return &CannotReduceExpiryError{Old: expiryTime(e.OldExpiry), New: expiryTime(e.NewExpiry)}
 		})
 	revert.Add(d, permissionedregistry.PermissionedRegistryCannotSetPastExpiryErrorID(), r.UnpackCannotSetPastExpiryError,
 		func(e *permissionedregistry.PermissionedRegistryCannotSetPastExpiry) error {
-			return &CannotSetPastExpiryError{Expiry: unixTime(e.Expiry)}
+			return &CannotSetPastExpiryError{Expiry: expiryTime(e.Expiry)}
 		})
 	revert.Add(d, permissionedregistry.PermissionedRegistryTransferDisallowedErrorID(), r.UnpackTransferDisallowedError,
 		func(e *permissionedregistry.PermissionedRegistryTransferDisallowed) error {

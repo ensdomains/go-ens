@@ -8,6 +8,7 @@ package registrar
 
 import (
 	"context"
+	"errors"
 	"math/big"
 	"time"
 
@@ -35,7 +36,7 @@ type renewWire struct {
 }
 
 func (rd RenewData) wire() (renewWire, error) {
-	label, err := names.Normalize(rd.Label)
+	label, err := names.NormalizeLabel(rd.Label)
 	if err != nil {
 		return renewWire{}, err
 	}
@@ -94,7 +95,7 @@ func (r *RenewerV1) call(data []byte) chain.Call { return r.client.call(r.addr, 
 // IsRenewable reports whether the label is reserved for a v1 name or in the
 // reserved grace period.
 func (r *RenewerV1) IsRenewable(ctx context.Context, label string) (bool, error) {
-	label, err := names.Normalize(label)
+	label, err := names.NormalizeLabel(label)
 	if err != nil {
 		return false, err
 	}
@@ -103,7 +104,7 @@ func (r *RenewerV1) IsRenewable(ctx context.Context, label string) (bool, error)
 
 // RenewPrice quotes a renewal in the given token.
 func (r *RenewerV1) RenewPrice(ctx context.Context, label string, duration time.Duration, token common.Address) (*big.Int, error) {
-	label, err := names.Normalize(label)
+	label, err := names.NormalizeLabel(label)
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +113,7 @@ func (r *RenewerV1) RenewPrice(ctx context.Context, label string, duration time.
 
 // RemainingGracePeriod returns how long the v1 name stays renewable.
 func (r *RenewerV1) RemainingGracePeriod(ctx context.Context, label string) (time.Duration, error) {
-	label, err := names.Normalize(label)
+	label, err := names.NormalizeLabel(label)
 	if err != nil {
 		return 0, err
 	}
@@ -172,7 +173,7 @@ func (r *RenewerV1) RenewBatch(rds []RenewData, token common.Address) (chain.Cal
 func (r *RenewerV1) SyncWrapper(labels []string) (chain.Call, error) {
 	norm := make([]string, 0, len(labels))
 	for _, l := range labels {
-		n, err := names.Normalize(l)
+		n, err := names.NormalizeLabel(l)
 		if err != nil {
 			return chain.Call{}, err
 		}
@@ -197,12 +198,12 @@ func (r *RenewerV1) ParseRenewed(receipt *types.Receipt) ([]RenewalResult, error
 			continue
 		}
 		out = append(out, RenewalResult{
-			TokenID: ev.TokenId, Label: ev.Label, Duration: time.Duration(ev.Duration) * time.Second,
+			TokenID: ev.TokenId, Label: ev.Label, Duration: seconds(ev.Duration),
 			NewExpiry: time.Unix(int64(ev.NewExpiry), 0).UTC(), PaymentToken: ev.PaymentToken, Referrer: ev.Referrer, Amount: ev.Amount,
 		})
 	}
 	if len(out) == 0 {
-		return nil, &NameNotRenewableError{}
+		return nil, errors.New("ens: no NameRenewed event in receipt")
 	}
 	return out, nil
 }

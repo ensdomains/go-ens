@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/ensdomains/go-ens/v5/names"
 	"github.com/ensdomains/go-ens/v5/registrar"
 	"github.com/ensdomains/go-ens/v5/registry"
 	"github.com/ensdomains/go-ens/v5/resolver"
@@ -31,8 +32,14 @@ func (c *Client) Resolvers() *resolver.Client { return resolver.NewClient(&c.con
 // PlanPrimaryName plans setting the primary name of account in the
 // PermissionedResolver at resolver; see resolver.Client.PlanPrimaryName. It
 // refuses a name that does not resolve forward to account, since the
-// Universal Resolver rejects such a reverse record.
+// Universal Resolver rejects such a reverse record. It is for a contract,
+// or an account that keeps its reverse record in its own resolver; an
+// externally owned account sets its own primary name with SetPrimaryName.
 func (c *Client) PlanPrimaryName(ctx context.Context, account, resolver common.Address, name string) (Plan, error) {
+	name, err := names.Normalize(name)
+	if err != nil {
+		return Plan{}, err
+	}
 	forward, err := c.Address(ctx, name)
 	if err != nil {
 		return Plan{}, fmt.Errorf("forward resolution of %q: %w", name, err)

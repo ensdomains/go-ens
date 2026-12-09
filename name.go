@@ -163,19 +163,15 @@ func (c *Client) newName(name string) (*Name, error) {
 // Refresh reads the snapshot again: at the latest block, or at the block
 // the client the name came from is pinned to.
 func (n *Name) Refresh(ctx context.Context) error {
-	c := n.base
-	if c.conn.Block == nil {
-		header, err := c.conn.Backend.HeaderByNumber(ctx, nil)
-		if err != nil {
-			return fmt.Errorf("ens: read block header: %w", err)
-		}
-		c = c.At(header.Number)
+	c, err := n.base.pinned(ctx)
+	if err != nil {
+		return err
 	}
 	var fresh Name
 	// With WithReadYourWrites, a read that fails for another reason than a
 	// revert is tried again: a node behind the head does not have the
 	// snapshot block yet.
-	err := c.conn.Lag.Retry(ctx, func() error {
+	err = c.conn.Lag.Retry(ctx, func() error {
 		fresh = Name{base: n.base, client: c, name: n.name, label: n.label, parent: n.parent, node: n.node, labelHash: n.labelHash}
 		return fresh.load(ctx)
 	}, func(err error) bool { return !revert.IsRevert(err) })
@@ -184,6 +180,20 @@ func (n *Name) Refresh(ctx context.Context) error {
 	}
 	*n = fresh
 	return nil
+}
+
+// pinned returns the client itself when it reads at a fixed block, and
+// otherwise one pinned to the latest block, so the reads of one snapshot
+// cannot straddle two.
+func (c *Client) pinned(ctx context.Context) (*Client, error) {
+	if c.conn.Block != nil {
+		return c, nil
+	}
+	header, err := c.conn.Backend.HeaderByNumber(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("ens: read block header: %w", err)
+	}
+	return c.At(header.Number), nil
 }
 
 // is2LD reports a second-level .eth name.
@@ -552,7 +562,8 @@ func (n *Name) Renew(ctx context.Context, payer common.Address, duration time.Du
 // SetPrimaryName builds the call with which the sender makes name its
 // primary name on this chain. Primary names are kept by the v1 reverse
 // registrar for every name, migrated or not. The name must resolve to the
-// sender for reverse resolution to return it.
+// sender for reverse resolution to return it. To name a contract, or to keep
+// the reverse record in a PermissionedResolver, use PlanPrimaryName.
 func (c *Client) SetPrimaryName(name string) (Call, error) {
 	normal, err := names.Normalize(name)
 	if err != nil {

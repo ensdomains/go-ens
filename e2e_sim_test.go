@@ -311,7 +311,6 @@ func TestSimulatedEndToEnd(t *testing.T) {
 	require.ErrorAs(t, err, &unsupported)
 	_, err = missing.UnsafeTransfer(ctx, alice.Address)
 	require.ErrorIs(t, err, ens.ErrUnsupportedInState)
-	require.ErrorIs(t, err, ens.ErrUnsupportedInState)
 	regs, err := c.Registries().Helper().Registries(ctx, "sub.example.eth")
 	require.NoError(t, err)
 	require.Equal(t, []common.Address{{}, subReg.Address(), chain.Config.V2.ETHRegistry, chain.Config.V2.RootRegistry}, regs)
