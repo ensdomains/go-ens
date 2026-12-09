@@ -308,6 +308,12 @@ func (n *Name) loadOther(ctx context.Context, v1 *legacy.Client) error {
 	if c.conn.Config.V1.Registry == (common.Address{}) {
 		return nil // the chain has no v1 deployment
 	}
+	// The v1 registry never forgets a record, so one for this name proves
+	// nothing unless v1 is still what serves the name.
+	served, err := n.servedByV1(ctx, parent)
+	if err != nil || !served {
+		return err
+	}
 	controller, err := v1.Owner(ctx, n.node)
 	if err != nil || controller == (common.Address{}) {
 		return err
@@ -322,6 +328,34 @@ func (n *Name) loadOther(ctx context.Context, v1 *legacy.Client) error {
 		n.owner, n.manager = data.Owner, data.Owner
 	}
 	return nil
+}
+
+// servedByV1 reports whether the v1 registry is what holds a name that has
+// no registration in the v2 tree. It is not once the tree reaches the
+// name's parent, nor under a .eth name that v2 holds: v2 then resolves the
+// name through that ancestor, whatever record v1 still keeps. Names outside
+// .eth without a v2 parent resolve through the v1 mirrors.
+func (n *Name) servedByV1(ctx context.Context, parentRegistry common.Address) (bool, error) {
+	if parentRegistry != (common.Address{}) {
+		return false, nil
+	}
+	labels := strings.Split(n.name, ".")
+	if len(labels) < 3 || labels[len(labels)-1] != "eth" {
+		return true, nil
+	}
+	ms, err := n.client.MigrationStatus(ctx, labels[len(labels)-2]+".eth")
+	if err != nil {
+		return false, err
+	}
+	switch ms.State {
+	case MigrationStateV1Reserved, MigrationStateV1ReservedGrace:
+		return true, nil
+	case MigrationStateUnknown:
+		// Not seeded on v2: v1 holds it if it has a registration there.
+		return !ms.V1Expiry.IsZero(), nil
+	case MigrationStateNativeV2, MigrationStateMigratedFromV1, MigrationStateV2Expired, MigrationStateAvailable:
+	}
+	return false, nil
 }
 
 // String returns the normalised name.
