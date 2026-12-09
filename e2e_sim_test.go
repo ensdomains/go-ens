@@ -290,10 +290,18 @@ func TestSimulatedEndToEnd(t *testing.T) {
 	require.Equal(t, ens.StateRegistered, subName.State())
 	require.Equal(t, chain.Bob.Address, subName.Owner())
 	// With the registry in place, Name plans a further subname as one step.
-	require.NoError(t, n.Refresh(ctx))
 	another, err := n.CreateSubname(ctx, alice.Address, "another", chain.Bob.Address, common.Address{})
 	require.NoError(t, err)
 	require.Equal(t, []ens.StepKind{ens.StepRegister}, stepKinds(another))
+	// The subname's registry keeps its deployer's root roles: a safe
+	// transfer is refused and the unsafe one is planned instead.
+	_, err = subName.Transfer(ctx, alice.Address)
+	var notEmancipated *registry.TransferUnsafeError
+	require.ErrorAs(t, err, &notEmancipated)
+	require.Equal(t, registry.TransferUnsafeNotEmancipated, notEmancipated.Reason)
+	unsafeMove, err := subName.UnsafeTransfer(ctx, alice.Address)
+	require.NoError(t, err)
+	require.Equal(t, []ens.StepKind{ens.StepTransfer}, stepKinds(unsafeMove))
 	// A name nobody holds has no route for writes.
 	missing, err := c.Name(ctx, "missing.example.eth")
 	require.NoError(t, err)
@@ -301,6 +309,8 @@ func TestSimulatedEndToEnd(t *testing.T) {
 	_, err = missing.SetResolver(resolverAddr)
 	var unsupported *ens.UnsupportedInStateError
 	require.ErrorAs(t, err, &unsupported)
+	_, err = missing.UnsafeTransfer(ctx, alice.Address)
+	require.ErrorIs(t, err, ens.ErrUnsupportedInState)
 	require.ErrorIs(t, err, ens.ErrUnsupportedInState)
 	regs, err := c.Registries().Helper().Registries(ctx, "sub.example.eth")
 	require.NoError(t, err)
@@ -420,10 +430,8 @@ func TestSimulatedEndToEnd(t *testing.T) {
 	revoke, err := ethReg.RevokeRoles("example", registry.NewRoles(registry.RoleSetResolver), chain.Bob.Address)
 	require.NoError(t, err)
 	chain.Send(t, alice, revoke)
-	// The name is a snapshot: it still sees Bob's role until refreshed.
-	_, err = n.Transfer(ctx, chain.Bob.Address)
-	require.ErrorAs(t, err, &unsafe)
-	require.NoError(t, n.Refresh(ctx))
+	// The transfer checks are read when the plan is made, so the revoke is
+	// seen without a refresh; the snapshot's accessors are not.
 	transfer, err := n.Transfer(ctx, chain.Bob.Address)
 	require.NoError(t, err)
 	require.Equal(t, []ens.StepKind{ens.StepTransfer}, stepKinds(transfer))

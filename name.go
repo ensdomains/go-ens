@@ -100,6 +100,11 @@ func (e *UnsupportedInStateError) Unwrap() error { return ErrUnsupportedInState 
 // return an unsigned Call or a Plan for Client.Send and Client.Execute. An
 // operation the name's state has no route for returns an
 // *UnsupportedInStateError.
+//
+// Only the route comes from the snapshot. What a plan has to read to be
+// built (the payer's balance and allowance, the registry's transfer
+// checks, whether a subregistry exists) is read when the plan is made, at
+// the block of the client the name came from.
 type Name struct {
 	base   *Client // the client the name came from
 	client *Client // base pinned to the snapshot block
@@ -405,14 +410,14 @@ func (n *Name) SetContenthash(hash []byte) (Call, error) {
 // Transfer plans handing the name to another account. Owner sends it.
 //
 // On v2 it is the registry's safe transfer; see registry.Registry.Transfer
-// for when the registry refuses it. A wrapped name moves through the
+// for when the registry refuses it, and UnsafeTransfer. A wrapped name moves through the
 // NameWrapper. An unwrapped .eth name takes two transactions: the registrar
 // hands the registry record to the new owner, then the token.
 func (n *Name) Transfer(ctx context.Context, to common.Address) (Plan, error) {
 	var plan Plan
 	switch n.state {
 	case StateRegistered:
-		call, err := n.registry.Transfer(ctx, n.label, to, nil)
+		call, err := n.base.Registries().Registry(n.registry.Address()).Transfer(ctx, n.label, to, nil)
 		if err != nil {
 			return Plan{}, err
 		}
@@ -431,6 +436,25 @@ func (n *Name) Transfer(ctx context.Context, to common.Address) (Plan, error) {
 	case StateAvailable, StateGrace:
 		return Plan{}, n.unsupported("Transfer")
 	}
+	return plan, nil
+}
+
+// UnsafeTransfer plans handing a name held on v2 to another account without
+// the registry's emancipation and sole-assignee checks, for when Transfer
+// returns a *registry.TransferUnsafeError: a user registry whose deployer
+// keeps root roles is not emancipated, and a name on which another account
+// holds a role is not solely the owner's. Other accounts keep the roles they
+// were granted on the name. Owner sends it.
+func (n *Name) UnsafeTransfer(ctx context.Context, to common.Address) (Plan, error) {
+	if n.state != StateRegistered {
+		return Plan{}, n.unsupported("UnsafeTransfer")
+	}
+	call, err := n.base.Registries().Registry(n.registry.Address()).UnsafeTransfer(ctx, n.label, to, nil)
+	if err != nil {
+		return Plan{}, err
+	}
+	var plan Plan
+	plan.Add(StepTransfer, call)
 	return plan, nil
 }
 
@@ -454,7 +478,7 @@ func (n *Name) CreateSubname(ctx context.Context, from common.Address, label str
 	var plan Plan
 	switch n.state {
 	case StateRegistered:
-		p, err := n.client.Registries().PlanCreateSubname(ctx, from, registry.SubnameParams{Name: sub, Owner: owner, Resolver: resolver})
+		p, err := n.base.Registries().PlanCreateSubname(ctx, from, registry.SubnameParams{Name: sub, Owner: owner, Resolver: resolver})
 		if err != nil {
 			return Plan{}, err
 		}
@@ -497,7 +521,7 @@ func (n *Name) Renew(ctx context.Context, payer common.Address, duration time.Du
 	if !n.is2LD() || n.state == StateAvailable {
 		return Plan{}, n.unsupported("Renew")
 	}
-	return n.client.Registrars().Renew(ctx, payer, registrar.RenewData{Label: n.label, Duration: duration}, token)
+	return n.base.Registrars().Renew(ctx, payer, registrar.RenewData{Label: n.label, Duration: duration}, token)
 }
 
 // SetPrimaryName builds the call with which the sender makes name its
