@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"slices"
 
 	"github.com/ensdomains/go-ens/v5/internal/chain"
 	"github.com/ensdomains/go-ens/v5/internal/revert"
@@ -59,9 +60,10 @@ type Signer struct {
 	Sign    bind.SignerFn
 }
 
-// NewKeySigner returns a Signer for a private key on the given chain.
-func NewKeySigner(chainID *big.Int, key *ecdsa.PrivateKey) Signer {
-	signer := types.LatestSignerForChainID(chainID)
+// NewKeySigner returns a Signer for a private key on the given chain; a
+// client reports its chain with ChainID.
+func NewKeySigner(chainID uint64, key *ecdsa.PrivateKey) Signer {
+	signer := types.LatestSignerForChainID(new(big.Int).SetUint64(chainID))
 	address := crypto.PubkeyToAddress(key.PublicKey)
 	return Signer{
 		Address: address,
@@ -158,10 +160,22 @@ type Plan = chain.Plan
 // Execute sends the steps of a plan in order, waiting for each to be mined
 // before sending the next. It returns the receipts of the steps that were
 // mined; an error names the step that failed.
-func (c *Client) Execute(ctx context.Context, s Signer, plan Plan) ([]*types.Receipt, error) {
+//
+// The options apply to every step: WithGasFees and WithGasPrice set what
+// each pays, WithNonce gives the nonce of the first step and each later
+// step takes the next, and WithGasLimit is the limit of each step.
+func (c *Client) Execute(ctx context.Context, s Signer, plan Plan, opts ...SendOption) ([]*types.Receipt, error) {
+	var given bind.TransactOpts
+	for _, opt := range opts {
+		opt(&given)
+	}
 	receipts := make([]*types.Receipt, 0, len(plan.Steps))
-	for _, step := range plan.Steps {
-		tx, err := c.Send(ctx, s, step.Call)
+	for i, step := range plan.Steps {
+		stepOpts := opts
+		if given.Nonce != nil {
+			stepOpts = append(slices.Clone(opts), WithNonce(given.Nonce.Uint64()+uint64(i)))
+		}
+		tx, err := c.Send(ctx, s, step.Call, stepOpts...)
 		if err != nil {
 			return receipts, fmt.Errorf("%s: %w", step.Kind, err)
 		}

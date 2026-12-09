@@ -334,7 +334,7 @@ func (r *PermissionedResolver) SetRecords(name string, recs RecordSet) (chain.Ca
 
 // Roles.
 
-// Roles returns the roles an account holds on a resource (registry.RootResource or
+// Roles returns the roles an account holds on a resource (registry.RootResource() or
 // a SetterScope.Resource()).
 func (r *PermissionedResolver) Roles(ctx context.Context, resource *big.Int, account common.Address) (registry.Roles, error) {
 	out, err := r.view(ctx, resolverBinding.PackRoles(resource, account))
@@ -350,7 +350,7 @@ func (r *PermissionedResolver) Roles(ctx context.Context, resource *big.Int, acc
 
 // RootRoles returns the resolver-wide roles of an account.
 func (r *PermissionedResolver) RootRoles(ctx context.Context, account common.Address) (registry.Roles, error) {
-	return r.Roles(ctx, registry.RootResource, account)
+	return r.Roles(ctx, registry.RootResource(), account)
 }
 
 // HasRoles reports whether an account holds every role on a resource.

@@ -105,7 +105,9 @@ func (p Price) Total() *big.Int {
 	return t
 }
 
-// Constants are the registrar's immutable parameters.
+// Constants are the registrar's immutable parameters. The price oracle is
+// not one, since the registrar's owner can replace it: read it with
+// OracleAddress.
 type Constants struct {
 	MinCommitmentAge    time.Duration
 	MaxCommitmentAge    time.Duration
@@ -113,7 +115,6 @@ type Constants struct {
 	MinRenewDuration    time.Duration
 	GracePeriod         time.Duration
 	Beneficiary         common.Address
-	Oracle              common.Address
 	ETHRegistry         common.Address
 }
 
@@ -148,8 +149,9 @@ func (r *Registrar) uint64View(ctx context.Context, data []byte, unpack func([]b
 	return unpack(out)
 }
 
-// Constants reads the registrar parameters and caches them after the first
-// complete read. A failed read is not cached: the next call retries. The
+// Constants reads the registrar parameters and caches them in this
+// Registrar after the first complete read; keep the Registrar to reuse
+// them. A failed read is not cached: the next call retries. The
 // lock only guards the cached value, never the RPCs, so concurrent callers
 // each honour their own context.
 func (r *Registrar) Constants(ctx context.Context) (Constants, error) {
@@ -192,7 +194,6 @@ func (r *Registrar) Constants(ctx context.Context) (Constants, error) {
 		return a
 	}
 	c.Beneficiary = addr(registrarBinding.PackBENEFICIARY(), registrarBinding.UnpackBENEFICIARY)
-	c.Oracle = addr(registrarBinding.PackRentPriceOracle(), registrarBinding.UnpackRentPriceOracle)
 	c.ETHRegistry = addr(registrarBinding.PackETHREGISTRY(), registrarBinding.UnpackETHREGISTRY)
 	if constErr != nil {
 		return Constants{}, constErr

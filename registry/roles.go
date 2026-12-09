@@ -270,8 +270,8 @@ func DecodeRoleCounts(counts *big.Int) RoleCount {
 	return out
 }
 
-// RootResource is the resource id of contract-wide (root) roles.
-var RootResource = new(big.Int)
+// RootResource returns the resource id of contract-wide (root) roles: zero.
+func RootResource() *big.Int { return new(big.Int) }
 
 // Grant pairs an account with the roles it receives at proxy initialisation.
 type Grant struct {

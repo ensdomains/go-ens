@@ -235,7 +235,7 @@ func (r *Registry) Roles(ctx context.Context, label string, account common.Addre
 
 // RootRoles returns the registry-wide roles an account holds.
 func (r *Registry) RootRoles(ctx context.Context, account common.Address) (Roles, error) {
-	out, err := r.view(ctx, registryBinding.PackRoles(RootResource, account))
+	out, err := r.view(ctx, registryBinding.PackRoles(RootResource(), account))
 	if err != nil {
 		return Roles{}, err
 	}
