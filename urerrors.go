@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"math/big"
 
+	"github.com/ensdomains/go-ens/v5/contracts/v2/universalresolver"
 	"github.com/ensdomains/go-ens/v5/internal/revert"
 	"github.com/ethereum/go-ethereum/common"
 )
@@ -202,102 +203,86 @@ func (e *InvalidOffchainLookupError) Error() string {
 }
 
 // urDecoder decodes the Universal Resolver custom errors.
-var urDecoder = revert.NewDecoder().
-	Register("ResolverNotFound(bytes)", func(a []any) error {
-		return &ResolverNotFoundError{DNSName: bytesArg(a, 0)}
-	}).
-	Register("ResolverNotContract(bytes,address)", func(a []any) error {
-		return &ResolverNotContractError{DNSName: bytesArg(a, 0), Resolver: addressArg(a, 1)}
-	}).
-	Register("UnsupportedResolverProfile(bytes4)", func(a []any) error {
-		out := &UnsupportedResolverProfileError{}
-		if s, ok := a[0].([4]byte); ok {
-			out.Selector = s
-		}
-		return out
-	}).
-	Register("ResolverError(bytes)", func(a []any) error {
-		return &ResolverRevertError{Data: bytesArg(a, 0)}
-	}).
-	Register("EmptyAddress()", func([]any) error { return &EmptyAddressError{} }).
-	Register("HttpError(uint16,string)", func(a []any) error {
-		out := &HTTPGatewayError{Message: stringArg(a, 1)}
-		if s, ok := a[0].(uint16); ok {
-			out.Status = s
-		}
-		return out
-	}).
-	Register("ReverseAddressMismatch(string,bytes)", func(a []any) error {
-		return &ReverseAddressMismatchError{Name: stringArg(a, 0), Address: bytesArg(a, 1)}
-	}).
-	Register("DNSDecodingFailed(bytes)", func(a []any) error {
-		return &DNSDecodingFailedError{Data: bytesArg(a, 0)}
-	}).
-	Register("DNSEncodingFailed(string)", func(a []any) error {
-		return &DNSEncodingFailedError{Name: stringArg(a, 0)}
-	}).
-	Register("LabelIsEmpty()", func([]any) error { return &LabelIsEmptyError{} }).
-	Register("LabelIsTooLong(string)", func(a []any) error {
-		return &LabelTooLongError{Label: stringArg(a, 0)}
-	}).
-	Register("InvalidBatchGatewayResponse()", func([]any) error { return &InvalidBatchGatewayResponseError{} }).
-	Register("UnsafeBatchGatewayResponse(bytes)", func(a []any) error {
-		return &UnsafeBatchGatewayResponseError{Data: bytesArg(a, 0)}
-	}).
-	Register("OffsetOutOfBoundsError(uint256,uint256)", func(a []any) error {
-		return &OffsetOutOfBoundsError{Offset: bigArg(a, 0), Length: bigArg(a, 1)}
-	}).
-	Register("NormalizationChangedName(bytes,bytes,address)", func(a []any) error {
-		return &NormalizationChangedNameError{NormalizedName: bytesArg(a, 0), Result: bytesArg(a, 1), Resolver: addressArg(a, 2)}
-	}).
-	Register("PrimaryNameNotNormalized(string)", func(a []any) error {
-		return &PrimaryNameNotNormalizedError{Name: stringArg(a, 0)}
-	}).
-	Register("ResolutionError(address,bytes)", func(a []any) error {
-		return &RegistryRevertError{Registry: addressArg(a, 0), Data: bytesArg(a, 1)}
-	}).
-	Register("InvalidOffchainLookup()", func([]any) error { return &InvalidOffchainLookupError{} })
+var urDecoder = buildURDecoder()
 
-// URDecoder returns a copy of the Universal Resolver error decoder so other
-// packages can merge it into their own.
-func URDecoder() *revert.Decoder { return revert.NewDecoder().Merge(urDecoder) }
-
-// translateURRevert decodes a CallContract error as a Universal Resolver
-// custom error, returning err unchanged when it is not one.
-func translateURRevert(err error) error { return urDecoder.Translate(err) }
-
-func bytesArg(a []any, i int) []byte {
-	if i < len(a) {
-		if b, ok := a[i].([]byte); ok {
-			return b
-		}
-	}
-	return nil
+func buildURDecoder() *revert.Decoder {
+	d := revert.NewDecoder()
+	b := universalresolver.NewUniversalResolverV2()
+	revert.Add(d, universalresolver.UniversalResolverV2ResolverNotFoundErrorID(), b.UnpackResolverNotFoundError,
+		func(e *universalresolver.UniversalResolverV2ResolverNotFound) error {
+			return &ResolverNotFoundError{DNSName: e.Name}
+		})
+	revert.Add(d, universalresolver.UniversalResolverV2ResolverNotContractErrorID(), b.UnpackResolverNotContractError,
+		func(e *universalresolver.UniversalResolverV2ResolverNotContract) error {
+			return &ResolverNotContractError{DNSName: e.Name, Resolver: e.Resolver}
+		})
+	revert.Add(d, universalresolver.UniversalResolverV2UnsupportedResolverProfileErrorID(), b.UnpackUnsupportedResolverProfileError,
+		func(e *universalresolver.UniversalResolverV2UnsupportedResolverProfile) error {
+			return &UnsupportedResolverProfileError{Selector: e.Selector}
+		})
+	revert.Add(d, universalresolver.UniversalResolverV2ResolverErrorErrorID(), b.UnpackResolverErrorError,
+		func(e *universalresolver.UniversalResolverV2ResolverError) error {
+			return &ResolverRevertError{Data: e.ErrorData}
+		})
+	revert.Add(d, universalresolver.UniversalResolverV2EmptyAddressErrorID(), b.UnpackEmptyAddressError,
+		func(*universalresolver.UniversalResolverV2EmptyAddress) error { return &EmptyAddressError{} })
+	revert.Add(d, universalresolver.UniversalResolverV2HttpErrorErrorID(), b.UnpackHttpErrorError,
+		func(e *universalresolver.UniversalResolverV2HttpError) error {
+			return &HTTPGatewayError{Status: e.Status, Message: e.Message}
+		})
+	revert.Add(d, universalresolver.UniversalResolverV2ReverseAddressMismatchErrorID(), b.UnpackReverseAddressMismatchError,
+		func(e *universalresolver.UniversalResolverV2ReverseAddressMismatch) error {
+			return &ReverseAddressMismatchError{Name: e.Primary, Address: e.PrimaryAddress}
+		})
+	revert.Add(d, universalresolver.UniversalResolverV2DNSDecodingFailedErrorID(), b.UnpackDNSDecodingFailedError,
+		func(e *universalresolver.UniversalResolverV2DNSDecodingFailed) error {
+			return &DNSDecodingFailedError{Data: e.Dns}
+		})
+	revert.Add(d, universalresolver.UniversalResolverV2DNSEncodingFailedErrorID(), b.UnpackDNSEncodingFailedError,
+		func(e *universalresolver.UniversalResolverV2DNSEncodingFailed) error {
+			return &DNSEncodingFailedError{Name: e.Ens}
+		})
+	revert.Add(d, universalresolver.UniversalResolverV2LabelIsEmptyErrorID(), b.UnpackLabelIsEmptyError,
+		func(*universalresolver.UniversalResolverV2LabelIsEmpty) error { return &LabelIsEmptyError{} })
+	revert.Add(d, universalresolver.UniversalResolverV2LabelIsTooLongErrorID(), b.UnpackLabelIsTooLongError,
+		func(e *universalresolver.UniversalResolverV2LabelIsTooLong) error {
+			return &LabelTooLongError{Label: e.Label}
+		})
+	revert.Add(d, universalresolver.UniversalResolverV2InvalidBatchGatewayResponseErrorID(), b.UnpackInvalidBatchGatewayResponseError,
+		func(*universalresolver.UniversalResolverV2InvalidBatchGatewayResponse) error {
+			return &InvalidBatchGatewayResponseError{}
+		})
+	revert.Add(d, universalresolver.UniversalResolverV2UnsafeBatchGatewayResponseErrorID(), b.UnpackUnsafeBatchGatewayResponseError,
+		func(e *universalresolver.UniversalResolverV2UnsafeBatchGatewayResponse) error {
+			return &UnsafeBatchGatewayResponseError{Data: e.Arg0}
+		})
+	revert.Add(d, universalresolver.UniversalResolverV2OffsetOutOfBoundsErrorErrorID(), b.UnpackOffsetOutOfBoundsErrorError,
+		func(e *universalresolver.UniversalResolverV2OffsetOutOfBoundsError) error {
+			return &OffsetOutOfBoundsError{Offset: e.Offset, Length: e.Length}
+		})
+	revert.Add(d, universalresolver.UniversalResolverV2NormalizationChangedNameErrorID(), b.UnpackNormalizationChangedNameError,
+		func(e *universalresolver.UniversalResolverV2NormalizationChangedName) error {
+			return &NormalizationChangedNameError{NormalizedName: e.NormalizedName, Result: e.Result, Resolver: e.Resolver}
+		})
+	revert.Add(d, universalresolver.UniversalResolverV2PrimaryNameNotNormalizedErrorID(), b.UnpackPrimaryNameNotNormalizedError,
+		func(e *universalresolver.UniversalResolverV2PrimaryNameNotNormalized) error {
+			return &PrimaryNameNotNormalizedError{Name: e.Primary}
+		})
+	revert.Add(d, universalresolver.UniversalResolverV2ResolutionErrorErrorID(), b.UnpackResolutionErrorError,
+		func(e *universalresolver.UniversalResolverV2ResolutionError) error {
+			return &RegistryRevertError{Registry: e.Registry, Data: e.ErrorData}
+		})
+	revert.Add(d, universalresolver.UniversalResolverV2InvalidOffchainLookupErrorID(), b.UnpackInvalidOffchainLookupError,
+		func(*universalresolver.UniversalResolverV2InvalidOffchainLookup) error {
+			return &InvalidOffchainLookupError{}
+		})
+	return d
 }
 
-func stringArg(a []any, i int) string {
-	if i < len(a) {
-		if s, ok := a[i].(string); ok {
-			return s
-		}
-	}
-	return ""
-}
+// DecodeRevert translates a revert error from the Universal Resolver, the
+// UniversalHelper or a resolver into a typed error. An error that carries no
+// recognised revert payload is returned unchanged.
+func DecodeRevert(err error) error { return urDecoder.Translate(err) }
 
-func addressArg(a []any, i int) common.Address {
-	if i < len(a) {
-		if x, ok := a[i].(common.Address); ok {
-			return x
-		}
-	}
-	return common.Address{}
-}
-
-func bigArg(a []any, i int) *big.Int {
-	if i < len(a) {
-		if x, ok := a[i].(*big.Int); ok {
-			return x
-		}
-	}
-	return new(big.Int)
-}
+// translateURRevert is DecodeRevert under the name the read paths use.
+func translateURRevert(err error) error { return DecodeRevert(err) }

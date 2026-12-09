@@ -15,6 +15,13 @@ import (
 	"time"
 
 	ens "github.com/ensdomains/go-ens/v5"
+	"github.com/ensdomains/go-ens/v5/contracts/v2/erc20"
+	"github.com/ensdomains/go-ens/v5/contracts/v2/ethregistrar"
+	"github.com/ensdomains/go-ens/v5/contracts/v2/permissionedregistry"
+	"github.com/ensdomains/go-ens/v5/contracts/v2/permissionedresolver"
+	"github.com/ensdomains/go-ens/v5/contracts/v2/rentpriceoracle"
+	"github.com/ensdomains/go-ens/v5/contracts/v2/reverseregistraradapter"
+	"github.com/ensdomains/go-ens/v5/contracts/v2/verifiablefactory"
 	"github.com/ensdomains/go-ens/v5/internal/revert"
 	"github.com/ethereum/go-ethereum/common"
 )
@@ -238,7 +245,8 @@ func (e *TransferUnsafeError) Unwrap() error { return ErrTransferUnsafe }
 // ERC1155Error is any OpenZeppelin ERC-1155 custom error.
 type ERC1155Error struct {
 	Name string
-	Args []any
+	// Data is the error's ABI-encoded arguments.
+	Data []byte
 }
 
 func (e *ERC1155Error) Error() string { return "erc1155: " + e.Name }
@@ -335,7 +343,8 @@ func (e *VerificationFailedError) Unwrap() error { return ErrVerificationFailed 
 // ProxyError is any OpenZeppelin proxy/initializer/UUPS custom error.
 type ProxyError struct {
 	Name string
-	Args []any
+	// Data is the error's ABI-encoded arguments.
+	Data []byte
 }
 
 func (e *ProxyError) Error() string { return "proxy: " + e.Name }
@@ -357,16 +366,21 @@ type OwnableError struct {
 
 func (e *OwnableError) Error() string { return "ownable: " + e.Name + " " + e.Account.Hex() }
 
-// decoder translates every v2 custom error, plus those of the Universal
-// Resolver.
+// decoder translates the custom errors of the v2 contracts.
 var decoder = buildDecoder()
+
+// translate decodes a revert from a v2 contract, then from the Universal
+// Resolver and helper, whose errors the root package owns.
+func translate(err error) error {
+	return ens.DecodeRevert(decoder.Translate(err))
+}
 
 // DecodeRevert translates a revert error from any v2 contract into a typed
 // error. Errors without a recognised payload are returned unchanged;
 // Error(string) reverts from mainnet USDC and DAI about allowance or balance
 // map to ErrInsufficientAllowance and ErrInsufficientBalance.
 func DecodeRevert(err error) error {
-	out := decoder.Translate(err)
+	out := translate(err)
 	var s *ens.StringRevertError
 	if errors.As(out, &s) {
 		switch {
@@ -379,168 +393,206 @@ func DecodeRevert(err error) error {
 	return out
 }
 
-// timeArg decodes a uint64 Unix timestamp argument; every timestamp in the
-// registered revert signatures is uint64.
-func timeArg(a []any, i int) time.Time {
-	if i < len(a) {
-		if x, ok := a[i].(uint64); ok {
-			return time.Unix(int64(x), 0).UTC()
-		}
-	}
-	return time.Time{}
-}
-
-func bigArg(a []any, i int) *big.Int {
-	if i < len(a) {
-		if x, ok := a[i].(*big.Int); ok {
-			return x
-		}
-	}
-	return new(big.Int)
-}
-
-func addrArg(a []any, i int) common.Address {
-	if i < len(a) {
-		if x, ok := a[i].(common.Address); ok {
-			return x
-		}
-	}
-	return common.Address{}
-}
-
-func strArg(a []any, i int) string { //nolint:unparam // symmetry with the other arg helpers
-	if i < len(a) {
-		if x, ok := a[i].(string); ok {
-			return x
-		}
-	}
-	return ""
-}
-
-func bytesArg(a []any, i int) []byte {
-	if i < len(a) {
-		if x, ok := a[i].([]byte); ok {
-			return x
-		}
-	}
-	return nil
-}
-
-func b32Arg(a []any, i int) [32]byte {
-	if i < len(a) {
-		if x, ok := a[i].([32]byte); ok {
-			return x
-		}
-	}
-	return [32]byte{}
-}
-
-func secondsArg(a []any, i int) time.Duration {
-	if i < len(a) {
-		if x, ok := a[i].(uint64); ok {
-			return time.Duration(x) * time.Second
-		}
-	}
-	return 0
-}
+func unixTime(seconds uint64) time.Time { return time.Unix(int64(seconds), 0).UTC() }
 
 func buildDecoder() *revert.Decoder {
-	d := ens.URDecoder()
-	// Registrar / renewer / oracle.
-	d.Register("UnexpiredCommitmentExists(bytes32)", func(a []any) error {
-		return &UnexpiredCommitmentExistsError{Commitment: b32Arg(a, 0)}
+	d := revert.NewDecoder()
+	addRegistrarErrors(d)
+	addRegistryErrors(d)
+	addAccessControlErrors(d)
+	addResolverErrors(d)
+	addFactoryErrors(d)
+	return d
+}
+
+// addRegistrarErrors covers the registrar, the v1 renewer (which shares the
+// registrar's errors), the rent price oracle and the payment token.
+func addRegistrarErrors(d *revert.Decoder) {
+	r := ethregistrar.NewETHRegistrar()
+	revert.Add(d, ethregistrar.ETHRegistrarUnexpiredCommitmentExistsErrorID(), r.UnpackUnexpiredCommitmentExistsError,
+		func(e *ethregistrar.ETHRegistrarUnexpiredCommitmentExists) error {
+			return &UnexpiredCommitmentExistsError{Commitment: e.Commitment}
+		})
+	revert.Add(d, ethregistrar.ETHRegistrarCommitmentTooNewErrorID(), r.UnpackCommitmentTooNewError,
+		func(e *ethregistrar.ETHRegistrarCommitmentTooNew) error {
+			return &CommitmentTooNewError{Commitment: e.Commitment, ValidFrom: unixTime(e.ValidFrom), BlockTime: unixTime(e.BlockTimestamp)}
+		})
+	revert.Add(d, ethregistrar.ETHRegistrarCommitmentTooOldErrorID(), r.UnpackCommitmentTooOldError,
+		func(e *ethregistrar.ETHRegistrarCommitmentTooOld) error {
+			return &CommitmentTooOldError{Commitment: e.Commitment, ValidTo: unixTime(e.ValidTo), BlockTime: unixTime(e.BlockTimestamp)}
+		})
+	revert.Add(d, ethregistrar.ETHRegistrarNameNotAvailableErrorID(), r.UnpackNameNotAvailableError,
+		func(e *ethregistrar.ETHRegistrarNameNotAvailable) error {
+			return &NameNotAvailableError{Label: e.Label}
+		})
+	revert.Add(d, ethregistrar.ETHRegistrarDurationTooShortErrorID(), r.UnpackDurationTooShortError,
+		func(e *ethregistrar.ETHRegistrarDurationTooShort) error {
+			return &DurationTooShortError{Duration: time.Duration(e.Duration) * time.Second, Min: time.Duration(e.MinDuration) * time.Second}
+		})
+	revert.Add(d, ethregistrar.ETHRegistrarNameNotRenewableErrorID(), r.UnpackNameNotRenewableError,
+		func(e *ethregistrar.ETHRegistrarNameNotRenewable) error {
+			return &NameNotRenewableError{Label: e.Label}
+		})
+	revert.Add(d, ethregistrar.ETHRegistrarSafeERC20FailedOperationErrorID(), r.UnpackSafeERC20FailedOperationError,
+		func(e *ethregistrar.ETHRegistrarSafeERC20FailedOperation) error {
+			return &SafeERC20FailedOperationError{Token: e.Token}
+		})
+	revert.Add(d, ethregistrar.ETHRegistrarInvalidOwnerErrorID(), r.UnpackInvalidOwnerError,
+		func(*ethregistrar.ETHRegistrarInvalidOwner) error { return &InvalidOwnerError{} })
+	revert.Add(d, ethregistrar.ETHRegistrarMaxCommitmentAgeTooLowErrorID(), r.UnpackMaxCommitmentAgeTooLowError,
+		func(*ethregistrar.ETHRegistrarMaxCommitmentAgeTooLow) error {
+			return errors.New("max commitment age too low")
+		})
+	revert.Add(d, ethregistrar.ETHRegistrarOwnableUnauthorizedAccountErrorID(), r.UnpackOwnableUnauthorizedAccountError,
+		func(e *ethregistrar.ETHRegistrarOwnableUnauthorizedAccount) error {
+			return &OwnableError{Name: "unauthorized account", Account: e.Account}
+		})
+	revert.Add(d, ethregistrar.ETHRegistrarOwnableInvalidOwnerErrorID(), r.UnpackOwnableInvalidOwnerError,
+		func(e *ethregistrar.ETHRegistrarOwnableInvalidOwner) error {
+			return &OwnableError{Name: "invalid owner", Account: e.Owner}
+		})
+
+	o := rentpriceoracle.NewStandardRentPriceOracle()
+	revert.Add(d, rentpriceoracle.StandardRentPriceOracleNotValidErrorID(), o.UnpackNotValidError,
+		func(e *rentpriceoracle.StandardRentPriceOracleNotValid) error { return &NotValidError{Label: e.Label} })
+	revert.Add(d, rentpriceoracle.StandardRentPriceOraclePaymentTokenNotSupportedErrorID(), o.UnpackPaymentTokenNotSupportedError,
+		func(e *rentpriceoracle.StandardRentPriceOraclePaymentTokenNotSupported) error {
+			return &PaymentTokenNotSupportedError{Token: e.PaymentToken}
+		})
+
+	t := erc20.NewERC20()
+	revert.Add(d, erc20.ERC20ERC20InsufficientAllowanceErrorID(), t.UnpackERC20InsufficientAllowanceError,
+		func(e *erc20.ERC20ERC20InsufficientAllowance) error {
+			return &InsufficientAllowanceError{Spender: e.Spender, Have: e.Allowance, Required: e.Needed}
+		})
+	revert.Add(d, erc20.ERC20ERC20InsufficientBalanceErrorID(), t.UnpackERC20InsufficientBalanceError,
+		func(e *erc20.ERC20ERC20InsufficientBalance) error {
+			return &InsufficientBalanceError{Have: e.Balance, Required: e.Needed}
+		})
+
+	a := reverseregistraradapter.NewReverseRegistrarAdapter()
+	revert.Add(d, reverseregistraradapter.ReverseRegistrarAdapterUnauthorizedNamerErrorID(), a.UnpackUnauthorizedNamerError,
+		func(e *reverseregistraradapter.ReverseRegistrarAdapterUnauthorizedNamer) error {
+			return &UnauthorizedNamerError{Namer: e.Namer}
+		})
+
+	// UnauthorizedCaller(address) is raised by the migration controllers and
+	// the wrapper registry, for which this package has no binding.
+	d.AddNamed("UnauthorizedCaller(address)", func(args []byte) error {
+		return fmt.Errorf("%w: caller %s", ErrUnauthorized, common.BytesToAddress(args).Hex())
 	})
-	d.Register("CommitmentTooNew(bytes32,uint64,uint64)", func(a []any) error {
-		return &CommitmentTooNewError{Commitment: b32Arg(a, 0), ValidFrom: timeArg(a, 1), BlockTime: timeArg(a, 2)}
-	})
-	d.Register("CommitmentTooOld(bytes32,uint64,uint64)", func(a []any) error {
-		return &CommitmentTooOldError{Commitment: b32Arg(a, 0), ValidTo: timeArg(a, 1), BlockTime: timeArg(a, 2)}
-	})
-	d.Register("NameNotAvailable(string)", func(a []any) error { return &NameNotAvailableError{Label: strArg(a, 0)} })
-	d.Register("DurationTooShort(uint64,uint64)", func(a []any) error {
-		return &DurationTooShortError{Duration: secondsArg(a, 0), Min: secondsArg(a, 1)}
-	})
-	d.Register("NameNotRenewable(string)", func(a []any) error { return &NameNotRenewableError{Label: strArg(a, 0)} })
-	d.Register("NotValid(string)", func(a []any) error { return &NotValidError{Label: strArg(a, 0)} })
-	d.Register("PaymentTokenNotSupported(address)", func(a []any) error {
-		return &PaymentTokenNotSupportedError{Token: addrArg(a, 0)}
-	})
-	d.Register("SafeERC20FailedOperation(address)", func(a []any) error {
-		return &SafeERC20FailedOperationError{Token: addrArg(a, 0)}
-	})
-	d.Register("ERC20InsufficientAllowance(address,uint256,uint256)", func(a []any) error {
-		return &InsufficientAllowanceError{Spender: addrArg(a, 0), Have: bigArg(a, 1), Required: bigArg(a, 2)}
-	})
-	d.Register("ERC20InsufficientBalance(address,uint256,uint256)", func(a []any) error {
-		return &InsufficientBalanceError{Have: bigArg(a, 1), Required: bigArg(a, 2)}
-	})
-	d.Register("InvalidOwner()", func([]any) error { return &InvalidOwnerError{} })
-	d.Register("MaxCommitmentAgeTooLow()", func([]any) error { return errors.New("max commitment age too low") })
-	d.Register("UnauthorizedCaller(address)", func(a []any) error {
-		return fmt.Errorf("%w: caller %s", ErrUnauthorized, addrArg(a, 0).Hex())
-	})
-	// Registry.
-	d.Register("LabelAlreadyRegistered(string)", func(a []any) error { return &LabelAlreadyRegisteredError{Label: strArg(a, 0)} })
-	d.Register("LabelAlreadyReserved(string)", func(a []any) error { return &LabelAlreadyReservedError{Label: strArg(a, 0)} })
-	d.Register("LabelExpired(uint256)", func(a []any) error { return &LabelExpiredError{TokenID: bigArg(a, 0)} })
-	d.Register("CannotReduceExpiry(uint64,uint64)", func(a []any) error {
-		return &CannotReduceExpiryError{Old: timeArg(a, 0), New: timeArg(a, 1)}
-	})
-	d.Register("CannotSetPastExpiry(uint64)", func(a []any) error { return &CannotSetPastExpiryError{Expiry: timeArg(a, 0)} })
-	d.Register("TransferDisallowed(uint256,address)", func(a []any) error {
-		return &TransferDisallowedError{TokenID: bigArg(a, 0), From: addrArg(a, 1)}
-	})
-	d.Register("TransferUnsafeUntilRegistryIsEmancipated()", func([]any) error {
-		return &TransferUnsafeError{Reason: TransferUnsafeNotEmancipated}
-	})
-	d.Register("TransferUnsafeWithMultipleAssignees(uint256,address)", func(a []any) error {
-		return &TransferUnsafeError{Reason: TransferUnsafeMultipleAssignees, TokenID: bigArg(a, 0), From: addrArg(a, 1)}
-	})
+}
+
+func addRegistryErrors(d *revert.Decoder) {
+	r := permissionedregistry.NewPermissionedRegistry()
+	revert.Add(d, permissionedregistry.PermissionedRegistryLabelAlreadyRegisteredErrorID(), r.UnpackLabelAlreadyRegisteredError,
+		func(e *permissionedregistry.PermissionedRegistryLabelAlreadyRegistered) error {
+			return &LabelAlreadyRegisteredError{Label: e.Label}
+		})
+	revert.Add(d, permissionedregistry.PermissionedRegistryLabelAlreadyReservedErrorID(), r.UnpackLabelAlreadyReservedError,
+		func(e *permissionedregistry.PermissionedRegistryLabelAlreadyReserved) error {
+			return &LabelAlreadyReservedError{Label: e.Label}
+		})
+	revert.Add(d, permissionedregistry.PermissionedRegistryLabelExpiredErrorID(), r.UnpackLabelExpiredError,
+		func(e *permissionedregistry.PermissionedRegistryLabelExpired) error {
+			return &LabelExpiredError{TokenID: e.TokenId}
+		})
+	revert.Add(d, permissionedregistry.PermissionedRegistryCannotReduceExpiryErrorID(), r.UnpackCannotReduceExpiryError,
+		func(e *permissionedregistry.PermissionedRegistryCannotReduceExpiry) error {
+			return &CannotReduceExpiryError{Old: unixTime(e.OldExpiry), New: unixTime(e.NewExpiry)}
+		})
+	revert.Add(d, permissionedregistry.PermissionedRegistryCannotSetPastExpiryErrorID(), r.UnpackCannotSetPastExpiryError,
+		func(e *permissionedregistry.PermissionedRegistryCannotSetPastExpiry) error {
+			return &CannotSetPastExpiryError{Expiry: unixTime(e.Expiry)}
+		})
+	revert.Add(d, permissionedregistry.PermissionedRegistryTransferDisallowedErrorID(), r.UnpackTransferDisallowedError,
+		func(e *permissionedregistry.PermissionedRegistryTransferDisallowed) error {
+			return &TransferDisallowedError{TokenID: e.TokenId, From: e.From}
+		})
+	revert.Add(d, permissionedregistry.PermissionedRegistryTransferUnsafeUntilRegistryIsEmancipatedErrorID(), r.UnpackTransferUnsafeUntilRegistryIsEmancipatedError,
+		func(*permissionedregistry.PermissionedRegistryTransferUnsafeUntilRegistryIsEmancipated) error {
+			return &TransferUnsafeError{Reason: TransferUnsafeNotEmancipated}
+		})
+	revert.Add(d, permissionedregistry.PermissionedRegistryTransferUnsafeWithMultipleAssigneesErrorID(), r.UnpackTransferUnsafeWithMultipleAssigneesError,
+		func(e *permissionedregistry.PermissionedRegistryTransferUnsafeWithMultipleAssignees) error {
+			return &TransferUnsafeError{Reason: TransferUnsafeMultipleAssignees, TokenID: e.TokenId, From: e.From}
+		})
 	for _, sig := range []string{
 		"ERC1155InsufficientBalance(address,uint256,uint256,uint256)", "ERC1155InvalidSender(address)",
 		"ERC1155InvalidReceiver(address)", "ERC1155MissingApprovalForAll(address,address)",
 		"ERC1155InvalidApprover(address)", "ERC1155InvalidOperator(address)", "ERC1155InvalidArrayLength(uint256,uint256)",
 	} {
 		name := sig[:strings.IndexByte(sig, '(')]
-		d.Register(sig, func(a []any) error { return &ERC1155Error{Name: name, Args: a} })
+		d.AddNamed(sig, func(args []byte) error { return &ERC1155Error{Name: name, Data: args} })
 	}
-	// EnhancedAccessControl.
-	d.Register("EACUnauthorizedAccountRoles(uint256,uint256,address)", func(a []any) error {
-		return &UnauthorizedRolesError{Resource: bigArg(a, 0), Roles: mustRoles(bigArg(a, 1)), Account: addrArg(a, 2)}
-	})
-	d.Register("EACCannotGrantRoles(uint256,uint256,address)", func(a []any) error {
-		return &CannotGrantRolesError{Resource: bigArg(a, 0), Roles: mustRoles(bigArg(a, 1)), Account: addrArg(a, 2)}
-	})
-	d.Register("EACCannotRevokeRoles(uint256,uint256,address)", func(a []any) error {
-		return &CannotRevokeRolesError{Resource: bigArg(a, 0), Roles: mustRoles(bigArg(a, 1)), Account: addrArg(a, 2)}
-	})
-	d.Register("EACRootResourceNotAllowed()", func([]any) error { return &RootResourceNotAllowedError{} })
-	d.Register("EACMaxAssignees(uint256,uint256)", func(a []any) error { return &MaxAssigneesError{Resource: bigArg(a, 0), Role: bigArg(a, 1)} })
-	d.Register("EACMinAssignees(uint256,uint256)", func(a []any) error { return &MinAssigneesError{Resource: bigArg(a, 0), Role: bigArg(a, 1)} })
-	d.Register("EACInvalidRoleBitmap(uint256)", func(a []any) error { return &InvalidRoleBitmapError{Bitmap: bigArg(a, 0)} })
-	d.Register("EACInvalidAccount()", func([]any) error { return &InvalidAccountError{} })
-	// Resolver.
-	d.Register("InvalidRecord()", func([]any) error { return &InvalidRecordError{} })
-	d.Register("InvalidContentType(uint256)", func(a []any) error { return &InvalidContentTypeError{ContentType: bigArg(a, 0)} })
-	d.Register("InvalidEVMAddress(bytes)", func(a []any) error { return &InvalidEVMAddressError{Data: bytesArg(a, 0)} })
-	// Factory and OpenZeppelin proxies.
-	d.Register("VerificationFailed(address)", func(a []any) error { return &VerificationFailedError{Proxy: addrArg(a, 0)} })
-	d.Register("InitializationFailed()", func([]any) error { return ErrInitializationFailed })
+}
+
+// addAccessControlErrors covers EnhancedAccessControl, which registries and
+// resolvers share.
+func addAccessControlErrors(d *revert.Decoder) {
+	r := permissionedregistry.NewPermissionedRegistry()
+	revert.Add(d, permissionedregistry.PermissionedRegistryEACUnauthorizedAccountRolesErrorID(), r.UnpackEACUnauthorizedAccountRolesError,
+		func(e *permissionedregistry.PermissionedRegistryEACUnauthorizedAccountRoles) error {
+			return &UnauthorizedRolesError{Resource: e.Resource, Roles: mustRoles(e.RoleBitmap), Account: e.Account}
+		})
+	revert.Add(d, permissionedregistry.PermissionedRegistryEACCannotGrantRolesErrorID(), r.UnpackEACCannotGrantRolesError,
+		func(e *permissionedregistry.PermissionedRegistryEACCannotGrantRoles) error {
+			return &CannotGrantRolesError{Resource: e.Resource, Roles: mustRoles(e.RoleBitmap), Account: e.Account}
+		})
+	revert.Add(d, permissionedregistry.PermissionedRegistryEACCannotRevokeRolesErrorID(), r.UnpackEACCannotRevokeRolesError,
+		func(e *permissionedregistry.PermissionedRegistryEACCannotRevokeRoles) error {
+			return &CannotRevokeRolesError{Resource: e.Resource, Roles: mustRoles(e.RoleBitmap), Account: e.Account}
+		})
+	revert.Add(d, permissionedregistry.PermissionedRegistryEACRootResourceNotAllowedErrorID(), r.UnpackEACRootResourceNotAllowedError,
+		func(*permissionedregistry.PermissionedRegistryEACRootResourceNotAllowed) error {
+			return &RootResourceNotAllowedError{}
+		})
+	revert.Add(d, permissionedregistry.PermissionedRegistryEACMaxAssigneesErrorID(), r.UnpackEACMaxAssigneesError,
+		func(e *permissionedregistry.PermissionedRegistryEACMaxAssignees) error {
+			return &MaxAssigneesError{Resource: e.Resource, Role: e.Role}
+		})
+	revert.Add(d, permissionedregistry.PermissionedRegistryEACMinAssigneesErrorID(), r.UnpackEACMinAssigneesError,
+		func(e *permissionedregistry.PermissionedRegistryEACMinAssignees) error {
+			return &MinAssigneesError{Resource: e.Resource, Role: e.Role}
+		})
+	revert.Add(d, permissionedregistry.PermissionedRegistryEACInvalidRoleBitmapErrorID(), r.UnpackEACInvalidRoleBitmapError,
+		func(e *permissionedregistry.PermissionedRegistryEACInvalidRoleBitmap) error {
+			return &InvalidRoleBitmapError{Bitmap: e.RoleBitmap}
+		})
+	revert.Add(d, permissionedregistry.PermissionedRegistryEACInvalidAccountErrorID(), r.UnpackEACInvalidAccountError,
+		func(*permissionedregistry.PermissionedRegistryEACInvalidAccount) error { return &InvalidAccountError{} })
+}
+
+func addResolverErrors(d *revert.Decoder) {
+	r := permissionedresolver.NewPermissionedResolver()
+	revert.Add(d, permissionedresolver.PermissionedResolverInvalidRecordErrorID(), r.UnpackInvalidRecordError,
+		func(*permissionedresolver.PermissionedResolverInvalidRecord) error { return &InvalidRecordError{} })
+	revert.Add(d, permissionedresolver.PermissionedResolverInvalidContentTypeErrorID(), r.UnpackInvalidContentTypeError,
+		func(e *permissionedresolver.PermissionedResolverInvalidContentType) error {
+			return &InvalidContentTypeError{ContentType: e.ContentType}
+		})
+	revert.Add(d, permissionedresolver.PermissionedResolverInvalidEVMAddressErrorID(), r.UnpackInvalidEVMAddressError,
+		func(e *permissionedresolver.PermissionedResolverInvalidEVMAddress) error {
+			return &InvalidEVMAddressError{Data: e.AddressBytes}
+		})
+}
+
+// addFactoryErrors covers the VerifiableFactory and the OpenZeppelin proxy,
+// initializer and UUPS errors its proxies raise.
+func addFactoryErrors(d *revert.Decoder) {
+	f := verifiablefactory.NewVerifiableFactory()
+	revert.Add(d, verifiablefactory.VerifiableFactoryVerificationFailedErrorID(), f.UnpackVerificationFailedError,
+		func(e *verifiablefactory.VerifiableFactoryVerificationFailed) error {
+			return &VerificationFailedError{Proxy: e.Proxy}
+		})
+	revert.Add(d, verifiablefactory.VerifiableFactoryInitializationFailedErrorID(), f.UnpackInitializationFailedError,
+		func(*verifiablefactory.VerifiableFactoryInitializationFailed) error { return ErrInitializationFailed })
 	for _, sig := range []string{
 		"InvalidInitialization()", "NotInitializing()", "FailedCall()", "FailedDeployment()", "AddressEmptyCode(address)",
 		"ERC1967InvalidImplementation(address)", "ERC1967NonPayable()", "UUPSUnauthorizedCallContext()",
 		"UUPSUnsupportedProxiableUUID(bytes32)",
 	} {
 		name := sig[:strings.IndexByte(sig, '(')]
-		d.Register(sig, func(a []any) error { return &ProxyError{Name: name, Args: a} })
+		d.AddNamed(sig, func(args []byte) error { return &ProxyError{Name: name, Data: args} })
 	}
-	// Reverse adapters and Ownable.
-	d.Register("UnauthorizedNamer(address)", func(a []any) error { return &UnauthorizedNamerError{Namer: addrArg(a, 0)} })
-	d.Register("OwnableUnauthorizedAccount(address)", func(a []any) error {
-		return &OwnableError{Name: "unauthorized account", Account: addrArg(a, 0)}
-	})
-	d.Register("OwnableInvalidOwner(address)", func(a []any) error {
-		return &OwnableError{Name: "invalid owner", Account: addrArg(a, 0)}
-	})
-	return d
 }

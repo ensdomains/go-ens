@@ -10,7 +10,7 @@ deadcode_version=v0.53.0
 fail=0
 
 # Hand-written, non-test Go: everything but generated bindings and dev tools.
-handwritten=(-- '*.go' ':!contracts' ':!*_test.go' ':!internal/cmd' ':!internal/simchain' ':!internal/livetest')
+handwritten=(-- '*.go' ':!contracts' ':!*_test.go' ':!internal/cmd' ':!internal/simchain' ':!internal/livetest' ':!internal/revert/reverttest')
 
 echo "== functions unreachable from any test"
 dead=$(go run "golang.org/x/tools/cmd/deadcode@${deadcode_version}" -test ./... | grep -v '^contracts/' || true)
@@ -20,9 +20,12 @@ echo "total: ${dead_count}"
 [ "$dead_count" -eq 0 ] || fail=1
 
 echo
+# A line that must use any because an external API does carries a trailing
+# "// audit:any <reason>" comment and is not counted.
 echo "== weak types (any, interface{}) outside generic constraints and fmt-style variadics"
 weak=$({ git grep -nw 'any' "${handwritten[@]}"; git grep -nF 'interface{}' "${handwritten[@]}"; } \
 	| grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' \
+	| grep -v 'audit:any ' \
 	| grep -vE '\[[A-Za-z, ]* any\]|args \.\.\.any\) error \{$' || true)
 weak_count=$(printf '%s' "$weak" | grep -c . || true)
 printf '%s\n' "$weak" | awk -F: 'NF {print $1}' | sort | uniq -c | sort -rn

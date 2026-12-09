@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"math/big"
 
-	"github.com/ensdomains/go-ens/v5/internal/revert"
+	"github.com/ensdomains/go-ens/v5/internal/chain"
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
@@ -26,38 +26,12 @@ var abiEmpty abi.ABI
 // Call is an unsigned contract call: the output of every Build* function in
 // the v1 and v2 packages. It can be sent with Client.Send, simulated with
 // Client.Simulate, or handed to a multisig, batcher or offline signer.
-type Call struct {
-	To    common.Address
-	Data  []byte
-	Value *big.Int // nil means zero
+type Call = chain.Call
 
-	decoder *revert.Decoder
-}
-
-// NewCall builds a Call. decoder may be nil; the v1 and v2 packages attach
-// their own so reverts decode to their typed errors.
-func NewCall(to common.Address, data []byte, value *big.Int, decoder *revert.Decoder) Call {
-	return Call{To: to, Data: data, Value: value, decoder: decoder}
-}
-
-// Decode translates a revert error from this call into a typed error,
-// returning err unchanged when it carries no recognised payload.
-func (c Call) Decode(err error) error {
-	return decoderOrDefault(c.decoder).Translate(err)
-}
-
-// decoderOrDefault returns d, or the UniversalResolver decoder when d is nil.
-func decoderOrDefault(d *revert.Decoder) *revert.Decoder {
-	if d != nil {
-		return d
-	}
-	return urDecoder
-}
-
-// CallMsg converts the call into an ethereum.CallMsg from the given sender.
-func (c Call) CallMsg(from common.Address) ethereum.CallMsg {
-	to := c.To
-	return ethereum.CallMsg{From: from, To: &to, Data: c.Data, Value: c.Value}
+// NewCall builds a Call whose reverts decode to the Universal Resolver's
+// typed errors.
+func NewCall(to common.Address, data []byte, value *big.Int) Call {
+	return chain.NewCall(to, data, value, DecodeRevert)
 }
 
 // Gas margin added to an estimate. On a load-balanced RPC the node that
@@ -121,10 +95,10 @@ func (c *Client) Simulate(ctx context.Context, from common.Address, call Call) (
 	return out, nil
 }
 
-// ExplainFailedTx re-executes a mined, failed transaction as an eth_call at
-// the block before it was mined and returns the decoded revert reason, or
-// nil if the replay succeeds. decoder may be nil.
-func (c *Client) ExplainFailedTx(ctx context.Context, tx *types.Transaction, receipt *types.Receipt, decoder *revert.Decoder) error {
+// ReplayFailedTx re-executes a mined, failed transaction as an eth_call at
+// the block before it was mined and returns the backend's error, or nil if
+// the replay succeeds.
+func (c *Client) ReplayFailedTx(ctx context.Context, tx *types.Transaction, receipt *types.Receipt) error {
 	if receipt == nil || tx == nil {
 		return errors.New("ens: nil transaction or receipt")
 	}
@@ -137,10 +111,14 @@ func (c *Client) ExplainFailedTx(ctx context.Context, tx *types.Transaction, rec
 	}
 	block := new(big.Int).Sub(receipt.BlockNumber, big.NewInt(1))
 	_, err = c.backend.CallContract(ctx, ethereum.CallMsg{From: from, To: tx.To(), Data: tx.Data(), Value: tx.Value(), Gas: tx.Gas()}, block)
-	if err == nil {
-		return nil
-	}
-	return decoderOrDefault(decoder).Translate(err)
+	return err
+}
+
+// ExplainFailedTx is ReplayFailedTx with the revert decoded into a typed
+// error. The v2 package has its own, which also knows the v2 contracts'
+// errors.
+func (c *Client) ExplainFailedTx(ctx context.Context, tx *types.Transaction, receipt *types.Receipt) error {
+	return DecodeRevert(c.ReplayFailedTx(ctx, tx, receipt))
 }
 
 // WaitMinedOK waits for tx to be mined and returns an error if it failed.

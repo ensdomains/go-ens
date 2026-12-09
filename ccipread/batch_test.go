@@ -22,7 +22,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ensdomains/go-ens/v5/ccipread"
-	"github.com/ensdomains/go-ens/v5/internal/revert"
+	"github.com/ensdomains/go-ens/v5/internal/revert/reverttest"
 )
 
 type batchReq struct {
@@ -83,7 +83,7 @@ func decodeBatchResult(t *testing.T, data []byte) ([]bool, [][]byte) {
 
 func offchainLookupWith(t *testing.T, sender common.Address, urls []string, callData []byte) *mockRevertErr {
 	t.Helper()
-	data, err := revert.Encode("OffchainLookup(address,string[],bytes,bytes4,bytes)", sender, urls, callData, [4]byte{0xaa, 0xbb, 0xcc, 0xdd}, []byte{})
+	data, err := reverttest.Encode("OffchainLookup(address,string[],bytes,bytes4,bytes)", sender, urls, callData, [4]byte{0xaa, 0xbb, 0xcc, 0xdd}, []byte{})
 	require.NoError(t, err)
 	return &mockRevertErr{data: "0x" + hex.EncodeToString(data)}
 }

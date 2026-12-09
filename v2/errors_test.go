@@ -10,13 +10,15 @@ import (
 	"encoding/hex"
 	"errors"
 	"math/big"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/ethregistrar"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/permissionedregistry"
-	"github.com/ensdomains/go-ens/v5/internal/revert"
+	"github.com/ensdomains/go-ens/v5/internal/revert/reverttest"
 	v2 "github.com/ensdomains/go-ens/v5/v2"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
@@ -42,7 +44,7 @@ func bigFromString(s string) *big.Int {
 // revertOf packs selector(sig) + abi.encode(args) using the ABI types in sig.
 func revertOf(t *testing.T, sig string, args ...any) error {
 	t.Helper()
-	data, err := revert.Encode(sig, args...)
+	data, err := reverttest.Encode(sig, args...)
 	require.NoError(t, err)
 	return &rpcErr{data: "0x" + hex.EncodeToString(data)}
 }
@@ -170,4 +172,62 @@ func TestDecodeRevert_TokensAndStrings(t *testing.T) {
 	plain := errors.New("dial error")
 	require.Same(t, plain, v2.DecodeRevert(plain))
 	require.NoError(t, v2.DecodeRevert(nil))
+}
+
+// zeroRevert builds the revert payload of sig with every argument zero.
+func zeroRevert(t *testing.T, sig string) []byte {
+	t.Helper()
+	var args []any
+	if list := sig[strings.IndexByte(sig, '(')+1 : len(sig)-1]; list != "" {
+		for _, name := range strings.Split(list, ",") {
+			typ, err := abi.NewType(name, "", nil)
+			require.NoError(t, err)
+			goType := typ.GetType()
+			if goType.Kind() == reflect.Pointer {
+				args = append(args, reflect.New(goType.Elem()).Interface())
+				continue
+			}
+			args = append(args, reflect.Zero(goType).Interface())
+		}
+	}
+	data, err := reverttest.Encode(sig, args...)
+	require.NoError(t, err)
+	return data
+}
+
+// TestDecodeRevertKnowsEveryV2Error checks that each custom error the v2
+// contracts raise decodes to a typed error, so a signature change in a
+// regenerated binding cannot silently drop one.
+func TestDecodeRevertKnowsEveryV2Error(t *testing.T) {
+	for _, sig := range []string{
+		"UnexpiredCommitmentExists(bytes32)", "CommitmentTooNew(bytes32,uint64,uint64)",
+		"CommitmentTooOld(bytes32,uint64,uint64)", "NameNotAvailable(string)", "DurationTooShort(uint64,uint64)",
+		"NameNotRenewable(string)", "NotValid(string)", "PaymentTokenNotSupported(address)",
+		"SafeERC20FailedOperation(address)", "ERC20InsufficientAllowance(address,uint256,uint256)",
+		"ERC20InsufficientBalance(address,uint256,uint256)", "InvalidOwner()", "MaxCommitmentAgeTooLow()",
+		"UnauthorizedCaller(address)", "LabelAlreadyRegistered(string)", "LabelAlreadyReserved(string)",
+		"LabelExpired(uint256)", "CannotReduceExpiry(uint64,uint64)", "CannotSetPastExpiry(uint64)",
+		"TransferDisallowed(uint256,address)", "TransferUnsafeUntilRegistryIsEmancipated()",
+		"TransferUnsafeWithMultipleAssignees(uint256,address)",
+		"ERC1155InsufficientBalance(address,uint256,uint256,uint256)", "ERC1155InvalidSender(address)",
+		"ERC1155InvalidReceiver(address)", "ERC1155MissingApprovalForAll(address,address)",
+		"ERC1155InvalidApprover(address)", "ERC1155InvalidOperator(address)", "ERC1155InvalidArrayLength(uint256,uint256)",
+		"EACUnauthorizedAccountRoles(uint256,uint256,address)", "EACCannotGrantRoles(uint256,uint256,address)",
+		"EACCannotRevokeRoles(uint256,uint256,address)", "EACRootResourceNotAllowed()", "EACMaxAssignees(uint256,uint256)",
+		"EACMinAssignees(uint256,uint256)", "EACInvalidRoleBitmap(uint256)", "EACInvalidAccount()",
+		"InvalidRecord()", "InvalidContentType(uint256)", "InvalidEVMAddress(bytes)",
+		"VerificationFailed(address)", "InitializationFailed()",
+		"InvalidInitialization()", "NotInitializing()", "FailedCall()", "FailedDeployment()", "AddressEmptyCode(address)",
+		"ERC1967InvalidImplementation(address)", "ERC1967NonPayable()", "UUPSUnauthorizedCallContext()",
+		"UUPSUnsupportedProxiableUUID(bytes32)",
+		"UnauthorizedNamer(address)", "OwnableUnauthorizedAccount(address)", "OwnableInvalidOwner(address)",
+		// Universal Resolver errors reach v2 callers through the same path.
+		"ResolverNotFound(bytes)", "ResolutionError(address,bytes)",
+	} {
+		got := v2.DecodeRevert(&rpcErr{data: "0x" + hex.EncodeToString(zeroRevert(t, sig))})
+		var unknown *ens.UnknownRevertError
+		require.False(t, errors.As(got, &unknown), "%s decoded as unknown", sig)
+		var rpc *rpcErr
+		require.False(t, errors.As(got, &rpc), "%s was not decoded", sig)
+	}
 }

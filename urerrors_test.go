@@ -10,9 +10,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"math/big"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/ensdomains/go-ens/v5/internal/revert"
+	"github.com/ensdomains/go-ens/v5/internal/revert/reverttest"
+	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/require"
 )
@@ -36,7 +40,7 @@ func revertErr(t *testing.T, sig string, args ...any) error {
 
 func revertData(t *testing.T, sig string, args ...any) []byte {
 	t.Helper()
-	data, err := revert.Encode(sig, args...)
+	data, err := reverttest.Encode(sig, args...)
 	require.NoError(t, err)
 	return data
 }
@@ -171,4 +175,45 @@ func TestTranslateURRevert_AcceptsByteSliceErrorData(t *testing.T) {
 	got := translateURRevert(&fakeRPCErr{msg: "execution reverted", data: data})
 	var typed *EmptyAddressError
 	require.True(t, errors.As(got, &typed))
+}
+
+// zeroRevert builds the revert payload of sig with every argument zero.
+func zeroRevert(t *testing.T, sig string) []byte {
+	t.Helper()
+	var args []any
+	if list := sig[strings.IndexByte(sig, '(')+1 : len(sig)-1]; list != "" {
+		for _, name := range strings.Split(list, ",") {
+			typ, err := abi.NewType(name, "", nil)
+			require.NoError(t, err)
+			goType := typ.GetType()
+			if goType.Kind() == reflect.Pointer {
+				args = append(args, reflect.New(goType.Elem()).Interface())
+				continue
+			}
+			args = append(args, reflect.Zero(goType).Interface())
+		}
+	}
+	data, err := reverttest.Encode(sig, args...)
+	require.NoError(t, err)
+	return data
+}
+
+// TestDecodeRevertKnowsEveryUniversalResolverError checks that each custom
+// error of the Universal Resolver decodes to a typed error, so a signature
+// change in a regenerated binding cannot silently drop one.
+func TestDecodeRevertKnowsEveryUniversalResolverError(t *testing.T) {
+	for _, sig := range []string{
+		"ResolverNotFound(bytes)", "ResolverNotContract(bytes,address)", "UnsupportedResolverProfile(bytes4)",
+		"ResolverError(bytes)", "EmptyAddress()", "HttpError(uint16,string)", "ReverseAddressMismatch(string,bytes)",
+		"DNSDecodingFailed(bytes)", "DNSEncodingFailed(string)", "LabelIsEmpty()", "LabelIsTooLong(string)",
+		"InvalidBatchGatewayResponse()", "UnsafeBatchGatewayResponse(bytes)", "OffsetOutOfBoundsError(uint256,uint256)",
+		"NormalizationChangedName(bytes,bytes,address)", "PrimaryNameNotNormalized(string)",
+		"ResolutionError(address,bytes)", "InvalidOffchainLookup()",
+	} {
+		got := DecodeRevert(&fakeRPCErr{msg: "execution reverted", data: "0x" + hex.EncodeToString(zeroRevert(t, sig))})
+		var unknown *revert.UnknownRevertError
+		require.False(t, errors.As(got, &unknown), "%s decoded as unknown", sig)
+		var rpc *fakeRPCErr
+		require.False(t, errors.As(got, &rpc), "%s was not decoded", sig)
+	}
 }

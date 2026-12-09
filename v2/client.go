@@ -21,6 +21,7 @@ import (
 	"sync"
 
 	ens "github.com/ensdomains/go-ens/v5"
+	"github.com/ensdomains/go-ens/v5/internal/chain"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
@@ -153,7 +154,7 @@ func (c *Client) viewRaw(ctx context.Context, to common.Address, data []byte) ([
 
 // call builds an ens.Call that decodes reverts into v2 typed errors.
 func (c *Client) call(to common.Address, data []byte) ens.Call {
-	return ens.NewCall(to, data, nil, decoder)
+	return chain.NewCall(to, data, nil, translate)
 }
 
 // send signs and submits a call.
@@ -171,6 +172,13 @@ func (c *Client) hasCode(ctx context.Context, addr common.Address) (bool, error)
 		return false, err
 	}
 	return len(code) > 0, nil
+}
+
+// ExplainFailedTx re-executes a mined, failed transaction as an eth_call at
+// the block before it was mined and returns the decoded revert reason, or
+// nil if the replay succeeds.
+func (c *Client) ExplainFailedTx(ctx context.Context, tx *types.Transaction, receipt *types.Receipt) error {
+	return DecodeRevert(c.ens.ReplayFailedTx(ctx, tx, receipt))
 }
 
 // WaitFunc waits for a transaction and returns its receipt; ens.WaitMinedOK
