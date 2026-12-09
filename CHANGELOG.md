@@ -29,6 +29,7 @@ Chain changes:
 New design:
 
 - **`ens.Name`:** `Client.Name(ctx, name)` reads a snapshot of a name at one block: `State` (unmigrated, registered on v2, in grace, available), `Owner`, `Manager`, `Expiry`, `Resolver`, `ResolverFamily`, `Wrapped`, `Locked`. `SetResolver`, `SetAddress`, `SetText`, `SetContenthash`, `Transfer`, `CreateSubname` and `Renew` go to the contract that holds the name: the v2 registry and resolvers, or the v1 registry, `BaseRegistrar`, NameWrapper and `ETHRenewerV1`. An operation with no route returns `*UnsupportedInStateError` (`ErrUnsupportedInState`). `Refresh` reads the snapshot again.
+- A `Name` plan reads what it needs (the payer's balance and allowance, the registry's transfer checks, whether a subregistry exists) when it is made, not at the snapshot block; the snapshot only decides the route. `Name.UnsafeTransfer` is the explicit alternative when the registry refuses a safe transfer, as a user registry whose deployer keeps root roles does.
 - **Packages:** `registry` (registries, roles, token ids, helper, proxy factory, subname plans), `registrar` (registration, renewal, pricing, payment) and `resolver` (`PermissionedResolver`, `PublicResolverV2`, reverse adapters) replace `v2`. They are reached with `Client.Registries()`, `Client.Registrars()` and `Client.Resolvers()` and do not import package `ens`. Package `names` holds the chain-independent code and does not import go-ethereum; package `ens` no longer forwards to it.
 - **One way to send:** every write returns an unsigned `ens.Call`, or an `ens.Plan` when it takes several transactions. `Client.Send(ctx, signer, call, opts...)` and `Client.Execute(ctx, signer, plan)` are the only senders. The 74 methods that took `*bind.TransactOpts` and the `Build` prefix are gone. `ens.Signer` (`ens.NewKeySigner`) replaces `*bind.TransactOpts`; nonce, gas limit and fees are per-send options (`WithNonce`, `WithGasLimit`, `WithGasFees`, `WithGasPrice`).
 - **Plans:** `Name.Renew`, `registrar.Client.Renew` and `RenewBatch` return the approval of the price, when the payer's allowance is short, then the renewal. `registrar.Client.PlanApproval`, `ens.Client.PlanPrimaryName` and `registry.Client.PlanCreateSubname` have the same shape. Steps carry a typed `ens.StepKind`, and a plan lists only what still has to be sent.
@@ -63,7 +64,7 @@ Fixed:
 Development:
 
 - `make audit` fails on a function no test reaches, a weak type (`any`, `interface{}`) in hand-written code, or an import that breaks the package layering; CI runs it. All three counts are zero.
-- `TestLiveNameRouting` simulates every `Name` write on mainnet for names in each state, from the account entitled to send it.
+- `TestLiveNameRouting` simulates every `Name` write on mainnet for names in each state, from the account entitled to send it. `TestSepoliaNameRouting` does the same for the Sepolia fixtures, including a wrapped, locked name, and `TestSepoliaWritePath` sends the `Name` writes for real.
 - The five v1 bindings that remain are generated with abigen `--v2`.
 
 ### Changes since v5.0.0-rc.3

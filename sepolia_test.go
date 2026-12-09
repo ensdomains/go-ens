@@ -199,8 +199,8 @@ func TestSepoliaWritePath(t *testing.T) {
 	require.NoError(t, err)
 	from.Send(call)
 	eventually(t, func() bool {
-		desc, err := root.Text(ctx, name, "description")
-		return err == nil && desc == ""
+		_, err := root.Text(ctx, name, "description")
+		return errors.Is(err, ens.ErrNotSet)
 	}, "linking to record 0 clears the name's records")
 	eventually(t, func() bool {
 		_, err := root.Address(ctx, name)
@@ -214,13 +214,95 @@ func TestSepoliaWritePath(t *testing.T) {
 		return err == nil && addr == me
 	}, "address set again")
 
-	// Subname, then clean up.
-	subname, err := c.Registries().PlanCreateSubname(ctx, me, registry.SubnameParams{Name: "sub." + name, Owner: me, Resolver: resolverAddr})
+	// The same name through ens.Name, which routes each write from the
+	// name's state.
+	n, err := root.Name(ctx, name)
 	require.NoError(t, err)
-	require.NotEmpty(t, from.Execute(subname.Plan))
-	call, err = c.Registries().Registry(subname.ParentRegistry).Unregister("sub")
+	require.Equal(t, ens.StateRegistered, n.State())
+	require.Equal(t, me, n.Owner())
+	require.Equal(t, me, n.Manager())
+	require.Equal(t, resolverAddr, n.Resolver())
+	require.Equal(t, ens.ResolverFamilyPermissioned, n.ResolverFamily())
+
+	call, err = n.SetText("url", "https://example.org")
 	require.NoError(t, err)
 	from.Send(call)
+	eventually(t, func() bool {
+		url, err := root.Text(ctx, name, "url")
+		return err == nil && url == "https://example.org"
+	}, "text record set through Name")
+
+	const site = "ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi"
+	hash, err := names.StringToContenthash(site)
+	require.NoError(t, err)
+	call, err = n.SetContenthash(hash)
+	require.NoError(t, err)
+	from.Send(call)
+	eventually(t, func() bool {
+		got, err := root.ContenthashString(ctx, name)
+		return err == nil && got == site
+	}, "contenthash set through Name")
+
+	call, err = n.SetResolver(resolverAddr)
+	require.NoError(t, err)
+	from.Send(call)
+
+	// Renewal: the plan approves the price, then renews through ETHRegistrar.
+	from.Send(c.Registrars().Token(price.Token).Mint(me, price.Total()))
+	renew, err := n.Renew(ctx, me, 24*time.Hour, common.Address{})
+	require.NoError(t, err)
+	require.Equal(t, ens.StepRenew, renew.Steps[len(renew.Steps)-1].Kind)
+	from.Execute(renew)
+	eventually(t, func() bool {
+		after, err := root.Name(ctx, name)
+		return err == nil && after.Expiry().Equal(n.Expiry().Add(24*time.Hour))
+	}, "expiry extended by a day through Name")
+
+	// Subname: deploy and attach a registry, then register.
+	subname, err := n.CreateSubname(ctx, me, "sub", me, resolverAddr)
+	require.NoError(t, err)
+	require.Equal(t, ens.StepRegister, subname.Steps[len(subname.Steps)-1].Kind)
+	from.Execute(subname)
+	var sub *ens.Name
+	eventually(t, func() bool {
+		var err error
+		sub, err = root.Name(ctx, "sub."+name)
+		return err == nil && sub.State() == ens.StateRegistered && sub.Owner() == me
+	}, "subname registered through Name")
+	call, err = sub.SetText("note", "a subname")
+	require.NoError(t, err)
+	from.Send(call)
+	eventually(t, func() bool {
+		note, err := root.Text(ctx, "sub."+name, "note")
+		return err == nil && note == "a subname"
+	}, "subname text record")
+
+	// Transfer the subname away, then the name itself.
+	var rndAddr [20]byte
+	_, err = rand.Read(rndAddr[:])
+	require.NoError(t, err)
+	recipient := common.BytesToAddress(rndAddr[:])
+	// The user registry the plan deployed keeps its deployer's root roles,
+	// so it is not emancipated and refuses a safe transfer.
+	_, err = sub.Transfer(ctx, recipient)
+	var unsafeTransfer *registry.TransferUnsafeError
+	require.ErrorAs(t, err, &unsafeTransfer)
+	require.Equal(t, registry.TransferUnsafeNotEmancipated, unsafeTransfer.Reason)
+	transfer, err := sub.UnsafeTransfer(ctx, recipient)
+	require.NoError(t, err)
+	from.Execute(transfer)
+	eventually(t, func() bool {
+		owner, err := root.Owner(ctx, "sub."+name)
+		return err == nil && owner == recipient
+	}, "subname transferred through Name")
+	eventually(t, func() bool { return n.Refresh(ctx) == nil && n.Owner() == me }, "name snapshot refreshed")
+	transfer, err = n.Transfer(ctx, recipient)
+	require.NoError(t, err)
+	from.Execute(transfer)
+	eventually(t, func() bool {
+		owner, err := root.Owner(ctx, name)
+		return err == nil && owner == recipient
+	}, "name transferred through Name")
 	t.Logf("registered and exercised %s", name)
 }
 

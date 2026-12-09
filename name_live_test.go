@@ -35,11 +35,29 @@ var routingSamples = []string{
 // ErrUnsupportedInState (or, for a record write, ErrResolverNotWritable).
 // Nothing is signed or sent.
 func TestLiveNameRouting(t *testing.T) {
-	c := livetest.Mainnet(t)
+	states := probeRouting(t, livetest.Mainnet(t), routingSamples)
+	require.NotZero(t, states[ens.StateUnmigrated], "no sample is unmigrated any more: add one")
+	require.NotZero(t, states[ens.StateRegistered], "no sample is registered on v2")
+}
+
+// TestSepoliaNameRouting runs the same guard on the Sepolia fixtures, which
+// include what mainnet has no stable sample of: a wrapped, locked name.
+func TestSepoliaNameRouting(t *testing.T) {
+	probeRouting(t, livetest.SepoliaV2(t), []string{
+		"bnmig-0601-fe-address-001-r04.eth", // unwrapped v1 name
+		"bnmig-0665-fe-perm-001-r04.eth",    // wrapped, locked v1 name
+		"bnmig-0091-leg-rn-003-r04.eth",     // reserved v1 name the renewal test renews
+	})
+}
+
+// probeRouting builds every Name write for each sample and simulates it,
+// returning how many samples were in each state.
+func probeRouting(t *testing.T, c *ens.Client, samples []string) map[ens.NameState]int {
+	t.Helper()
 	ctx := context.Background()
 	recipient := common.HexToAddress("0x000000000000000000000000000000000000dEaD")
 	states := map[ens.NameState]int{}
-	for _, sample := range routingSamples {
+	for _, sample := range samples {
 		t.Run(sample, func(t *testing.T) {
 			n, err := c.Name(ctx, sample)
 			require.NoError(t, err)
@@ -89,6 +107,5 @@ func TestLiveNameRouting(t *testing.T) {
 			}
 		})
 	}
-	require.NotZero(t, states[ens.StateUnmigrated], "no sample is unmigrated any more: add one")
-	require.NotZero(t, states[ens.StateRegistered], "no sample is registered on v2")
+	return states
 }
