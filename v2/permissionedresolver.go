@@ -17,9 +17,7 @@ import (
 
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/permissionedresolver"
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/core/types"
 )
 
 var resolverBinding = permissionedresolver.NewPermissionedResolver()
@@ -71,9 +69,9 @@ func (r *PermissionedResolver) RecordCount(ctx context.Context) (*big.Int, error
 
 // Setters.
 
-// BuildSetAddress packs setAddress(name, coinType, addressBytes). For EVM
+// SetAddress packs setAddress(name, coinType, addressBytes). For EVM
 // coin types the address must be empty (to clear) or 20 bytes.
-func (r *PermissionedResolver) BuildSetAddress(name string, coinType uint64, address []byte) (ens.Call, error) {
+func (r *PermissionedResolver) SetAddress(name string, coinType uint64, address []byte) (ens.Call, error) {
 	if ens.IsEVMCoinType(coinType) && len(address) != 0 && len(address) != 20 {
 		return ens.Call{}, &InvalidEVMAddressError{Data: address}
 	}
@@ -91,27 +89,18 @@ func (r *PermissionedResolver) BuildSetAddress(name string, coinType uint64, add
 	return r.call(data), nil
 }
 
-// SetAddress sets the address record of a name for a coin type.
-func (r *PermissionedResolver) SetAddress(opts *bind.TransactOpts, name string, coinType uint64, address []byte) (*types.Transaction, error) {
-	c, err := r.BuildSetAddress(name, coinType, address)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
 // SetAddr sets the Ethereum address (coin type 60) of a name.
-func (r *PermissionedResolver) SetAddr(opts *bind.TransactOpts, name string, address common.Address) (*types.Transaction, error) {
-	return r.SetAddress(opts, name, ens.CoinTypeETH, address.Bytes())
+func (r *PermissionedResolver) SetAddr(name string, address common.Address) (ens.Call, error) {
+	return r.SetAddress(name, ens.CoinTypeETH, address.Bytes())
 }
 
 // ClearAddress removes the address record of a name for a coin type.
-func (r *PermissionedResolver) ClearAddress(opts *bind.TransactOpts, name string, coinType uint64) (*types.Transaction, error) {
-	return r.SetAddress(opts, name, coinType, nil)
+func (r *PermissionedResolver) ClearAddress(name string, coinType uint64) (ens.Call, error) {
+	return r.SetAddress(name, coinType, nil)
 }
 
-// BuildSetText packs setText(name, key, value).
-func (r *PermissionedResolver) BuildSetText(name, key, value string) (ens.Call, error) {
+// SetText packs setText(name, key, value).
+func (r *PermissionedResolver) SetText(name, key, value string) (ens.Call, error) {
 	dnsName, err := ens.DNSEncode(name)
 	if err != nil {
 		return ens.Call{}, err
@@ -123,18 +112,9 @@ func (r *PermissionedResolver) BuildSetText(name, key, value string) (ens.Call, 
 	return r.call(data), nil
 }
 
-// SetText sets a text record.
-func (r *PermissionedResolver) SetText(opts *bind.TransactOpts, name, key, value string) (*types.Transaction, error) {
-	c, err := r.BuildSetText(name, key, value)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
-// BuildSetContenthash packs setContenthash(name, hash). Use
+// SetContenthash packs setContenthash(name, hash). Use
 // ens.StringToContenthash to encode an ipfs:// or similar URI.
-func (r *PermissionedResolver) BuildSetContenthash(name string, hash []byte) (ens.Call, error) {
+func (r *PermissionedResolver) SetContenthash(name string, hash []byte) (ens.Call, error) {
 	dnsName, err := ens.DNSEncode(name)
 	if err != nil {
 		return ens.Call{}, err
@@ -149,18 +129,9 @@ func (r *PermissionedResolver) BuildSetContenthash(name string, hash []byte) (en
 	return r.call(data), nil
 }
 
-// SetContenthash sets the contenthash record.
-func (r *PermissionedResolver) SetContenthash(opts *bind.TransactOpts, name string, hash []byte) (*types.Transaction, error) {
-	c, err := r.BuildSetContenthash(name, hash)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
-// BuildSetABI packs setABI(name, contentType, data). contentType must be a
+// SetABI packs setABI(name, contentType, data). contentType must be a
 // single bit (ens.ABIContentTypeJSON and friends).
-func (r *PermissionedResolver) BuildSetABI(name string, contentType uint64, abiData []byte) (ens.Call, error) {
+func (r *PermissionedResolver) SetABI(name string, contentType uint64, abiData []byte) (ens.Call, error) {
 	if contentType == 0 || bits.OnesCount64(contentType) != 1 {
 		return ens.Call{}, &InvalidContentTypeError{ContentType: new(big.Int).SetUint64(contentType)}
 	}
@@ -178,34 +149,25 @@ func (r *PermissionedResolver) BuildSetABI(name string, contentType uint64, abiD
 	return r.call(data), nil
 }
 
-// SetABI sets the ABI record.
-func (r *PermissionedResolver) SetABI(opts *bind.TransactOpts, name string, contentType uint64, abiData []byte) (*types.Transaction, error) {
-	c, err := r.BuildSetABI(name, contentType, abiData)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
 // SetABIJSON sets a JSON ABI, zlib-compressed when compress is true.
-func (r *PermissionedResolver) SetABIJSON(opts *bind.TransactOpts, name, abiJSON string, compress bool) (*types.Transaction, error) {
+func (r *PermissionedResolver) SetABIJSON(name, abiJSON string, compress bool) (ens.Call, error) {
 	if !compress {
-		return r.SetABI(opts, name, ens.ABIContentTypeJSON, []byte(abiJSON))
+		return r.SetABI(name, ens.ABIContentTypeJSON, []byte(abiJSON))
 	}
 	var buf bytes.Buffer
 	w := zlib.NewWriter(&buf)
 	if _, err := w.Write([]byte(abiJSON)); err != nil {
-		return nil, err
+		return ens.Call{}, err
 	}
 	if err := w.Close(); err != nil {
-		return nil, err
+		return ens.Call{}, err
 	}
-	return r.SetABI(opts, name, ens.ABIContentTypeZlibJSON, buf.Bytes())
+	return r.SetABI(name, ens.ABIContentTypeZlibJSON, buf.Bytes())
 }
 
-// BuildSetName packs setName(name, primaryName): the reverse record stored
+// SetName packs setName(name, primaryName): the reverse record stored
 // on <hex>.addr.reverse names.
-func (r *PermissionedResolver) BuildSetName(name, primaryName string) (ens.Call, error) {
+func (r *PermissionedResolver) SetName(name, primaryName string) (ens.Call, error) {
 	dnsName, err := ens.DNSEncode(name)
 	if err != nil {
 		return ens.Call{}, err
@@ -217,17 +179,8 @@ func (r *PermissionedResolver) BuildSetName(name, primaryName string) (ens.Call,
 	return r.call(data), nil
 }
 
-// SetName sets the name record.
-func (r *PermissionedResolver) SetName(opts *bind.TransactOpts, name, primaryName string) (*types.Transaction, error) {
-	c, err := r.BuildSetName(name, primaryName)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
-// BuildSetInterface packs setInterface(name, interfaceId, implementer).
-func (r *PermissionedResolver) BuildSetInterface(name string, interfaceID [4]byte, implementer common.Address) (ens.Call, error) {
+// SetInterface packs setInterface(name, interfaceId, implementer).
+func (r *PermissionedResolver) SetInterface(name string, interfaceID [4]byte, implementer common.Address) (ens.Call, error) {
 	dnsName, err := ens.DNSEncode(name)
 	if err != nil {
 		return ens.Call{}, err
@@ -239,17 +192,8 @@ func (r *PermissionedResolver) BuildSetInterface(name string, interfaceID [4]byt
 	return r.call(data), nil
 }
 
-// SetInterface sets an interface implementer record.
-func (r *PermissionedResolver) SetInterface(opts *bind.TransactOpts, name string, interfaceID [4]byte, implementer common.Address) (*types.Transaction, error) {
-	c, err := r.BuildSetInterface(name, interfaceID, implementer)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
-// BuildSetData packs setData(name, key, value) (ENSIP-24).
-func (r *PermissionedResolver) BuildSetData(name, key string, value []byte) (ens.Call, error) {
+// SetData packs setData(name, key, value) (ENSIP-24).
+func (r *PermissionedResolver) SetData(name, key string, value []byte) (ens.Call, error) {
 	dnsName, err := ens.DNSEncode(name)
 	if err != nil {
 		return ens.Call{}, err
@@ -264,19 +208,10 @@ func (r *PermissionedResolver) BuildSetData(name, key string, value []byte) (ens
 	return r.call(data), nil
 }
 
-// SetData sets a data record.
-func (r *PermissionedResolver) SetData(opts *bind.TransactOpts, name, key string, value []byte) (*types.Transaction, error) {
-	c, err := r.BuildSetData(name, key, value)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
-// BuildLinkToRecord packs linkToRecord(name, recordId). Record 0 unlinks
+// LinkToRecord packs linkToRecord(name, recordId). Record 0 unlinks
 // the name so it falls back to the resolver's default record; this is the
 // v2 replacement for clearRecords.
-func (r *PermissionedResolver) BuildLinkToRecord(name string, recordID *big.Int) (ens.Call, error) {
+func (r *PermissionedResolver) LinkToRecord(name string, recordID *big.Int) (ens.Call, error) {
 	dnsName, err := ens.DNSEncode(name)
 	if err != nil {
 		return ens.Call{}, err
@@ -291,18 +226,9 @@ func (r *PermissionedResolver) BuildLinkToRecord(name string, recordID *big.Int)
 	return r.call(data), nil
 }
 
-// LinkToRecord points a name at an existing record. Needs ROLE_LINK.
-func (r *PermissionedResolver) LinkToRecord(opts *bind.TransactOpts, name string, recordID *big.Int) (*types.Transaction, error) {
-	c, err := r.BuildLinkToRecord(name, recordID)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
-// BuildLinkToNode packs linkToNode(name, targetNode): the name shares the
+// LinkToNode packs linkToNode(name, targetNode): the name shares the
 // record of the target node.
-func (r *PermissionedResolver) BuildLinkToNode(name string, target [32]byte) (ens.Call, error) {
+func (r *PermissionedResolver) LinkToNode(name string, target [32]byte) (ens.Call, error) {
 	dnsName, err := ens.DNSEncode(name)
 	if err != nil {
 		return ens.Call{}, err
@@ -314,18 +240,9 @@ func (r *PermissionedResolver) BuildLinkToNode(name string, target [32]byte) (en
 	return r.call(data), nil
 }
 
-// LinkToNode makes a name share another name's record. Needs ROLE_LINK.
-func (r *PermissionedResolver) LinkToNode(opts *bind.TransactOpts, name string, target [32]byte) (*types.Transaction, error) {
-	c, err := r.BuildLinkToNode(name, target)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
-// BuildMulticall packs multicall(bytes[]) from calls that all target this
+// Multicall packs multicall(bytes[]) from calls that all target this
 // resolver. The resolver reverts the whole batch on the first failure.
-func (r *PermissionedResolver) BuildMulticall(calls []ens.Call) (ens.Call, error) {
+func (r *PermissionedResolver) Multicall(calls []ens.Call) (ens.Call, error) {
 	datas := make([][]byte, 0, len(calls))
 	for _, c := range calls {
 		if c.To != r.addr {
@@ -338,15 +255,6 @@ func (r *PermissionedResolver) BuildMulticall(calls []ens.Call) (ens.Call, error
 		return ens.Call{}, err
 	}
 	return r.call(data), nil
-}
-
-// Multicall sends several setter calls in one transaction.
-func (r *PermissionedResolver) Multicall(opts *bind.TransactOpts, calls []ens.Call) (*types.Transaction, error) {
-	c, err := r.BuildMulticall(calls)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
 }
 
 // RecordSet is a batch of records for SetRecords.
@@ -364,8 +272,8 @@ type RecordSet struct {
 	Name *string
 }
 
-// BuildSetRecords packs the record set as one setter or a multicall.
-func (r *PermissionedResolver) BuildSetRecords(name string, recs RecordSet) (ens.Call, error) {
+// SetRecords packs the record set as one setter or a multicall.
+func (r *PermissionedResolver) SetRecords(name string, recs RecordSet) (ens.Call, error) {
 	var calls []ens.Call
 	add := func(c ens.Call, err error) error {
 		if err != nil {
@@ -375,12 +283,12 @@ func (r *PermissionedResolver) BuildSetRecords(name string, recs RecordSet) (ens
 		return nil
 	}
 	if recs.Contenthash != nil {
-		if err := add(r.BuildSetContenthash(name, recs.Contenthash)); err != nil {
+		if err := add(r.SetContenthash(name, recs.Contenthash)); err != nil {
 			return ens.Call{}, err
 		}
 	}
 	for key, value := range recs.Texts {
-		if err := add(r.BuildSetText(name, key, value)); err != nil {
+		if err := add(r.SetText(name, key, value)); err != nil {
 			return ens.Call{}, err
 		}
 	}
@@ -389,17 +297,17 @@ func (r *PermissionedResolver) BuildSetRecords(name string, recs RecordSet) (ens
 		if *recs.ETHAddress == (common.Address{}) {
 			addr = nil
 		}
-		if err := add(r.BuildSetAddress(name, ens.CoinTypeETH, addr)); err != nil {
+		if err := add(r.SetAddress(name, ens.CoinTypeETH, addr)); err != nil {
 			return ens.Call{}, err
 		}
 	}
 	for coin, value := range recs.Coins {
-		if err := add(r.BuildSetAddress(name, coin, value)); err != nil {
+		if err := add(r.SetAddress(name, coin, value)); err != nil {
 			return ens.Call{}, err
 		}
 	}
 	if recs.Name != nil {
-		if err := add(r.BuildSetName(name, *recs.Name)); err != nil {
+		if err := add(r.SetName(name, *recs.Name)); err != nil {
 			return ens.Call{}, err
 		}
 	}
@@ -409,17 +317,8 @@ func (r *PermissionedResolver) BuildSetRecords(name string, recs RecordSet) (ens
 	case 1:
 		return calls[0], nil
 	default:
-		return r.BuildMulticall(calls)
+		return r.Multicall(calls)
 	}
-}
-
-// SetRecords sets several records in one transaction.
-func (r *PermissionedResolver) SetRecords(opts *bind.TransactOpts, name string, recs RecordSet) (*types.Transaction, error) {
-	c, err := r.BuildSetRecords(name, recs)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
 }
 
 // Roles.
@@ -453,30 +352,19 @@ func (r *PermissionedResolver) HasRootRoles(ctx context.Context, roles Roles, ac
 	return viewAs(ctx, r.client, r.addr, resolverBinding.PackHasRootRoles(roles.Big(), account), resolverBinding.UnpackHasRootRoles)
 }
 
-// BuildGrantRootRoles packs grantRootRoles(roles, account).
-func (r *PermissionedResolver) BuildGrantRootRoles(roles Roles, account common.Address) ens.Call {
+// GrantRootRoles packs grantRootRoles(roles, account).
+func (r *PermissionedResolver) GrantRootRoles(roles Roles, account common.Address) ens.Call {
 	return r.call(resolverBinding.PackGrantRootRoles(roles.Big(), account))
 }
 
-// GrantRootRoles grants resolver-wide roles; the sender needs the admin
-// role of each. grantRoles(resource, …) is disabled on this contract.
-func (r *PermissionedResolver) GrantRootRoles(opts *bind.TransactOpts, roles Roles, account common.Address) (*types.Transaction, error) {
-	return r.client.send(opts, r.BuildGrantRootRoles(roles, account))
-}
-
-// BuildRevokeRootRoles packs revokeRootRoles(roles, account).
-func (r *PermissionedResolver) BuildRevokeRootRoles(roles Roles, account common.Address) ens.Call {
+// RevokeRootRoles packs revokeRootRoles(roles, account).
+func (r *PermissionedResolver) RevokeRootRoles(roles Roles, account common.Address) ens.Call {
 	return r.call(resolverBinding.PackRevokeRootRoles(roles.Big(), account))
 }
 
-// RevokeRootRoles revokes resolver-wide roles.
-func (r *PermissionedResolver) RevokeRootRoles(opts *bind.TransactOpts, roles Roles, account common.Address) (*types.Transaction, error) {
-	return r.client.send(opts, r.BuildRevokeRootRoles(roles, account))
-}
-
-// BuildGrantSetterRoles packs grantSetterRoles(setter, account): the role
+// GrantSetterRoles packs grantSetterRoles(setter, account): the role
 // for one setter, limited to one argument (a coin type, a text key, …).
-func (r *PermissionedResolver) BuildGrantSetterRoles(scope SetterScope, account common.Address) (ens.Call, error) {
+func (r *PermissionedResolver) GrantSetterRoles(scope SetterScope, account common.Address) (ens.Call, error) {
 	setter, err := scope.EncodeSetter()
 	if err != nil {
 		return ens.Call{}, err
@@ -488,24 +376,15 @@ func (r *PermissionedResolver) BuildGrantSetterRoles(scope SetterScope, account 
 	return r.call(data), nil
 }
 
-// GrantSetterRoles grants a scoped setter role.
-func (r *PermissionedResolver) GrantSetterRoles(opts *bind.TransactOpts, scope SetterScope, account common.Address) (*types.Transaction, error) {
-	c, err := r.BuildGrantSetterRoles(scope, account)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
-// BuildRevokeRoles packs revokeRoles(resource, roles, account), which is
+// RevokeRoles packs revokeRoles(resource, roles, account), which is
 // how scoped setter roles are revoked.
-func (r *PermissionedResolver) BuildRevokeRoles(resource *big.Int, roles Roles, account common.Address) ens.Call {
+func (r *PermissionedResolver) RevokeRoles(resource *big.Int, roles Roles, account common.Address) ens.Call {
 	return r.call(resolverBinding.PackRevokeRoles(resource, roles.Big(), account))
 }
 
 // RevokeScopedRoles revokes the role of a setter scope.
-func (r *PermissionedResolver) RevokeScopedRoles(opts *bind.TransactOpts, scope SetterScope, account common.Address) (*types.Transaction, error) {
-	return r.client.send(opts, r.BuildRevokeRoles(scope.Resource(), NewRoles(scope.Role()), account))
+func (r *PermissionedResolver) RevokeScopedRoles(scope SetterScope, account common.Address) ens.Call {
+	return r.RevokeRoles(scope.Resource(), NewRoles(scope.Role()), account)
 }
 
 // EncodePermissionedResolverInit packs initialize(grants, calls) for deploying a

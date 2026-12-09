@@ -1,0 +1,62 @@
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+
+package ens_test
+
+import (
+	"context"
+	"math/big"
+	"testing"
+
+	ens "github.com/ensdomains/go-ens/v5"
+	"github.com/ensdomains/go-ens/v5/internal/simchain"
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/core/types"
+	"github.com/stretchr/testify/require"
+)
+
+func TestSendOptions(t *testing.T) {
+	chain := simchain.New(t)
+	ctx := context.Background()
+	alice := chain.Alice.Signer()
+	call := ens.Call{To: chain.Bob.Address, Value: big.NewInt(1)}
+
+	nonce, err := chain.Client.PendingNonceAt(ctx, alice.Address)
+	require.NoError(t, err)
+	feeCap, tip := big.NewInt(50_000_000_000), big.NewInt(2_000_000_000)
+	tx, err := chain.ENS.Send(ctx, alice, call, ens.WithNonce(nonce), ens.WithGasLimit(30_000), ens.WithGasFees(feeCap, tip))
+	require.NoError(t, err)
+	require.Equal(t, nonce, tx.Nonce())
+	require.EqualValues(t, 30_000, tx.Gas())
+	require.Equal(t, feeCap, tx.GasFeeCap())
+	require.Equal(t, tip, tx.GasTipCap())
+	require.Equal(t, big.NewInt(1), tx.Value())
+	chain.Wait(t, tx)
+
+	tx, err = chain.ENS.Send(ctx, alice, call, ens.WithGasPrice(feeCap))
+	require.NoError(t, err)
+	require.EqualValues(t, types.LegacyTxType, tx.Type())
+	require.Equal(t, feeCap, tx.GasPrice())
+	// Without WithGasLimit the estimate (21,000) gets the margin.
+	require.EqualValues(t, 21_000+21_000/4+50_000, tx.Gas())
+
+	_, err = chain.ENS.Send(ctx, alice, ens.Call{})
+	require.ErrorIs(t, err, ens.ErrNotConfigured)
+}
+
+func TestExecuteNamesTheFailedStep(t *testing.T) {
+	chain := simchain.New(t)
+	ctx := context.Background()
+	var plan ens.Plan
+	plan.Add(ens.StepApprove, ens.Call{To: chain.Bob.Address, Value: big.NewInt(1)})
+	// The USDC mock has no fallback: plain value to it reverts.
+	plan.Add(ens.StepRenew, ens.Call{To: chain.USDC, Value: big.NewInt(1)})
+	plan.Add(ens.StepRegister, ens.Call{To: common.Address{}})
+
+	receipts, err := chain.ENS.Execute(ctx, chain.Alice.Signer(), plan)
+	require.ErrorContains(t, err, "renew: ")
+	require.Len(t, receipts, 1)
+}

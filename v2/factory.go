@@ -16,7 +16,6 @@ import (
 	"github.com/ensdomains/go-ens/v5/contracts/v2/permissionedregistry"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/verifiablefactory"
 	"github.com/ensdomains/go-ens/v5/internal/abiutil"
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/crypto"
@@ -134,31 +133,27 @@ func (f *Factory) verifyContractRaw(ctx context.Context, proxy common.Address) (
 	return factoryBinding.UnpackVerifyContract(out)
 }
 
-// BuildDeployProxy packs deployProxy(implementation, salt, initData).
-func (f *Factory) BuildDeployProxy(impl common.Address, salt *big.Int, initData []byte) ens.Call {
+// DeployProxy packs deployProxy(implementation, salt, initData).
+func (f *Factory) DeployProxy(impl common.Address, salt *big.Int, initData []byte) ens.Call {
 	return f.client.call(f.addr, factoryBinding.PackDeployProxy(impl, salt, initData))
 }
 
-// DeployProxy deploys a proxy of impl initialised with initData. The
-// resulting address is PredictProxyAddress(opts.From, salt); reusing a salt
-// reverts without data, which Decode maps to ErrSaltInUse when code already
-// exists at the predicted address.
-func (f *Factory) DeployProxy(ctx context.Context, opts *bind.TransactOpts, impl common.Address, salt *big.Int, initData []byte) (*types.Transaction, common.Address, error) {
-	predicted, err := f.PredictProxyAddress(ctx, opts.From, salt)
+// Deploy builds the deployment of a proxy of impl, initialised with
+// initData, that deployer will send, and returns the address it will have.
+// It returns ErrSaltInUse when deployer has already used the salt.
+func (f *Factory) Deploy(ctx context.Context, deployer, impl common.Address, salt *big.Int, initData []byte) (ens.Call, common.Address, error) {
+	predicted, err := f.PredictProxyAddress(ctx, deployer, salt)
 	if err != nil {
-		return nil, common.Address{}, err
+		return ens.Call{}, common.Address{}, err
 	}
-	tx, err := f.client.send(opts, f.BuildDeployProxy(impl, salt, initData))
+	used, err := f.client.hasCode(ctx, predicted)
 	if err != nil {
-		var empty *ens.EmptyRevertError
-		if errors.As(err, &empty) {
-			if has, cerr := f.client.hasCode(ctx, predicted); cerr == nil && has {
-				return nil, predicted, ErrSaltInUse
-			}
-		}
-		return nil, predicted, err
+		return ens.Call{}, common.Address{}, err
 	}
-	return tx, predicted, nil
+	if used {
+		return ens.Call{}, predicted, ErrSaltInUse
+	}
+	return f.DeployProxy(impl, salt, initData), predicted, nil
 }
 
 // ProxyDeployed is the factory's deployment event.
@@ -209,40 +204,40 @@ func EncodeUserRegistryInit(grants []Grant) ([]byte, error) {
 // DeployRegistryParams configures DeployUserRegistry.
 type DeployRegistryParams struct {
 	// Grants are the initial root-role holders; empty means
-	// [{opts.From, AllRoles}]. The registry rejects an empty list.
+	// [{deployer, AllRoles}]. The registry rejects an empty list.
 	Grants []Grant
 	// Salt is the CREATE2 salt; nil means RandomSalt().
 	Salt *big.Int
 }
 
-// DeployUserRegistry deploys a UserRegistry proxy and returns the
-// transaction and the predicted address.
-func (c *Client) DeployUserRegistry(ctx context.Context, opts *bind.TransactOpts, p DeployRegistryParams) (*types.Transaction, common.Address, error) {
+// DeployUserRegistry builds the deployment of a UserRegistry proxy that
+// deployer will send and returns the address it will have.
+func (c *Client) DeployUserRegistry(ctx context.Context, deployer common.Address, p DeployRegistryParams) (ens.Call, common.Address, error) {
 	if c.cfg.V2.UserRegistryImpl == (common.Address{}) {
-		return nil, common.Address{}, ens.ErrNotConfigured
+		return ens.Call{}, common.Address{}, ens.ErrNotConfigured
 	}
 	grants := p.Grants
 	if len(grants) == 0 {
-		grants = []Grant{{Account: opts.From, Roles: AllRoles}}
+		grants = []Grant{{Account: deployer, Roles: AllRoles}}
 	}
 	salt := p.Salt
 	if salt == nil {
 		var err error
 		if salt, err = RandomSalt(); err != nil {
-			return nil, common.Address{}, err
+			return ens.Call{}, common.Address{}, err
 		}
 	}
 	init, err := EncodeUserRegistryInit(grants)
 	if err != nil {
-		return nil, common.Address{}, err
+		return ens.Call{}, common.Address{}, err
 	}
-	return c.Factory().DeployProxy(ctx, opts, c.cfg.V2.UserRegistryImpl, salt, init)
+	return c.Factory().Deploy(ctx, deployer, c.cfg.V2.UserRegistryImpl, salt, init)
 }
 
 // DeployResolverParams configures DeployPermissionedResolver.
 type DeployResolverParams struct {
 	// Grants are the initial root-role holders; empty means
-	// [{opts.From, AllRoles}].
+	// [{deployer, AllRoles}].
 	Grants []Grant
 	// Salt is the CREATE2 salt; nil means RandomSalt().
 	Salt *big.Int
@@ -251,21 +246,21 @@ type DeployResolverParams struct {
 	InitCalls []ens.Call
 }
 
-// DeployPermissionedResolver deploys a PermissionedResolver proxy and
-// returns the transaction and the predicted address.
-func (c *Client) DeployPermissionedResolver(ctx context.Context, opts *bind.TransactOpts, p DeployResolverParams) (*types.Transaction, common.Address, error) {
+// DeployPermissionedResolver builds the deployment of a PermissionedResolver
+// proxy that deployer will send and returns the address it will have.
+func (c *Client) DeployPermissionedResolver(ctx context.Context, deployer common.Address, p DeployResolverParams) (ens.Call, common.Address, error) {
 	if c.cfg.V2.PermissionedResolverImpl == (common.Address{}) {
-		return nil, common.Address{}, ens.ErrNotConfigured
+		return ens.Call{}, common.Address{}, ens.ErrNotConfigured
 	}
 	grants := p.Grants
 	if len(grants) == 0 {
-		grants = []Grant{{Account: opts.From, Roles: AllRoles}}
+		grants = []Grant{{Account: deployer, Roles: AllRoles}}
 	}
 	salt := p.Salt
 	if salt == nil {
 		var err error
 		if salt, err = RandomSalt(); err != nil {
-			return nil, common.Address{}, err
+			return ens.Call{}, common.Address{}, err
 		}
 	}
 	calls := make([][]byte, 0, len(p.InitCalls))
@@ -274,7 +269,7 @@ func (c *Client) DeployPermissionedResolver(ctx context.Context, opts *bind.Tran
 	}
 	init, err := EncodePermissionedResolverInit(grants, calls)
 	if err != nil {
-		return nil, common.Address{}, err
+		return ens.Call{}, common.Address{}, err
 	}
-	return c.Factory().DeployProxy(ctx, opts, c.cfg.V2.PermissionedResolverImpl, salt, init)
+	return c.Factory().Deploy(ctx, deployer, c.cfg.V2.PermissionedResolverImpl, salt, init)
 }

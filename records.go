@@ -112,103 +112,47 @@ func (u *UniversalResolver) Records(ctx context.Context, name string, req Record
 		items = append(items, recordItem{key: key, decode: decode})
 	}
 	for _, key := range req.Texts {
-		cd, err := resolverABI.Pack("text", nameHash, key)
-		if err != nil {
-			return nil, err
-		}
-		k := key
-		add("text:"+k, cd, func(data []byte) error {
-			v, err := unpackOne[string]("text", data)
-			if err != nil {
-				return err
+		add("text:"+key, profiles.PackText(nameHash, key), func(data []byte) error {
+			v, err := profiles.UnpackText(data)
+			if err == nil && v != "" {
+				out.Texts[key] = v
 			}
-			if v != "" {
-				out.Texts[k] = v
-			}
-			return nil
+			return err
 		})
 	}
 	for _, coin := range req.Coins {
-		cd, err := resolverABI.Pack("addr0", nameHash, new(big.Int).SetUint64(coin))
-		if err != nil {
-			return nil, err
-		}
-		c := coin
-		add("coin:"+strconv.FormatUint(c, 10), cd, func(data []byte) error {
-			v, err := unpackOne[[]byte]("addr0", data)
-			if err != nil {
-				return err
+		add("coin:"+strconv.FormatUint(coin, 10), profiles.PackAddr0(nameHash, new(big.Int).SetUint64(coin)), func(data []byte) error {
+			v, err := profiles.UnpackAddr0(data)
+			if err == nil && len(v) > 0 {
+				out.Coins[coin] = v
 			}
-			if len(v) > 0 {
-				out.Coins[c] = v
-			}
-			return nil
+			return err
 		})
 	}
 	if req.Contenthash {
-		cd, err := resolverABI.Pack("contenthash", nameHash)
-		if err != nil {
-			return nil, err
-		}
-		add("contenthash", cd, func(data []byte) error {
-			v, err := unpackOne[[]byte]("contenthash", data)
-			if err != nil {
-				return err
-			}
-			if len(v) > 0 {
+		add("contenthash", profiles.PackContenthash(nameHash), func(data []byte) error {
+			v, err := profiles.UnpackContenthash(data)
+			if err == nil && len(v) > 0 {
 				out.Contenthash = v
 			}
-			return nil
+			return err
 		})
 	}
 	if req.ABI {
-		cd, err := resolverABI.Pack("ABI", nameHash, new(big.Int).SetUint64(abiContentTypesAnyJSON))
-		if err != nil {
-			return nil, err
-		}
-		add("abi", cd, func(data []byte) error {
-			values, err := resolverABI.Unpack("ABI", data)
-			if err != nil {
+		add("abi", profiles.PackABI(nameHash, new(big.Int).SetUint64(abiContentTypesAnyJSON)), func(data []byte) error {
+			v, err := profiles.UnpackABI(data)
+			if err != nil || len(v.Arg1) == 0 {
 				return err
 			}
-			if len(values) != 2 {
-				return errors.New("unexpected ABI output arity")
-			}
-			ct, ok := values[0].(*big.Int)
-			if !ok {
-				return errors.New("ABI content type has unexpected type")
-			}
-			raw, ok := values[1].([]byte)
-			if !ok {
-				return errors.New("ABI data has unexpected type")
-			}
-			if len(raw) == 0 {
-				return nil
-			}
-			if ct.Uint64() == ABIContentTypeZlibJSON {
-				s, err := inflateJSON(raw)
-				if err != nil {
-					return err
-				}
-				out.ABI = s
-				return nil
-			}
-			out.ABI = string(raw)
-			return nil
+			out.ABI, err = abiJSON(v.Arg0.Uint64(), v.Arg1)
+			return err
 		})
 	}
 	if req.Name {
-		cd, err := resolverABI.Pack("name", nameHash)
-		if err != nil {
-			return nil, err
-		}
-		add("name", cd, func(data []byte) error {
-			v, err := unpackOne[string]("name", data)
-			if err != nil {
-				return err
-			}
+		add("name", profiles.PackName(nameHash), func(data []byte) error {
+			v, err := profiles.UnpackName(data)
 			out.Name = v
-			return nil
+			return err
 		})
 	}
 	if len(calls) == 0 {

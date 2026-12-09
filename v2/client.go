@@ -10,9 +10,10 @@
 // UniversalHelper and the reverse-registrar adapters.
 //
 // Record reads stay on ens.Client, which resolves through the Universal
-// Resolver for v1 and v2 names alike. Every write here comes as a pair: a
-// Build* method that returns an ens.Call without touching the network, and
-// a method that signs and sends it.
+// Resolver for v1 and v2 names alike. Every write here returns an unsigned
+// ens.Call, or an ens.Plan when it takes several transactions; send them
+// with ens.Client.Send and ens.Client.Execute. The Check* methods are
+// pre-flights that return typed errors before any gas is spent.
 package v2
 
 import (
@@ -22,7 +23,6 @@ import (
 
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/internal/chain"
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 )
@@ -157,15 +157,14 @@ func (c *Client) call(to common.Address, data []byte) ens.Call {
 	return chain.NewCall(to, data, nil, translate)
 }
 
-// send signs and submits a call.
-func (c *Client) send(opts *bind.TransactOpts, call ens.Call) (*types.Transaction, error) {
-	if call.To == (common.Address{}) {
-		return nil, ens.ErrNotConfigured
-	}
-	return c.ens.Send(opts, call)
+// paidCall is call for a transaction that pulls an ERC-20 from the sender.
+// The token's own allowance and balance errors do not name the token, so the
+// decoded error is given it.
+func (c *Client) paidCall(to common.Address, data []byte, token common.Address) ens.Call {
+	return chain.NewCall(to, data, nil, func(err error) error { return withPaymentToken(translate(err), token) })
 }
 
-// CodeAt reports whether a contract exists at an address.
+// hasCode reports whether a contract exists at an address.
 func (c *Client) hasCode(ctx context.Context, addr common.Address) (bool, error) {
 	code, err := c.ens.Backend().CodeAt(ctx, addr, c.ens.Block())
 	if err != nil {
@@ -179,15 +178,4 @@ func (c *Client) hasCode(ctx context.Context, addr common.Address) (bool, error)
 // nil if the replay succeeds.
 func (c *Client) ExplainFailedTx(ctx context.Context, tx *types.Transaction, receipt *types.Receipt) error {
 	return DecodeRevert(c.ens.ReplayFailedTx(ctx, tx, receipt))
-}
-
-// WaitFunc waits for a transaction and returns its receipt; ens.WaitMinedOK
-// is the usual implementation.
-type WaitFunc func(ctx context.Context, tx *types.Transaction) (*types.Receipt, error)
-
-// DefaultWait waits for the transaction with the client's backend.
-func (c *Client) DefaultWait() WaitFunc {
-	return func(ctx context.Context, tx *types.Transaction) (*types.Receipt, error) {
-		return ens.WaitMinedOK(ctx, c.ens.Backend(), tx)
-	}
 }

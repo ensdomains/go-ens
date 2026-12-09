@@ -31,13 +31,10 @@ import (
 // user registry, change roles and observe the token id regenerate, and
 // transfer the name.
 func TestSimulatedEndToEnd(t *testing.T) {
-	defer v2.SetCommitmentPollingForTest(5*time.Millisecond, 50*time.Millisecond)()
-	defer v2.SetPaymentPollingForTest(time.Millisecond, 3)()
 	chain := simchain.New(t)
 	ctx := context.Background()
 	c := v2.NewClient(chain.ENS)
 	alice := chain.Alice
-	opts := alice.Opts(t)
 
 	// A failed oracle lookup is not cached: the next call succeeds.
 	cancelled, cancel := context.WithCancel(ctx)
@@ -46,7 +43,6 @@ func TestSimulatedEndToEnd(t *testing.T) {
 	require.Error(t, err)
 	_, err = c.Oracle(ctx)
 	require.NoError(t, err)
-	wait := chain.WaitFunc(t)
 
 	ok, err := chain.ENS.IsENSv2(ctx)
 	require.NoError(t, err)
@@ -68,14 +64,14 @@ func TestSimulatedEndToEnd(t *testing.T) {
 	resolverAddr, err := c.Factory().PredictProxyAddress(ctx, alice.Address, salt)
 	require.NoError(t, err)
 	pr := c.PermissionedResolver(resolverAddr)
-	setAddr, err := pr.BuildSetAddress("example.eth", ens.CoinTypeETH, alice.Address.Bytes())
+	setAddr, err := pr.SetAddress("example.eth", ens.CoinTypeETH, alice.Address.Bytes())
 	require.NoError(t, err)
-	setText, err := pr.BuildSetText("example.eth", "description", "hello from go-ens")
+	setText, err := pr.SetText("example.eth", "description", "hello from go-ens")
 	require.NoError(t, err)
-	tx, predicted, err := c.DeployPermissionedResolver(ctx, opts, v2.DeployResolverParams{Salt: salt, InitCalls: []ens.Call{setAddr, setText}})
+	deploy, predicted, err := c.DeployPermissionedResolver(ctx, alice.Address, v2.DeployResolverParams{Salt: salt, InitCalls: []ens.Call{setAddr, setText}})
 	require.NoError(t, err)
 	require.Equal(t, resolverAddr, predicted)
-	ev, err := c.Factory().ParseProxyDeployed(chain.Wait(t, tx))
+	ev, err := c.Factory().ParseProxyDeployed(chain.Send(t, alice, deploy))
 	require.NoError(t, err)
 	require.Equal(t, resolverAddr, ev.Proxy)
 	require.Equal(t, alice.Address, ev.Sender)
@@ -122,13 +118,12 @@ func TestSimulatedEndToEnd(t *testing.T) {
 		Label: "example", Owner: alice.Address, Secret: secret, Resolver: resolverAddr, Duration: 365 * 24 * time.Hour,
 	}}
 
-	// Registration before any commitment is refused client-side.
-	_, err = reg.Register(ctx, opts, params)
-	require.ErrorIs(t, err, v2.ErrNoCommitment)
+	// The pre-flight refuses a registration before any commitment.
+	require.ErrorIs(t, reg.CheckRegister(ctx, alice.Address, params), v2.ErrNoCommitment)
 
-	tx, h, err := reg.Commit(opts, params.Commitment)
+	commit, h, err := reg.Commit(params.Commitment)
 	require.NoError(t, err)
-	chain.Wait(t, tx)
+	chain.Send(t, alice, commit)
 	onchain, err := reg.MakeCommitmentOnChain(ctx, params.Commitment)
 	require.NoError(t, err)
 	require.Equal(t, onchain, h)
@@ -136,32 +131,34 @@ func TestSimulatedEndToEnd(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, at.IsZero())
 
-	// Too new: the client-side pre-flight reports it without sending.
-	_, err = reg.Register(ctx, opts, params)
+	// Too new: the pre-flight says when the commitment becomes valid.
+	err = reg.CheckRegister(ctx, alice.Address, params)
 	var tooNew *v2.CommitmentTooNewError
 	require.ErrorAs(t, err, &tooNew)
 	chain.AdvanceTime(t, simchain.MinCommitmentAge+time.Second)
 
-	// No allowance yet: typed error before gas is spent.
-	_, err = reg.Register(ctx, opts, params)
+	// No balance, then no allowance.
+	require.ErrorIs(t, reg.CheckRegister(ctx, alice.Address, params), v2.ErrInsufficientBalance)
+	_, err = c.PlanApproval(ctx, common.Address{}, alice.Address, chain.Config.V2.ETHRegistrar, price.Total())
 	require.ErrorIs(t, err, v2.ErrInsufficientBalance)
 	chain.MintUSDC(t, alice.Address, new(big.Int).Mul(price.Total(), big.NewInt(10)))
-	_, err = reg.Register(ctx, opts, params)
+	err = reg.CheckRegister(ctx, alice.Address, params)
 	var allowance *v2.InsufficientAllowanceError
 	require.ErrorAs(t, err, &allowance)
 	require.Equal(t, chain.Config.V2.ETHRegistrar, allowance.Spender)
-	tx, err = c.EnsureAllowance(ctx, opts, common.Address{}, chain.Config.V2.ETHRegistrar, price.Total())
+	approval, err := c.PlanApproval(ctx, common.Address{}, alice.Address, chain.Config.V2.ETHRegistrar, price.Total())
 	require.NoError(t, err)
-	require.NotNil(t, tx)
-	chain.Wait(t, tx)
-	tx, err = c.EnsureAllowance(ctx, opts, common.Address{}, chain.Config.V2.ETHRegistrar, price.Total())
+	require.Equal(t, []ens.StepKind{ens.StepApprove}, stepKinds(approval))
+	chain.Execute(t, alice, approval)
+	approval, err = c.PlanApproval(ctx, common.Address{}, alice.Address, chain.Config.V2.ETHRegistrar, price.Total())
 	require.NoError(t, err)
-	require.Nil(t, tx, "allowance already sufficient")
+	require.Empty(t, approval.Steps, "allowance already sufficient")
 
 	// Register.
-	tx, err = reg.Register(ctx, opts, params)
+	require.NoError(t, reg.CheckRegister(ctx, alice.Address, params))
+	register, err := reg.Register(params)
 	require.NoError(t, err)
-	receipt := chain.Wait(t, tx)
+	receipt := chain.Send(t, alice, register)
 	res, err := reg.ParseRegistered(receipt)
 	require.NoError(t, err)
 	require.Equal(t, "example", res.Label)
@@ -217,13 +214,13 @@ func TestSimulatedEndToEnd(t *testing.T) {
 	require.ErrorIs(t, err, ens.ErrNoAddress)
 
 	// More records through SetRecords, then a multicoin address.
-	tx, err = pr.SetRecords(opts, "example.eth", v2.RecordSet{Texts: map[string]string{"url": "https://example.org"}, Coins: map[uint64][]byte{ens.EVMCoinType(10): alice.Address.Bytes()}})
+	setRecords, err := pr.SetRecords("example.eth", v2.RecordSet{Texts: map[string]string{"url": "https://example.org"}, Coins: map[uint64][]byte{ens.EVMCoinType(10): alice.Address.Bytes()}})
 	require.NoError(t, err)
-	chain.Wait(t, tx)
+	chain.Send(t, alice, setRecords)
 	op, err := chain.ENS.MultiAddress(ctx, "example.eth", ens.EVMCoinType(10))
 	require.NoError(t, err)
 	require.Equal(t, alice.Address.Bytes(), op)
-	_, err = pr.BuildSetAddress("example.eth", ens.EVMCoinType(10), []byte{1, 2, 3})
+	_, err = pr.SetAddress("example.eth", ens.EVMCoinType(10), []byte{1, 2, 3})
 	require.ErrorIs(t, err, v2.ErrInvalidEVMAddress)
 
 	// Migration status of a native v2 registration.
@@ -236,16 +233,17 @@ func TestSimulatedEndToEnd(t *testing.T) {
 	renewer, _, err := c.ChooseRenewer(ctx, "example")
 	require.NoError(t, err)
 	require.Equal(t, chain.Config.V2.ETHRegistrar, renewer.Address())
-	renewPrice, err := renewer.RenewPrice(ctx, "example", 365*24*time.Hour, common.Address{})
-	require.NoError(t, err)
-	tx, err = c.ApprovePayment(opts, common.Address{}, renewer.Address(), renewPrice)
-	require.NoError(t, err)
-	chain.Wait(t, tx)
 	before := st.Expiry
-	tx, err = c.Renew(ctx, opts, v2.RenewData{Label: "example", Duration: 365 * 24 * time.Hour}, common.Address{})
+	renewal := v2.RenewData{Label: "example", Duration: 365 * 24 * time.Hour}
+	renew, err := c.Renew(ctx, alice.Address, renewal, common.Address{})
 	require.NoError(t, err)
-	receipt = chain.Wait(t, tx)
-	renewals, err := renewer.ParseRenewed(receipt)
+	require.Equal(t, []ens.StepKind{ens.StepApprove, ens.StepRenew}, stepKinds(renew))
+	// Once the price is approved the plan is the renewal alone.
+	chain.Send(t, alice, renew.Steps[0].Call)
+	renew, err = c.Renew(ctx, alice.Address, renewal, common.Address{})
+	require.NoError(t, err)
+	require.Equal(t, []ens.StepKind{ens.StepRenew}, stepKinds(renew))
+	renewals, err := renewer.ParseRenewed(chain.Execute(t, alice, renew)[0])
 	require.NoError(t, err)
 	require.Len(t, renewals, 1)
 	require.Equal(t, before.Add(365*24*time.Hour), renewals[0].NewExpiry)
@@ -258,11 +256,8 @@ func TestSimulatedEndToEnd(t *testing.T) {
 	require.ErrorIs(t, err, v2.ErrNoSubregistry)
 	plan, err := c.PlanCreateSubname(ctx, alice.Address, v2.SubnameParams{Name: "sub.example.eth", Owner: chain.Bob.Address, Resolver: resolverAddr})
 	require.NoError(t, err)
-	require.Len(t, plan.Pending(), 4)
-	require.Equal(t, []string{v2.StepDeployRegistry, v2.StepSetSubregistry, v2.StepSetParent, v2.StepRegister}, stepNames(plan))
-	receipts, err := c.ExecutePlan(ctx, opts, plan, wait)
-	require.NoError(t, err)
-	require.Len(t, receipts, 4)
+	require.Equal(t, []ens.StepKind{ens.StepDeployRegistry, ens.StepSetSubregistry, ens.StepSetParent, ens.StepRegister}, stepKinds(plan.Plan))
+	require.Len(t, chain.Execute(t, alice, plan.Plan), 4)
 	subReg, err := n.Subregistry(ctx)
 	require.NoError(t, err)
 	require.Equal(t, plan.ParentRegistry, subReg.Address())
@@ -284,20 +279,17 @@ func TestSimulatedEndToEnd(t *testing.T) {
 	_, err = c.PlanCreateSubname(ctx, alice.Address, v2.SubnameParams{Name: "sub.example.eth", Owner: chain.Bob.Address})
 	require.ErrorIs(t, err, v2.ErrSubnameExists)
 	// Overwrite only touches the fields that are set: an unchanged resolver
-	// is skipped and the subregistry is left alone (not cleared).
+	// needs no step and the subregistry is left alone (not cleared).
 	over, err := c.PlanCreateSubname(ctx, alice.Address, v2.SubnameParams{Name: "sub.example.eth", Owner: chain.Bob.Address, Resolver: resolverAddr, Overwrite: true})
 	require.NoError(t, err)
-	require.Len(t, over.Steps, 1)
-	require.Equal(t, v2.StepSetResolver, over.Steps[0].Name)
-	require.True(t, over.Steps[0].Skipped)
+	require.Empty(t, over.Steps)
 	other := common.HexToAddress("0x000000000000000000000000000000000000bEEF")
 	over, err = c.PlanCreateSubname(ctx, alice.Address, v2.SubnameParams{Name: "sub.example.eth", Owner: chain.Bob.Address, Resolver: other, Overwrite: true})
 	require.NoError(t, err)
-	require.Len(t, over.Pending(), 1)
-	require.Equal(t, v2.StepSetResolver, over.Pending()[0].Name)
+	require.Equal(t, []ens.StepKind{ens.StepSetResolver}, stepKinds(over.Plan))
 	plan2, err := c.PlanCreateSubname(ctx, alice.Address, v2.SubnameParams{Name: "other.example.eth", Owner: chain.Bob.Address})
 	require.NoError(t, err)
-	require.Equal(t, []string{v2.StepRegister}, stepNames(plan2))
+	require.Equal(t, []ens.StepKind{ens.StepRegister}, stepKinds(plan2.Plan))
 	// A registry running a superseded implementation is detected and
 	// refused unless the caller opts in.
 	subImpl, err := subReg.Implementation(ctx)
@@ -341,12 +333,14 @@ func TestSimulatedEndToEnd(t *testing.T) {
 	bob := chain.Bob
 	deepSalt, err := v2.UserRegistrySalt("sub.example.eth", 0)
 	require.NoError(t, err)
-	tx, _, err = c.DeployUserRegistry(ctx, bob.Opts(t), v2.DeployRegistryParams{Salt: deepSalt})
+	deployRegistry, _, err := c.DeployUserRegistry(ctx, bob.Address, v2.DeployRegistryParams{Salt: deepSalt})
 	require.NoError(t, err)
-	chain.Wait(t, tx)
+	chain.Send(t, bob, deployRegistry)
+	_, _, err = c.DeployUserRegistry(ctx, bob.Address, v2.DeployRegistryParams{Salt: deepSalt})
+	require.ErrorIs(t, err, v2.ErrSaltInUse)
 	deep, err := c.PlanCreateSubname(ctx, bob.Address, v2.SubnameParams{Name: "deep.sub.example.eth", Owner: bob.Address})
 	require.NoError(t, err)
-	require.True(t, deep.Steps[0].Skipped, "deploy step should be skipped")
+	require.NotContains(t, stepKinds(deep.Plan), ens.StepDeployRegistry)
 	_, err = flagged.PlanCreateSubname(ctx, bob.Address, v2.SubnameParams{Name: "deep.sub.example.eth", Owner: bob.Address})
 	require.ErrorIs(t, err, v2.ErrRegistryAffected)
 	// A failed implementation read is an error, never "not affected".
@@ -358,19 +352,21 @@ func TestSimulatedEndToEnd(t *testing.T) {
 	require.ErrorContains(t, err, "storage unavailable")
 	plan3, err := flagged.PlanCreateSubname(ctx, alice.Address, v2.SubnameParams{Name: "other.example.eth", Owner: chain.Bob.Address, AllowAffectedRegistry: true})
 	require.NoError(t, err)
-	require.Equal(t, []string{v2.StepRegister}, stepNames(plan3))
+	require.Equal(t, []ens.StepKind{ens.StepRegister}, stepKinds(plan3.Plan))
 	// Bob owns the subname and can set its records on a resolver he
 	// controls; here he cannot write to Alice's resolver.
-	_, err = pr.SetText(chain.Bob.Opts(t), "sub.example.eth", "x", "y")
+	bobText, err := pr.SetText("sub.example.eth", "x", "y")
+	require.NoError(t, err)
+	_, err = chain.ENS.Send(ctx, bob.Signer(), bobText)
 	require.ErrorIs(t, err, v2.ErrUnauthorized)
 
 	// Roles: granting regenerates the token id; the transfer helper
 	// refuses while another account holds roles, UnsafeTransfer works.
 	tokenBefore, err := ethReg.TokenID(ctx, "example")
 	require.NoError(t, err)
-	tx, err = n.GrantRoles(opts, v2.NewRoles(v2.RoleSetResolver), chain.Bob.Address)
+	grant, err := ethReg.GrantRoles("example", v2.NewRoles(v2.RoleSetResolver), chain.Bob.Address)
 	require.NoError(t, err)
-	receipt = chain.Wait(t, tx)
+	receipt = chain.Send(t, alice, grant)
 	regen := ethReg.ParseTokenRegenerated(receipt)
 	require.Len(t, regen, 1)
 	require.Equal(t, 0, regen[0].OldTokenID.Cmp(tokenBefore))
@@ -385,29 +381,31 @@ func TestSimulatedEndToEnd(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, bobHas)
 
-	_, err = n.Transfer(ctx, opts, chain.Bob.Address)
+	_, err = n.Transfer(ctx, chain.Bob.Address)
 	var unsafe *v2.TransferUnsafeError
 	require.ErrorAs(t, err, &unsafe)
 	require.Equal(t, v2.TransferUnsafeMultipleAssignees, unsafe.Reason)
-	tx, err = n.RevokeRoles(opts, v2.NewRoles(v2.RoleSetResolver), chain.Bob.Address)
+	revoke, err := ethReg.RevokeRoles("example", v2.NewRoles(v2.RoleSetResolver), chain.Bob.Address)
 	require.NoError(t, err)
-	chain.Wait(t, tx)
-	tx, err = n.Transfer(ctx, opts, chain.Bob.Address)
+	chain.Send(t, alice, revoke)
+	transfer, err := n.Transfer(ctx, chain.Bob.Address)
 	require.NoError(t, err)
-	chain.Wait(t, tx)
+	chain.Send(t, alice, transfer)
 	owner, err = n.Owner(ctx)
 	require.NoError(t, err)
 	require.Equal(t, chain.Bob.Address, owner)
 
 	// Alice can no longer act; the revert decodes to a typed error.
-	_, err = n.SetResolver(opts, common.Address{})
+	setResolver, err := n.SetResolver(common.Address{})
+	require.NoError(t, err)
+	_, err = chain.ENS.Send(ctx, alice.Signer(), setResolver)
 	require.True(t, errors.Is(err, v2.ErrUnauthorized), "%v", err)
 }
 
-func stepNames(p *v2.SubnamePlan) []string {
-	var out []string
-	for _, s := range p.Pending() {
-		out = append(out, s.Name)
+func stepKinds(p ens.Plan) []ens.StepKind {
+	var out []ens.StepKind
+	for _, s := range p.Steps {
+		out = append(out, s.Kind)
 	}
 	return out
 }

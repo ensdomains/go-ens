@@ -12,9 +12,7 @@ import (
 
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/contracts/v2/publicresolver"
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/core/types"
 )
 
 var publicResolverBinding = publicresolver.NewPublicResolverV2()
@@ -69,17 +67,17 @@ func (r *PublicResolverV2) IsApprovedForAll(ctx context.Context, owner, operator
 }
 
 // Approve lets delegate write records for one of the sender's names.
-func (r *PublicResolverV2) Approve(opts *bind.TransactOpts, name string, delegate common.Address, approved bool) (*types.Transaction, error) {
+func (r *PublicResolverV2) Approve(name string, delegate common.Address, approved bool) (ens.Call, error) {
 	n, err := node(name)
 	if err != nil {
-		return nil, err
+		return ens.Call{}, err
 	}
-	return r.client.send(opts, r.call(publicResolverBinding.PackApprove(n, delegate, approved)))
+	return r.call(publicResolverBinding.PackApprove(n, delegate, approved)), nil
 }
 
 // SetApprovalForAll lets operator write records for all of the sender's names.
-func (r *PublicResolverV2) SetApprovalForAll(opts *bind.TransactOpts, operator common.Address, approved bool) (*types.Transaction, error) {
-	return r.client.send(opts, r.call(publicResolverBinding.PackSetApprovalForAll(operator, approved)))
+func (r *PublicResolverV2) SetApprovalForAll(operator common.Address, approved bool) ens.Call {
+	return r.call(publicResolverBinding.PackSetApprovalForAll(operator, approved))
 }
 
 // Direct reads (no wildcard or CCIP-Read handling).
@@ -149,8 +147,8 @@ func (r *PublicResolverV2) RecordVersion(ctx context.Context, name string) (uint
 
 // Node-keyed setters.
 
-// BuildSetAddr packs setAddr(node, address).
-func (r *PublicResolverV2) BuildSetAddr(name string, address common.Address) (ens.Call, error) {
+// SetAddr packs setAddr(node, address).
+func (r *PublicResolverV2) SetAddr(name string, address common.Address) (ens.Call, error) {
 	n, err := node(name)
 	if err != nil {
 		return ens.Call{}, err
@@ -158,17 +156,8 @@ func (r *PublicResolverV2) BuildSetAddr(name string, address common.Address) (en
 	return r.call(publicResolverBinding.PackSetAddr0(n, address)), nil
 }
 
-// SetAddr sets the Ethereum address record.
-func (r *PublicResolverV2) SetAddr(opts *bind.TransactOpts, name string, address common.Address) (*types.Transaction, error) {
-	c, err := r.BuildSetAddr(name, address)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
-// BuildSetMultiAddr packs setAddr(node, coinType, address).
-func (r *PublicResolverV2) BuildSetMultiAddr(name string, coinType uint64, address []byte) (ens.Call, error) {
+// SetMultiAddr packs setAddr(node, coinType, address).
+func (r *PublicResolverV2) SetMultiAddr(name string, coinType uint64, address []byte) (ens.Call, error) {
 	n, err := node(name)
 	if err != nil {
 		return ens.Call{}, err
@@ -183,17 +172,8 @@ func (r *PublicResolverV2) BuildSetMultiAddr(name string, coinType uint64, addre
 	return r.call(data), nil
 }
 
-// SetMultiAddr sets the address record of a coin type.
-func (r *PublicResolverV2) SetMultiAddr(opts *bind.TransactOpts, name string, coinType uint64, address []byte) (*types.Transaction, error) {
-	c, err := r.BuildSetMultiAddr(name, coinType, address)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
-// BuildSetText packs setText(node, key, value).
-func (r *PublicResolverV2) BuildSetText(name, key, value string) (ens.Call, error) {
+// SetText packs setText(node, key, value).
+func (r *PublicResolverV2) SetText(name, key, value string) (ens.Call, error) {
 	n, err := node(name)
 	if err != nil {
 		return ens.Call{}, err
@@ -205,17 +185,8 @@ func (r *PublicResolverV2) BuildSetText(name, key, value string) (ens.Call, erro
 	return r.call(data), nil
 }
 
-// SetText sets a text record.
-func (r *PublicResolverV2) SetText(opts *bind.TransactOpts, name, key, value string) (*types.Transaction, error) {
-	c, err := r.BuildSetText(name, key, value)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
-// BuildSetContenthash packs setContenthash(node, hash).
-func (r *PublicResolverV2) BuildSetContenthash(name string, hash []byte) (ens.Call, error) {
+// SetContenthash packs setContenthash(node, hash).
+func (r *PublicResolverV2) SetContenthash(name string, hash []byte) (ens.Call, error) {
 	n, err := node(name)
 	if err != nil {
 		return ens.Call{}, err
@@ -230,17 +201,8 @@ func (r *PublicResolverV2) BuildSetContenthash(name string, hash []byte) (ens.Ca
 	return r.call(data), nil
 }
 
-// SetContenthash sets the contenthash record.
-func (r *PublicResolverV2) SetContenthash(opts *bind.TransactOpts, name string, hash []byte) (*types.Transaction, error) {
-	c, err := r.BuildSetContenthash(name, hash)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
-// BuildSetABI packs setABI(node, contentType, data).
-func (r *PublicResolverV2) BuildSetABI(name string, contentType uint64, abiData []byte) (ens.Call, error) {
+// SetABI packs setABI(node, contentType, data).
+func (r *PublicResolverV2) SetABI(name string, contentType uint64, abiData []byte) (ens.Call, error) {
 	n, err := node(name)
 	if err != nil {
 		return ens.Call{}, err
@@ -255,74 +217,65 @@ func (r *PublicResolverV2) BuildSetABI(name string, contentType uint64, abiData 
 	return r.call(data), nil
 }
 
-// SetABI sets the ABI record.
-func (r *PublicResolverV2) SetABI(opts *bind.TransactOpts, name string, contentType uint64, abiData []byte) (*types.Transaction, error) {
-	c, err := r.BuildSetABI(name, contentType, abiData)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
-}
-
 // SetPubkey sets the public key record.
-func (r *PublicResolverV2) SetPubkey(opts *bind.TransactOpts, name string, x, y [32]byte) (*types.Transaction, error) {
+func (r *PublicResolverV2) SetPubkey(name string, x, y [32]byte) (ens.Call, error) {
 	n, err := node(name)
 	if err != nil {
-		return nil, err
+		return ens.Call{}, err
 	}
-	return r.client.send(opts, r.call(publicResolverBinding.PackSetPubkey(n, x, y)))
+	return r.call(publicResolverBinding.PackSetPubkey(n, x, y)), nil
 }
 
 // SetName sets the name record.
-func (r *PublicResolverV2) SetName(opts *bind.TransactOpts, name, primaryName string) (*types.Transaction, error) {
+func (r *PublicResolverV2) SetName(name, primaryName string) (ens.Call, error) {
 	n, err := node(name)
 	if err != nil {
-		return nil, err
+		return ens.Call{}, err
 	}
 	data, err := publicResolverBinding.TryPackSetName(n, primaryName)
 	if err != nil {
-		return nil, err
+		return ens.Call{}, err
 	}
-	return r.client.send(opts, r.call(data))
+	return r.call(data), nil
 }
 
 // SetInterface sets an interface implementer record.
-func (r *PublicResolverV2) SetInterface(opts *bind.TransactOpts, name string, interfaceID [4]byte, implementer common.Address) (*types.Transaction, error) {
+func (r *PublicResolverV2) SetInterface(name string, interfaceID [4]byte, implementer common.Address) (ens.Call, error) {
 	n, err := node(name)
 	if err != nil {
-		return nil, err
+		return ens.Call{}, err
 	}
-	return r.client.send(opts, r.call(publicResolverBinding.PackSetInterface(n, interfaceID, implementer)))
+	return r.call(publicResolverBinding.PackSetInterface(n, interfaceID, implementer)), nil
 }
 
 // SetData sets a data record.
-func (r *PublicResolverV2) SetData(opts *bind.TransactOpts, name, key string, value []byte) (*types.Transaction, error) {
+func (r *PublicResolverV2) SetData(name, key string, value []byte) (ens.Call, error) {
 	n, err := node(name)
 	if err != nil {
-		return nil, err
+		return ens.Call{}, err
 	}
 	if value == nil {
 		value = []byte{}
 	}
 	data, err := publicResolverBinding.TryPackSetData(n, key, value)
 	if err != nil {
-		return nil, err
+		return ens.Call{}, err
 	}
-	return r.client.send(opts, r.call(data))
+	return r.call(data), nil
 }
 
 // ClearRecords bumps the record version, invalidating every record of the name.
-func (r *PublicResolverV2) ClearRecords(opts *bind.TransactOpts, name string) (*types.Transaction, error) {
+func (r *PublicResolverV2) ClearRecords(name string) (ens.Call, error) {
 	n, err := node(name)
 	if err != nil {
-		return nil, err
+		return ens.Call{}, err
 	}
-	return r.client.send(opts, r.call(publicResolverBinding.PackClearRecords(n)))
+	return r.call(publicResolverBinding.PackClearRecords(n)), nil
 }
 
-// BuildMulticall packs multicallWithNodeCheck(node, calls), which rejects
+// Multicall packs multicallWithNodeCheck(node, calls), which rejects
 // any inner call for a different node.
-func (r *PublicResolverV2) BuildMulticall(name string, calls []ens.Call) (ens.Call, error) {
+func (r *PublicResolverV2) Multicall(name string, calls []ens.Call) (ens.Call, error) {
 	n, err := node(name)
 	if err != nil {
 		return ens.Call{}, err
@@ -336,13 +289,4 @@ func (r *PublicResolverV2) BuildMulticall(name string, calls []ens.Call) (ens.Ca
 		return ens.Call{}, err
 	}
 	return r.call(data), nil
-}
-
-// Multicall sends several setters for one name in one transaction.
-func (r *PublicResolverV2) Multicall(opts *bind.TransactOpts, name string, calls []ens.Call) (*types.Transaction, error) {
-	c, err := r.BuildMulticall(name, calls)
-	if err != nil {
-		return nil, err
-	}
-	return r.client.send(opts, c)
 }

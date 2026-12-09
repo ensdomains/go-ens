@@ -58,69 +58,75 @@ func (l *paymentLagBackend) EstimateGas(ctx context.Context, msg ethereum.CallMs
 	return l.Client.EstimateGas(ctx, msg)
 }
 
-// TestPaymentVisibilityLag checks that Register rides out an approve that
-// reads as missing for a few polls, both in the pre-flight and in the gas
-// estimate, and still reports a shortfall that persists, naming the token.
+// TestPaymentVisibilityLag checks that, with WithReadYourWrites, an approve
+// that reads as missing for a few polls is ridden out both by CheckRegister
+// and by Send's gas estimate, and that a shortfall that persists is still
+// reported, naming the token.
 func TestPaymentVisibilityLag(t *testing.T) {
-	defer v2.SetCommitmentPollingForTest(5*time.Millisecond, 50*time.Millisecond)()
-	defer v2.SetPaymentPollingForTest(time.Millisecond, 3)()
 	chain := simchain.New(t)
 	ctx := context.Background()
+	alice := chain.Alice
 	lag := &paymentLagBackend{Client: chain.Client, spender: chain.Config.V2.ETHRegistrar}
-	client, err := ens.NewClient(ctx, lag, ens.WithChainConfig(chain.Config))
+	client, err := ens.NewClient(ctx, lag, ens.WithChainConfig(chain.Config), ens.WithReadYourWrites(3, time.Millisecond))
 	require.NoError(t, err)
 	c := v2.NewClient(client)
 	reg := c.ETHRegistrar()
-	opts := chain.Alice.Opts(t)
 	duration := 365 * 24 * time.Hour
 
-	labels := []string{"lag-preflight", "lag-estimate", "lag-missing", "lag-decoded"}
+	labels := []string{"lag-preflight", "lag-estimate", "lag-decoded"}
 	params := make(map[string]v2.RegistrationParams, len(labels))
 	total := new(big.Int)
 	for _, label := range labels {
 		secret, err := v2.NewSecret()
 		require.NoError(t, err)
-		p := v2.RegistrationParams{Commitment: v2.Commitment{Label: label, Owner: chain.Alice.Address, Secret: secret, Duration: duration}}
-		tx, _, err := reg.Commit(opts, p.Commitment)
+		p := v2.RegistrationParams{Commitment: v2.Commitment{Label: label, Owner: alice.Address, Secret: secret, Duration: duration}}
+		commit, _, err := reg.Commit(p.Commitment)
 		require.NoError(t, err)
-		chain.Wait(t, tx)
+		chain.Send(t, alice, commit)
 		params[label] = p
 		price, err := reg.RegisterPrice(ctx, label, duration, common.Address{})
 		require.NoError(t, err)
 		total.Add(total, price.Total())
 	}
 	chain.AdvanceTime(t, simchain.MinCommitmentAge+time.Second)
-	chain.MintUSDC(t, chain.Alice.Address, total)
-	tx, err := c.ApprovePayment(opts, common.Address{}, chain.Config.V2.ETHRegistrar, total)
-	require.NoError(t, err)
-	chain.Wait(t, tx)
+	chain.MintUSDC(t, alice.Address, total)
+	chain.Send(t, alice, c.ApprovePayment(common.Address{}, chain.Config.V2.ETHRegistrar, total))
 
 	// The pre-flight sees a zero allowance twice, then the real one.
 	lag.hideAllowance.Store(2)
-	tx, err = reg.Register(ctx, opts, params["lag-preflight"])
-	require.NoError(t, err)
-	chain.Wait(t, tx)
+	require.NoError(t, reg.CheckRegister(ctx, alice.Address, params["lag-preflight"]))
 	require.Zero(t, lag.hideAllowance.Load())
 
-	// The pre-flight passes but the gas estimate lags once.
+	// The gas estimate lags once.
+	register, err := reg.Register(params["lag-estimate"])
+	require.NoError(t, err)
 	lag.failEstimate.Store(1)
-	tx, err = reg.Register(ctx, opts, params["lag-estimate"])
+	tx, err := client.Send(ctx, alice.Signer(), register)
 	require.NoError(t, err)
 	chain.Wait(t, tx)
 	require.Zero(t, lag.failEstimate.Load())
 
 	// A shortfall that persists is still reported by the pre-flight.
 	lag.hideAllowance.Store(100)
-	_, err = reg.Register(ctx, opts, params["lag-missing"])
 	var allowance *v2.InsufficientAllowanceError
-	require.ErrorAs(t, err, &allowance)
+	require.ErrorAs(t, reg.CheckRegister(ctx, alice.Address, params["lag-decoded"]), &allowance)
 	require.Equal(t, chain.USDC, allowance.Token)
 	lag.hideAllowance.Store(0)
 
 	// One that only the estimate sees is reported decoded, with the token.
+	register, err = reg.Register(params["lag-decoded"])
+	require.NoError(t, err)
 	lag.failEstimate.Store(100)
-	_, err = reg.Register(ctx, opts, params["lag-decoded"])
+	_, err = client.Send(ctx, alice.Signer(), register)
 	require.ErrorAs(t, err, &allowance)
 	require.Equal(t, chain.USDC, allowance.Token)
 	require.Equal(t, chain.Config.V2.ETHRegistrar, allowance.Spender)
+	require.EqualValues(t, 96, lag.failEstimate.Load(), "one estimate and three retries")
+
+	// Without the option the first lagging estimate is reported.
+	plain, err := ens.NewClient(ctx, lag, ens.WithChainConfig(chain.Config))
+	require.NoError(t, err)
+	lag.failEstimate.Store(1)
+	_, err = plain.Send(ctx, alice.Signer(), register)
+	require.ErrorIs(t, err, v2.ErrInsufficientAllowance)
 }

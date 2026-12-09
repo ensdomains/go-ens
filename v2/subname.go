@@ -15,31 +15,15 @@ import (
 
 	ens "github.com/ensdomains/go-ens/v5"
 	"github.com/ensdomains/go-ens/v5/internal/revert"
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/core/types"
 )
 
-// Step names of a SubnamePlan.
-const (
-	StepDeployRegistry = "deployUserRegistry"
-	StepSetSubregistry = "setSubregistry"
-	StepSetParent      = "setParent"
-	StepRegister       = "register"
-	StepSetResolver    = "setResolver"
-)
-
-// Step is one transaction of a plan.
-type Step struct {
-	Name string
-	Call ens.Call
-	// Skipped marks a step the chain already satisfies.
-	Skipped bool
-}
-
-// SubnamePlan is the ordered transaction list that creates a subname. Steps
-// must be mined in order: later ones call the registry the first deploys.
+// SubnamePlan is the plan that creates a subname, with what it found out
+// about the parent on the way.
 type SubnamePlan struct {
+	// Plan holds the transactions, in the order they must be mined.
+	ens.Plan
+
 	// Name is the subname being created.
 	Name string
 	// Label is its first label; Parent the rest.
@@ -51,18 +35,6 @@ type SubnamePlan struct {
 	// GrandparentRegistry is the registry holding Parent's label.
 	GrandparentRegistry common.Address
 	ParentLabel         string
-	Steps               []Step
-}
-
-// Pending returns the steps that are not skipped.
-func (p *SubnamePlan) Pending() []Step {
-	var out []Step
-	for _, s := range p.Steps {
-		if !s.Skipped {
-			out = append(out, s)
-		}
-	}
-	return out
 }
 
 // SubnameParams configures PlanCreateSubname.
@@ -161,11 +133,11 @@ func (c *Client) PlanCreateSubname(ctx context.Context, from common.Address, p S
 		}
 		return plan, nil
 	}
-	register, err := reg.BuildRegister(RegisterParams{Label: label, Owner: p.Owner, Subregistry: p.Subregistry, Resolver: p.Resolver, Roles: roles, Expiry: p.Expiry})
+	register, err := reg.Register(RegisterParams{Label: label, Owner: p.Owner, Subregistry: p.Subregistry, Resolver: p.Resolver, Roles: roles, Expiry: p.Expiry})
 	if err != nil {
 		return nil, err
 	}
-	plan.Steps = append(plan.Steps, Step{Name: StepRegister, Call: register})
+	plan.Add(ens.StepRegister, register)
 	return plan, nil
 }
 
@@ -214,17 +186,19 @@ func (c *Client) planNewParentRegistry(ctx context.Context, from common.Address,
 			return common.Address{}, fmt.Errorf("registry %s already deployed at the predicted address for %q: %w", predicted.Hex(), plan.Parent, ErrRegistryAffected)
 		}
 	}
-	plan.Steps = append(plan.Steps, Step{Name: StepDeployRegistry, Call: c.Factory().BuildDeployProxy(c.cfg.V2.UserRegistryImpl, salt, init), Skipped: deployed})
-	attach, err := grandparent.BuildSetSubregistry(plan.ParentLabel, predicted)
+	if !deployed {
+		plan.Add(ens.StepDeployRegistry, c.Factory().DeployProxy(c.cfg.V2.UserRegistryImpl, salt, init))
+	}
+	attach, err := grandparent.SetSubregistry(plan.ParentLabel, predicted)
 	if err != nil {
 		return common.Address{}, err
 	}
-	plan.Steps = append(plan.Steps, Step{Name: StepSetSubregistry, Call: attach})
-	setParent, err := c.Registry(predicted).BuildSetParent(plan.GrandparentRegistry, plan.ParentLabel)
+	plan.Add(ens.StepSetSubregistry, attach)
+	setParent, err := c.Registry(predicted).SetParent(plan.GrandparentRegistry, plan.ParentLabel)
 	if err != nil {
 		return common.Address{}, err
 	}
-	plan.Steps = append(plan.Steps, Step{Name: StepSetParent, Call: setParent})
+	plan.Add(ens.StepSetParent, setParent)
 	return predicted, nil
 }
 
@@ -250,11 +224,11 @@ func (c *Client) planExistingParentRegistry(ctx context.Context, p SubnameParams
 	if curParent == plan.GrandparentRegistry && curLabel == plan.ParentLabel {
 		return nil
 	}
-	setParent, err := c.Registry(parentReg).BuildSetParent(plan.GrandparentRegistry, plan.ParentLabel)
+	setParent, err := c.Registry(parentReg).SetParent(plan.GrandparentRegistry, plan.ParentLabel)
 	if err != nil {
 		return err
 	}
-	plan.Steps = append(plan.Steps, Step{Name: StepSetParent, Call: setParent})
+	plan.Add(ens.StepSetParent, setParent)
 	return nil
 }
 
@@ -266,58 +240,26 @@ func planOverwrite(ctx context.Context, reg *Registry, label string, p SubnamePa
 		if err != nil {
 			return err
 		}
-		setRes, err := reg.BuildSetResolver(label, p.Resolver)
-		if err != nil {
-			return err
+		if cur != p.Resolver {
+			setRes, err := reg.SetResolver(label, p.Resolver)
+			if err != nil {
+				return err
+			}
+			plan.Add(ens.StepSetResolver, setRes)
 		}
-		plan.Steps = append(plan.Steps, Step{Name: StepSetResolver, Call: setRes, Skipped: cur == p.Resolver})
 	}
 	if p.Subregistry != (common.Address{}) {
 		cur, err := reg.Subregistry(ctx, label)
 		if err != nil {
 			return err
 		}
-		setSub, err := reg.BuildSetSubregistry(label, p.Subregistry)
-		if err != nil {
-			return err
+		if cur != p.Subregistry {
+			setSub, err := reg.SetSubregistry(label, p.Subregistry)
+			if err != nil {
+				return err
+			}
+			plan.Add(ens.StepSetSubregistry, setSub)
 		}
-		plan.Steps = append(plan.Steps, Step{Name: StepSetSubregistry, Call: setSub, Skipped: cur == p.Subregistry})
 	}
 	return nil
-}
-
-// ExecutePlan sends the pending steps in order, waiting for each to be
-// mined with wait (nil means the client's default). It returns the receipts
-// of the steps that were sent; on failure the error names the step.
-func (c *Client) ExecutePlan(ctx context.Context, opts *bind.TransactOpts, plan *SubnamePlan, wait WaitFunc) ([]*types.Receipt, error) {
-	if wait == nil {
-		wait = c.DefaultWait()
-	}
-	var receipts []*types.Receipt
-	for _, step := range plan.Pending() {
-		tx, err := c.send(opts, step.Call)
-		if err != nil {
-			return receipts, fmt.Errorf("%s: %w", step.Name, err)
-		}
-		receipt, err := wait(ctx, tx)
-		if err != nil {
-			return receipts, fmt.Errorf("%s: %w", step.Name, err)
-		}
-		receipts = append(receipts, receipt)
-	}
-	return receipts, nil
-}
-
-// CreateSubname plans and executes the creation of a subname.
-func (c *Client) CreateSubname(ctx context.Context, opts *bind.TransactOpts, p SubnameParams, wait WaitFunc) ([]*types.Receipt, error) {
-	plan, err := c.PlanCreateSubname(ctx, opts.From, p)
-	if err != nil {
-		return nil, err
-	}
-	return c.ExecutePlan(ctx, opts, plan, wait)
-}
-
-// DeleteSubname unregisters a label from a registry. Needs ROLE_UNREGISTER.
-func (c *Client) DeleteSubname(opts *bind.TransactOpts, registry common.Address, label string) (*types.Transaction, error) {
-	return c.Registry(registry).Unregister(opts, label)
 }

@@ -14,9 +14,7 @@ import (
 	"time"
 
 	ens "github.com/ensdomains/go-ens/v5"
-	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/core/types"
 )
 
 // Name is a thin handle on a v2 name: its label in the registry that holds
@@ -148,44 +146,29 @@ func (n *Name) HasRoles(ctx context.Context, roles Roles, account common.Address
 }
 
 // SetResolver sets the name's resolver.
-func (n *Name) SetResolver(opts *bind.TransactOpts, resolver common.Address) (*types.Transaction, error) {
-	return n.Registry.SetResolver(opts, n.Label, resolver)
+func (n *Name) SetResolver(resolver common.Address) (ens.Call, error) {
+	return n.Registry.SetResolver(n.Label, resolver)
 }
 
 // SetSubregistry sets the name's child registry.
-func (n *Name) SetSubregistry(opts *bind.TransactOpts, sub common.Address) (*types.Transaction, error) {
-	return n.Registry.SetSubregistry(opts, n.Label, sub)
+func (n *Name) SetSubregistry(sub common.Address) (ens.Call, error) {
+	return n.Registry.SetSubregistry(n.Label, sub)
 }
 
-// GrantRoles grants roles on the name.
-func (n *Name) GrantRoles(opts *bind.TransactOpts, roles Roles, account common.Address) (*types.Transaction, error) {
-	return n.Registry.GrantRoles(opts, n.Label, roles, account)
-}
-
-// RevokeRoles revokes roles on the name.
-func (n *Name) RevokeRoles(opts *bind.TransactOpts, roles Roles, account common.Address) (*types.Transaction, error) {
-	return n.Registry.RevokeRoles(opts, n.Label, roles, account)
-}
-
-// Transfer moves the name to another account.
-func (n *Name) Transfer(ctx context.Context, opts *bind.TransactOpts, to common.Address) (*types.Transaction, error) {
-	return n.Registry.Transfer(ctx, opts, n.Label, to, nil)
-}
-
-// Unregister burns the name.
-func (n *Name) Unregister(opts *bind.TransactOpts) (*types.Transaction, error) {
-	return n.Registry.Unregister(opts, n.Label)
+// Transfer moves the name to another account; see Registry.Transfer.
+func (n *Name) Transfer(ctx context.Context, to common.Address) (ens.Call, error) {
+	return n.Registry.Transfer(ctx, n.Label, to, nil)
 }
 
 // IsETH2LD reports whether the name is held by the .eth registry.
 func (n *Name) IsETH2LD() bool { return n.Registry.Address() == n.client.cfg.V2.ETHRegistry }
 
-// Renew renews a .eth name through the routed renewer.
-func (n *Name) Renew(ctx context.Context, opts *bind.TransactOpts, duration time.Duration, token common.Address) (*types.Transaction, error) {
+// Renew plans the renewal of a .eth name, paid by payer; see Client.Renew.
+func (n *Name) Renew(ctx context.Context, payer common.Address, duration time.Duration, token common.Address) (ens.Plan, error) {
 	if !n.IsETH2LD() {
-		return nil, fmt.Errorf("%q is not a .eth name; renew through its registry", n.FQDN)
+		return ens.Plan{}, fmt.Errorf("%q is not a .eth name; renew through its registry", n.FQDN)
 	}
-	return n.client.Renew(ctx, opts, RenewData{Label: n.Label, Duration: duration}, token)
+	return n.client.Renew(ctx, payer, RenewData{Label: n.Label, Duration: duration}, token)
 }
 
 // MigrationStatus reports a .eth name's migration state.

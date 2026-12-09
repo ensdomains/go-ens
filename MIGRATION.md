@@ -55,7 +55,7 @@ Options: `WithChainConfig` and `WithChainID` skip the probe, `WithUniversalResol
 | `Normalize`, `NameHash`, `LabelHash`, `DNSEncode`, `NormaliseDomain*`, `DomainLevel`, `Tld`, `Domain`, `DomainPart`, `UnqualifiedName` | root | `DNSEncode` errors on labels over 255 bytes (`ErrLabelTooLong`) instead of substituting `[hash]` |
 | `StringToContenthash`, `ContenthashToString` | root | |
 | `ccipread.*`, `util.*` | unchanged | |
-| `Name`, `NewName` and methods | `v1.Name` (deprecated) | v2: `v2.Name`, `v2.Registrar`, `v2.Client.Renew`, `v2.Registry.GrantRoles`, `v2.Client.CreateSubname` |
+| `Name`, `NewName` and methods | `v1.Name` (deprecated) | v2: `v2.Name`, `v2.Registrar`, `v2.Client.Renew`, `v2.Registry.GrantRoles`, `v2.Client.PlanCreateSubname` |
 | `Registry`, `NewRegistry`, `NewRegistryAt`, `RegistryContractAddress`, `RegistryContractFromRegistrar`, `SetResolver`, `SetSubdomainOwner`, `CreateRegistrySession` | `v1.*` | v2: `v2.Registry` |
 | `BaseRegistrar`, `NewBaseRegistrar` and methods | `v1.*` (+ `NewBaseRegistrarAt`) | reads keep working for unmigrated names |
 | `ETHController`, `NewETHController`, `NewETHControllerAt` and methods | `v1.*` | speaks the legacy controller ABI; address now comes from `ChainConfig.V1.LegacyETHRegistrarController`; v2: `v2.Registrar` |
@@ -71,7 +71,7 @@ Options: `WithChainConfig` and `WithChainID` skip the probe, `WithUniversalResol
 - The resolver address returned by `Resolve` and `Reverse` is the contract the Universal Resolver called. Since the v2 cutover that is a read-only mirror (`ENSV1Resolver`) for names still held in v1. Use `Client.WritableResolver` to find the contract that holds the records and its family (`node-keyed`, `permissioned`, `mirror`).
 - `resolve("eth")` has no resolver on v2 (`ErrUnregistered`).
 - `PubKey`, DNS records and `zonehash` are not implemented by the v2 `PermissionedResolver`; reads surface `ErrUnsupportedProfile`.
-- v2 registration and renewal are paid in ERC-20 (USDC or DAI on mainnet), never ETH. `v2.Registrar.Register` refuses an `opts.Value`.
+- v2 registration and renewal are paid in ERC-20 (USDC or DAI on mainnet), never ETH.
 - Token ids regenerate when roles change (on the mainnet root and `.eth` registries on every role change; on registries deployed after 2026-11-11 only for roles in `v2.RegenerationRoles`). Key everything by label; fetch `Registry.TokenID` right before a transfer.
 - User registries deployed before 2026-11-11 run an affected implementation (`ChainConfig.AffectedUserRegistryImpls`). `PlanCreateSubname` returns `ErrRegistryAffected` for them; deploy a new registry and copy the names.
 - Mainnet user registries deployed between 2026-11-11 and 2026-11-17 run an implementation that was replaced but is not on the affected list (`ChainConfig.SupersededUserRegistryImpls`, `Registry.IsSuperseded`). They keep working but lack the nested-upgrade guard: trust one only as far as you trust its `ROLE_UPGRADE` holders.
@@ -85,28 +85,42 @@ v2c := v2.NewClient(c)
 // True on mainnet since the 2026-10-26 go-live; false on forks that skipped phase 6.
 open, err := v2c.RegistrationOpen(ctx)
 
-// Deploy a resolver with initial records, then commit and register.
-tx, resolver, err := v2c.DeployPermissionedResolver(ctx, opts, v2.DeployResolverParams{})
-params := v2.RegistrationParams{Commitment: v2.Commitment{Label: "example", Owner: opts.From, Secret: secret, Resolver: resolver, Duration: 365 * 24 * time.Hour}}
-tx, hash, err := v2c.ETHRegistrar().Commit(opts, params.Commitment)
-err = v2c.ETHRegistrar().WaitForCommitment(ctx, hash)
-price, err := v2c.ETHRegistrar().RegisterPrice(ctx, "example", params.Duration, common.Address{})
-tx, err = v2c.EnsureAllowance(ctx, opts, price.Token, v2c.Config().V2.ETHRegistrar, price.Total())
-tx, err = v2c.ETHRegistrar().Register(ctx, opts, params)
+// Writes return an unsigned ens.Call (or an ens.Plan of several); the
+// root client signs and sends them.
+signer := ens.NewKeySigner(chainID, key)
+me := signer.Address
 
-// Renewal routes by state: ETHRegistrar for v2 names, ETHRenewerV1 for unmigrated v1 names.
-tx, err = v2c.Renew(ctx, opts, v2.RenewData{Label: "vitalik", Duration: 365 * 24 * time.Hour}, common.Address{})
+// Deploy a resolver, then commit and register.
+deploy, resolver, err := v2c.DeployPermissionedResolver(ctx, me, v2.DeployResolverParams{})
+tx, err := c.Send(ctx, signer, deploy)
+reg := v2c.ETHRegistrar()
+params := v2.RegistrationParams{Commitment: v2.Commitment{Label: "example", Owner: me, Secret: secret, Resolver: resolver, Duration: 365 * 24 * time.Hour}}
+commit, hash, err := reg.Commit(params.Commitment)
+tx, err = c.Send(ctx, signer, commit)
+err = reg.WaitForCommitment(ctx, hash)
+price, err := reg.RegisterPrice(ctx, "example", params.Duration, common.Address{})
+approval, err := v2c.PlanApproval(ctx, price.Token, me, reg.Address(), price.Total())
+_, err = c.Execute(ctx, signer, approval)
+err = reg.CheckRegister(ctx, me, params)
+register, err := reg.Register(params)
+tx, err = c.Send(ctx, signer, register)
+
+// Renewal routes by state: ETHRegistrar for v2 names, ETHRenewerV1 for
+// unmigrated v1 names. The plan approves the price first when needed.
+renew, err := v2c.Renew(ctx, me, v2.RenewData{Label: "vitalik", Duration: 365 * 24 * time.Hour}, common.Address{})
+_, err = c.Execute(ctx, signer, renew)
 
 // Records.
 pr := v2c.PermissionedResolver(resolver)
-tx, err = pr.SetRecords(opts, "example.eth", v2.RecordSet{Texts: map[string]string{"url": "https://example.org"}})
+setRecords, err := pr.SetRecords("example.eth", v2.RecordSet{Texts: map[string]string{"url": "https://example.org"}})
+tx, err = c.Send(ctx, signer, setRecords)
 
-// Primary name (an EOA can keep using v1).
+// Primary name (an EOA can keep using v1, which still takes *bind.TransactOpts).
 rr, err := v1.NewClient(c).ReverseRegistrar()
 tx, err = rr.SetName(opts, "example.eth")
 ```
 
-Every write has a `Build*` twin returning an `ens.Call` for multisigs, batching or offline signing; `Client.Send` submits one.
+A `Call` can also be handed to a multisig, a batcher or an offline signer.
 
 ## 6. Checklist
 
