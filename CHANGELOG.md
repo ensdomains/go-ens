@@ -66,6 +66,7 @@ Development:
 - `make audit` fails on a function no test reaches, a weak type (`any`, `interface{}`) in hand-written code, or an import that breaks the package layering; CI runs it. All three counts are zero.
 - `TestLiveNameRouting` simulates every `Name` write on mainnet for names in each state, from the account entitled to send it. `TestSepoliaNameRouting` does the same for the Sepolia fixtures, including a wrapped, locked name, and `TestSepoliaWritePath` sends the `Name` writes for real.
 - The five v1 bindings that remain are generated with abigen `--v2`.
+- Dependencies: `github.com/pion/dtls/v3` v3.1.16 (was v3.1.5), which fixes six advisories including two critical DTLS authentication bypasses (GHSA-hhpj-h56m-9f2p, GHSA-7c2r-jhm9-43vf). It is an indirect dependency reached only through go-ethereum's simulated backend in the test harness; no package of this module that callers import uses it.
 
 ### Changes since v5.0.0-rc.3
 
