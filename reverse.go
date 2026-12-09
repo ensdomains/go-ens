@@ -16,7 +16,7 @@ import (
 
 // ReverseResult is the outcome of a reverse lookup.
 type ReverseResult struct {
-	// Name is the primary name, or "" when none is set.
+	// Name is the primary name.
 	Name string
 	// Resolver is the resolver that answered the forward check. After the
 	// v2 cutover it may be a read-only mirror; do not write to it.
@@ -27,12 +27,16 @@ type ReverseResult struct {
 
 // Reverse looks up the primary name of an address for a coin type through
 // the Universal Resolver, which verifies that the name resolves forward to
-// the same address and otherwise returns *ReverseAddressMismatchError. Use
+// the same address and otherwise returns *ReverseAddressMismatchError. It
+// returns ErrNotSet when the address has no primary name. Use
 // names.EVMCoinType to derive the coin type of an EVM chain.
 func (c *Client) Reverse(ctx context.Context, address []byte, coinType uint64) (*ReverseResult, error) {
 	name, resolver, reverseResolver, err := c.reverse(ctx, address, coinType)
 	if err != nil {
 		return nil, err
+	}
+	if name == "" {
+		return nil, fmt.Errorf("%w: primary name of 0x%x", ErrNotSet, address)
 	}
 	return &ReverseResult{Name: name, Resolver: resolver, ReverseResolver: reverseResolver}, nil
 }
@@ -49,9 +53,6 @@ func (c *Client) PrimaryNameFor(ctx context.Context, address []byte, coinType ui
 	res, err := c.Reverse(ctx, address, coinType)
 	if err != nil {
 		return "", err
-	}
-	if res.Name == "" {
-		return "", fmt.Errorf("%w: primary name of 0x%x", ErrNotSet, address)
 	}
 	return res.Name, nil
 }

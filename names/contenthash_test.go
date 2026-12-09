@@ -16,6 +16,7 @@ package names
 
 import (
 	"encoding/hex"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -153,4 +154,22 @@ func TestContenthashDNSLinkMessage(t *testing.T) {
 	_, err := StringToContenthash("ipns://app.uniswap.org")
 	require.ErrorIs(t, err, ErrInvalidContenthash)
 	require.ErrorContains(t, err, "DNSLink")
+}
+
+// Onion addresses are case-insensitive and earlier releases stored them as
+// given: a record holding upper case decodes to the lower-case address.
+func TestContenthashDecode_UppercaseOnion(t *testing.T) {
+	for _, addr := range []string{chOnion, chOnion3} {
+		scheme := "onion://"
+		if len(addr) == 56 {
+			scheme = "onion3://"
+		}
+		stored, err := StringToContenthash(scheme + addr)
+		require.NoError(t, err)
+		upper := append([]byte{}, stored...)
+		copy(upper[len(upper)-len(addr):], strings.ToUpper(addr))
+		got, err := ContenthashToString(upper)
+		require.NoError(t, err)
+		require.Equal(t, scheme+addr, got)
+	}
 }

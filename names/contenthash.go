@@ -15,6 +15,7 @@
 package names
 
 import (
+	"bytes"
 	"encoding/base32"
 	"encoding/base64"
 	"encoding/binary"
@@ -223,15 +224,19 @@ func ContenthashToString(b []byte) (string, error) {
 		}
 		return "bzz://" + hex.EncodeToString(dec.Digest), nil
 	case codecOnion:
-		if !isOnionAddress(data, 16) {
+		// Onion addresses are case-insensitive and earlier releases stored
+		// them as given, so a record may hold upper case.
+		addr := bytes.ToLower(data)
+		if !isOnionAddress(addr, 16) {
 			return "", contenthashErr("onion: address must be 16 base32 characters")
 		}
-		return "onion://" + string(data), nil
+		return "onion://" + string(addr), nil
 	case codecOnion3:
-		if !isOnionAddress(data, 56) {
+		addr := bytes.ToLower(data)
+		if !isOnionAddress(addr, 56) {
 			return "", contenthashErr("onion3: address must be 56 base32 characters")
 		}
-		return "onion3://" + string(data), nil
+		return "onion3://" + string(addr), nil
 	case codecSkynet:
 		return "sia://" + base64.RawURLEncoding.EncodeToString(data), nil
 	case codecArweave:

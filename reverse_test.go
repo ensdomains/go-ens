@@ -19,6 +19,8 @@ import (
 	"testing"
 
 	ens "github.com/ensdomains/go-ens/v5"
+	"github.com/ensdomains/go-ens/v5/internal/livetest"
+	"github.com/ensdomains/go-ens/v5/names"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/require"
 )
@@ -71,4 +73,13 @@ func TestPrimaryName(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Reverse reports an address without a primary name as ErrNotSet, like
+// PrimaryName.
+func TestLiveReverseNotSet(t *testing.T) {
+	client := livetest.Mainnet(t)
+	unnamed := common.HexToAddress("0x000000000000000000000000000000000000dEaD")
+	_, err := client.Reverse(context.Background(), unnamed.Bytes(), names.CoinTypeETH)
+	require.ErrorIs(t, err, ens.ErrNotSet)
 }
