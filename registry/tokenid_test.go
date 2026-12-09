@@ -9,9 +9,12 @@ package registry_test
 import (
 	"math/big"
 	"testing"
+	"time"
 
+	"github.com/ensdomains/go-ens/v5/internal/chain"
 	"github.com/ensdomains/go-ens/v5/names"
 	"github.com/ensdomains/go-ens/v5/registry"
+	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/require"
 )
 
@@ -46,4 +49,18 @@ func TestTokenIDHelpers(t *testing.T) {
 	other, err := registry.LabelID("nick")
 	require.NoError(t, err)
 	require.False(t, registry.SameName(id, other))
+}
+
+func TestRegisterRejectsExpiryBefore1970(t *testing.T) {
+	reg := registry.NewClient(&chain.Conn{}).Registry(common.HexToAddress("0x01"))
+	for _, expiry := range []time.Time{time.Unix(-1, 0), time.Date(1969, 1, 1, 0, 0, 0, 0, time.UTC), {}} {
+		_, err := reg.Renew("example", expiry)
+		require.ErrorIs(t, err, registry.ErrInvalidExpiry, "%s", expiry)
+		_, err = reg.Register(registry.RegisterParams{Label: "example", Owner: common.HexToAddress("0x02"), Expiry: expiry})
+		require.ErrorIs(t, err, registry.ErrInvalidExpiry, "%s", expiry)
+	}
+	_, err := reg.Renew("example", registry.NoExpiry)
+	require.NoError(t, err)
+	_, err = reg.Renew("example", time.Unix(1_900_000_000, 0))
+	require.NoError(t, err)
 }
