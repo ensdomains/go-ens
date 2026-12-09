@@ -72,7 +72,7 @@ jobs:
       - run: make lint
 
   audit:
-    name: structural audit (report only)
+    name: structural audit
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

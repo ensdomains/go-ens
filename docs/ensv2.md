@@ -26,9 +26,9 @@ Every registry is an ERC-1155 contract (`PermissionedRegistry`) with one token p
 
 ## Registration
 
-`ETHRegistrar` keeps commit and reveal. The commitment is `keccak256(abi.encode(label, owner, secret, subregistry, resolver, duration, referrer))`; `v2.Commitment.Hash` computes it locally and the live tests check it against the contract's pure `makeCommitment`. Registration is paid in ERC-20 through `safeTransferFrom`, so the payer must approve the registrar first. On mainnet the `StandardRentPriceOracle` accepts USDC and DAI; prices are quoted in USD × 1e12 and converted per token (`v2.Oracle`). A year of a five-plus character name is about 8 USD; three and four character names cost more; expired names carry a premium that starts at 100 million USD and halves daily for 21 days after the 28-day grace period.
+`ETHRegistrar` keeps commit and reveal. The commitment is `keccak256(abi.encode(label, owner, secret, subregistry, resolver, duration, referrer))`; `registrar.Commitment.Hash` computes it locally and the live tests check it against the contract's pure `makeCommitment`. Registration is paid in ERC-20 through `safeTransferFrom`, so the payer must approve the registrar first. On mainnet the `StandardRentPriceOracle` accepts USDC and DAI; prices are quoted in USD × 1e12 and converted per token (`registrar.Oracle`). A year of a five-plus character name is about 8 USD; three and four character names cost more; expired names carry a premium that starts at 100 million USD and halves daily for 21 days after the 28-day grace period.
 
-`v2.Registrar.Register` runs the pre-flight the contract would otherwise revert on: non-zero owner, minimum duration, commitment window, availability, allowance and balance. `Client.RegistrationOpen` reports whether the registrar holds its role on the `.eth` registry; it has on mainnet since the 2026-10-26 go-live.
+`registrar.Registrar.CheckRegister` runs the pre-flight the contract would otherwise revert on: non-zero owner, minimum duration, commitment window, availability, allowance and balance. `registrar.Client.RegistrationOpen` reports whether the registrar holds its role on the `.eth` registry; it has on mainnet since the 2026-10-26 go-live.
 
 ## Resolvers
 
@@ -47,9 +47,9 @@ The canonical proxy `0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe` serves `Univers
 
 ## Reverse resolution
 
-Primary names stay in the v1 reverse registrars (`addr.reverse`, and `default.reverse` for ENSIP-19 defaults); the v2 root registers `reverse` with `ENSV1Resolver` so lookups mirror into v1. The `reverse` call checks that the name resolves forward to the queried address and reverts `ReverseAddressMismatch` otherwise. `ens.EVMCoinType` maps a chain id to its ENSIP-19 coin type and `ReverseName` builds the reverse name.
+Primary names stay in the v1 reverse registrars (`addr.reverse`, and `default.reverse` for ENSIP-19 defaults); the v2 root registers `reverse` with `ENSV1Resolver` so lookups mirror into v1. The `reverse` call checks that the name resolves forward to the queried address and reverts `ReverseAddressMismatch` otherwise. `names.EVMCoinType` maps a chain id to its ENSIP-19 coin type and `names.ReverseName` builds the reverse name.
 
-Writes: an externally owned account keeps using `v1.ReverseRegistrar.SetName`. Contracts use the v2 adapters (`v2.ReverseAdapters`), authorised as controllers of the v1 registrars since the go-live; `SetPrimaryNameWithPermissionedResolver` claims the reverse node with a `PermissionedResolver` and stores the name there.
+Writes: an externally owned account calls the v1 reverse registrar, which `ens.Client.SetPrimaryName` builds. Contracts use the v2 adapters (`resolver.ReverseAdapters`), authorised as controllers of the v1 registrars since the go-live; `ens.Client.PlanPrimaryName` claims the reverse node with a `PermissionedResolver` and stores the name there.
 
 ## Migration of v1 names
 
@@ -57,7 +57,7 @@ Every active v1 `.eth` name was reserved in the `.eth` registry before the cutov
 
 | State | Meaning |
 | --- | --- |
-| `V1Reserved` | Unmigrated. Owner in `BaseRegistrar` or `NameWrapper`; renews through `ETHRenewerV1` (`v2.Client.Renew` routes there). |
+| `V1Reserved` | Unmigrated. Owner in `BaseRegistrar` or `NameWrapper`; renews through `ETHRenewerV1` (`ens.Name.Renew` routes there). |
 | `V1ReservedGrace` | Reservation lapsed less than the grace period ago; only its v1 owner can still act. |
 | `MigratedFromV1` | Registered on v2 with the `WAS_RESERVED` role. |
 | `NativeV2` | Registered directly on v2. |
@@ -65,8 +65,12 @@ Every active v1 `.eth` name was reserved in the `.eth` registry before the cutov
 | `Available` | Registrable. |
 | `Unknown` | The v2 registry never saw the label. |
 
-Transfer-based migration (sending the v1 token to the migration controllers, or batching through `MigrationHelper`) is planned for v5.1. `v1.NameWrapper` and `Fuses` already report whether a wrapped name is locked, which decides the controller it will go through.
+For a reserved name the reservation's expiry is not the v1 registration's. For the mainnet names sampled on 2026-12-09 it ran 62 days later. `MigrationStatus.V1Expiry` is the registrar's date, and it is the one `ens.Name.Expiry` reports for an unmigrated name; once it passes, the name is in its grace period and can only be renewed.
 
-## What is v1-only now
+`ens.Name` routes writes by state. A name in `V1Reserved` is written through the v1 registry, `BaseRegistrar` and NameWrapper; a name in `MigratedFromV1` or `NativeV2` through the v2 registry and its resolver. A migrated name that still points at a v1 resolver cannot have records written until it is given a new resolver: the v1 resolver asks the v1 registry who the owner is.
 
-`v1.ETHController` registration and renewal (disabled by the ENS DAO at migration phase 3), `v1.Registry` writes, the auction registrar and deed, and DNS claiming through `v1.DNSRegistrar`. DNS names resolve under v2 through `DNSTLDResolver` with no claim step.
+Transfer-based migration (sending the v1 token to the migration controllers, or batching through `MigrationHelper`) is planned for v5.1. `ens.Name.Wrapped` and `Locked` already report whether a wrapped name is locked, which decides the controller it will go through.
+
+## What is gone from v1
+
+The v1 controllers were removed from the `BaseRegistrar` at migration phase 3, so v1 registration and renewal no longer work and this module does not offer them. The auction registrar, deeds and DNS claiming through the v1 `DNSRegistrar` are retired too. DNS names resolve under v2 through `DNSTLDResolver` with no claim step. What remains of v1 is what unmigrated names need, and it sits behind `ens.Name`.

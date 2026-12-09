@@ -37,8 +37,8 @@ lint:
 fmt:
 	$(GOLANGCI) fmt ./...
 
-## Report untested functions, weak types and layering violations in the
-## hand-written code. AUDIT_STRICT=1 fails on any.
+## Fail on untested functions, weak types and layering violations in the
+## hand-written code. AUDIT_STRICT=0 only reports.
 audit:
 	./scripts/audit.sh
 

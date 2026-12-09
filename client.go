@@ -19,11 +19,11 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 )
 
-// Client is the entry point of the library. It binds a contract backend to
-// the configuration of the chain it is connected to and exposes the
-// version-agnostic read surface: resolution through the Universal Resolver,
-// reverse resolution, record reads, resolver and owner discovery and
-// migration status. The v1 and v2 packages build their clients on top of it.
+// Client is the entry point of the library. It binds a backend to the
+// contract addresses of the chain it is connected to. It resolves names and
+// reads records through the Universal Resolver, reads a Name, signs and
+// sends calls, and gives access to the registry, registrar and resolver
+// contracts.
 type Client struct {
 	conn     chain.Conn
 	http     *http.Client
