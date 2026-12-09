@@ -178,3 +178,74 @@ func TestUnseededNamePastV1GraceIsAvailable(t *testing.T) {
 		})
 	}
 }
+
+// The v1 registry keeps a subname's record for ever. It counts only while
+// v1 still serves the name: not once the parent has a v2 registry, and not
+// under a .eth name that v2 holds.
+func TestSubnameV1FallbackOnlyWhereV1Serves(t *testing.T) {
+	cfg := ens.MainnetConfig()
+	stale := common.HexToAddress("0x00000000000000000000000000000000000000d1")
+	v2Owner := common.HexToAddress("0x00000000000000000000000000000000000000d2")
+	parentRegistry := common.HexToAddress("0x00000000000000000000000000000000000000d3")
+	sel := func(sig string) string { return string(crypto.Keccak256([]byte(sig))[:4]) }
+	word := func(a common.Address) []byte { return common.LeftPadBytes(a.Bytes(), 32) }
+	registered := func() []byte {
+		out := common32(big.NewInt(2)) // REGISTERED
+		out = append(out, common32(big.NewInt(time.Now().Add(365*24*time.Hour).Unix()))...)
+		out = append(out, word(v2Owner)...)
+		out = append(out, common32(big.NewInt(7))...)
+		return append(out, common32(big.NewInt(7))...)
+	}
+	owner := func(t *testing.T, answer func(ethereum.CallMsg) ([]byte, error)) common.Address {
+		t.Helper()
+		c, err := ens.NewClient(context.Background(), &fakeBackend{answer: answer}, ens.WithChainID(ens.ChainIDMainnet))
+		require.NoError(t, err)
+		got, err := c.Owner(context.Background(), "sub.example.eth")
+		require.NoError(t, err)
+		return got
+	}
+
+	t.Run("parent has a v2 registry", func(t *testing.T) {
+		got := owner(t, func(msg ethereum.CallMsg) ([]byte, error) {
+			switch {
+			case *msg.To == cfg.V2.UniversalHelper:
+				return word(parentRegistry), nil
+			case *msg.To == parentRegistry && string(msg.Data[:4]) == sel("getState(uint256)"):
+				return make([]byte, 5*32), nil // not registered there
+			}
+			return nil, errors.New("unexpected call") // v1 is not asked
+		})
+		require.Zero(t, got)
+	})
+
+	t.Run("under a name v2 holds", func(t *testing.T) {
+		got := owner(t, func(msg ethereum.CallMsg) ([]byte, error) {
+			s := string(msg.Data[:4])
+			switch {
+			case *msg.To == cfg.V2.UniversalHelper:
+				return make([]byte, 32), nil // example.eth has no subregistry
+			case *msg.To == cfg.V2.ETHRegistrar && s == sel("GRACE_PERIOD()"):
+				return common32(big.NewInt(28 * 24 * 3600)), nil
+			case *msg.To == cfg.V2.ETHRegistry && s == sel("getState(uint256)"):
+				return registered(), nil
+			case *msg.To == cfg.V2.ETHRegistry && len(msg.Data) == 4+32:
+				return word(v2Owner), nil // getOwner
+			case *msg.To == cfg.V2.ETHRegistry:
+				return make([]byte, 32), nil // hasRoles
+			}
+			return nil, errors.New("unexpected call") // v1 is not asked
+		})
+		require.Zero(t, got)
+	})
+
+	t.Run("under an unmigrated name", func(t *testing.T) {
+		reserved := reservedNameBackend(&cfg, func() ([]byte, error) { return word(stale), nil }, stale)
+		got := owner(t, func(msg ethereum.CallMsg) ([]byte, error) {
+			if *msg.To == cfg.V2.UniversalHelper {
+				return make([]byte, 32), nil
+			}
+			return reserved(msg)
+		})
+		require.Equal(t, stale, got)
+	})
+}

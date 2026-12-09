@@ -71,6 +71,7 @@ Fixed:
 - `Client.Execute` takes the `Send` options: fees apply to every step and `WithNonce` gives the first step's nonce. `Name.CreateSubname` under an unwrapped v1 name is one `setSubnodeRecord` transaction; it was up to three, with the sender owning the subname in between.
 - `NewKeySigner` takes the chain ID as `uint64`, as `Client.ChainID` returns it. `Name.Fuses` reports the fuses of a wrapped name (`ens.Fuses`, `FuseCannotTransfer`, …). `registry.RootResource` is a function, so no caller can change the value. `registrar.Constants` no longer holds the price oracle, which the registrar's owner can replace: read `Registrar.OracleAddress`.
 - `Client.Reverse` returns `ErrNotSet` for an address without a primary name, like `PrimaryName`; it returned a result with an empty name. An onion contenthash stored in upper case, as earlier releases wrote it, decodes to the lower-case address.
+- A subname with no v2 registration is read from the v1 registry only while v1 still serves it: not when its parent has a v2 registry, and not under a `.eth` name that v2 holds. The v1 registry keeps records for ever, so such a name was reported with its obsolete v1 owner and its writes went to the obsolete record.
 
 Development:
 
