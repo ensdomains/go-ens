@@ -40,6 +40,9 @@ func expirySeconds(t time.Time) (uint64, error) {
 		return 0, fmt.Errorf("%w: no expiry given; use NoExpiry for a name that never expires", ErrInvalidExpiry)
 	case !t.Before(NoExpiry):
 		return MaxExpiry, nil
+	case t.Unix() < 0:
+		// A time before 1970 would wrap into a far-future unsigned value.
+		return 0, fmt.Errorf("%w: %s is before 1970", ErrInvalidExpiry, t.UTC().Format(time.RFC3339))
 	default:
 		return uint64(t.Unix()), nil
 	}

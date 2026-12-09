@@ -13,7 +13,9 @@ fail=0
 handwritten=(-- '*.go' ':!internal/bindings' ':!*_test.go' ':!internal/cmd' ':!internal/simchain' ':!internal/livetest' ':!internal/revert/reverttest')
 
 echo "== functions unreachable from any test"
-dead=$(go run "golang.org/x/tools/cmd/deadcode@${deadcode_version}" -test ./... | grep -v '^internal/bindings/' || true)
+# The tool's own failure must fail the audit; only grep finding nothing may not.
+dead_all=$(go run "golang.org/x/tools/cmd/deadcode@${deadcode_version}" -test ./...)
+dead=$(printf '%s\n' "$dead_all" | grep -v '^internal/bindings/' || true)
 dead_count=$(printf '%s' "$dead" | grep -c . || true)
 printf '%s\n' "$dead"
 echo "total: ${dead_count}"
@@ -36,8 +38,9 @@ echo
 echo "== layering"
 # forbid <package> <import prefix> <reason>
 forbid() {
-	local hits
-	hits=$(go list -deps "./$1" | grep -E "^$2" || true)
+	local deps hits
+	deps=$(go list -deps "./$1")
+	hits=$(printf '%s\n' "$deps" | grep -E "^$2" || true)
 	if [ -n "$hits" ]; then
 		echo "./$1 must not depend on $2 ($3):"
 		printf '%s\n' "$hits" | sed 's/^/  /'
