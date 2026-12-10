@@ -22,21 +22,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakeRPCErr is a stand-in for a go-ethereum RPC error with revert data.
-// It implements the rpc.DataError interface that ContractBackend.CallContract
-// surfaces on a contract revert.
-type fakeRPCErr struct {
-	msg  string
-	data any
-}
-
-func (e *fakeRPCErr) Error() string  { return e.msg }
-func (e *fakeRPCErr) ErrorData() any { return e.data }
-
 // revertErr builds an RPC error whose payload is selector(sig) + abi.encode(args).
 func revertErr(t *testing.T, sig string, args ...any) error {
 	t.Helper()
-	return &fakeRPCErr{msg: "execution reverted", data: "0x" + hex.EncodeToString(revertData(t, sig, args...))}
+	return &reverttest.DataError{Data: "0x" + hex.EncodeToString(revertData(t, sig, args...))}
 }
 
 func revertData(t *testing.T, sig string, args ...any) []byte {
@@ -160,7 +149,7 @@ func TestTranslateURRevert_StringAndPanic(t *testing.T) {
 }
 
 func TestTranslateURRevert_UnknownPassThrough(t *testing.T) {
-	rpcErr := &fakeRPCErr{msg: "execution reverted", data: "0xdeadbeef" + hex.EncodeToString(make([]byte, 32))}
+	rpcErr := &reverttest.DataError{Data: "0xdeadbeef" + hex.EncodeToString(make([]byte, 32))}
 	got := translateURRevert(rpcErr)
 	require.Same(t, rpcErr, got, "unknown selectors must pass through unchanged")
 }
@@ -173,7 +162,7 @@ func TestTranslateURRevert_NonRPCError(t *testing.T) {
 
 func TestTranslateURRevert_AcceptsByteSliceErrorData(t *testing.T) {
 	data := revertData(t, "EmptyAddress()")
-	got := translateURRevert(&fakeRPCErr{msg: "execution reverted", data: data})
+	got := translateURRevert(&reverttest.DataError{Data: data})
 	var typed *EmptyAddressError
 	require.True(t, errors.As(got, &typed))
 }
@@ -211,10 +200,10 @@ func TestDecodeRevertKnowsEveryUniversalResolverError(t *testing.T) {
 		"NormalizationChangedName(bytes,bytes,address)", "PrimaryNameNotNormalized(string)",
 		"ResolutionError(address,bytes)", "InvalidOffchainLookup()",
 	} {
-		got := DecodeRevert(&fakeRPCErr{msg: "execution reverted", data: "0x" + hex.EncodeToString(zeroRevert(t, sig))})
+		got := DecodeRevert(&reverttest.DataError{Data: "0x" + hex.EncodeToString(zeroRevert(t, sig))})
 		var unknown *revert.UnknownRevertError
 		require.False(t, errors.As(got, &unknown), "%s decoded as unknown", sig)
-		var rpc *fakeRPCErr
+		var rpc *reverttest.DataError
 		require.False(t, errors.As(got, &rpc), "%s was not decoded", sig)
 	}
 }

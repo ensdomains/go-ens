@@ -53,7 +53,7 @@ func (l *paymentLagBackend) EstimateGas(ctx context.Context, msg ethereum.CallMs
 		if err != nil {
 			return 0, err
 		}
-		return 0, &rpcErr{data: "0x" + hex.EncodeToString(data)}
+		return 0, &reverttest.DataError{Data: "0x" + hex.EncodeToString(data)}
 	}
 	return l.Client.EstimateGas(ctx, msg)
 }

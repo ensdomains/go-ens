@@ -81,11 +81,11 @@ func decodeBatchResult(t *testing.T, data []byte) ([]bool, [][]byte) {
 	return failures, responses
 }
 
-func offchainLookupWith(t *testing.T, sender common.Address, urls []string, callData []byte) *mockRevertErr {
+func offchainLookupWith(t *testing.T, sender common.Address, urls []string, callData []byte) *reverttest.DataError {
 	t.Helper()
 	data, err := reverttest.Encode("OffchainLookup(address,string[],bytes,bytes4,bytes)", sender, urls, callData, [4]byte{0xaa, 0xbb, 0xcc, 0xdd}, []byte{})
 	require.NoError(t, err)
-	return &mockRevertErr{data: "0x" + hex.EncodeToString(data)}
+	return &reverttest.DataError{Data: "0x" + hex.EncodeToString(data)}
 }
 
 // callbackCapture reverts once with a lookup, then records the callback.

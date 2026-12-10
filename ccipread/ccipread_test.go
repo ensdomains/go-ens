@@ -24,17 +24,6 @@ import (
 	"github.com/ensdomains/go-ens/v5/internal/revert/reverttest"
 )
 
-// mockRevertErr satisfies the rpc.DataError interface used by
-// decodeOffchainLookup: ErrorData() returns the raw revert bytes as a
-// 0x-prefixed hex string.
-type mockRevertErr struct {
-	data string
-}
-
-func (e *mockRevertErr) Error() string          { return "execution reverted" }
-func (e *mockRevertErr) ErrorData() interface{} { return e.data }
-func (e *mockRevertErr) Unwrap() error          { return nil }
-
 // loopBackend is a bind.ContractCaller that always returns the same revert
 // error. It records how many CallContract calls it received.
 type loopBackend struct {
@@ -44,7 +33,7 @@ type loopBackend struct {
 
 func (b *loopBackend) CallContract(ctx context.Context, _ ethereum.CallMsg, _ *big.Int) ([]byte, error) {
 	b.calls.Add(1)
-	return nil, &mockRevertErr{data: b.revertHex}
+	return nil, &reverttest.DataError{Data: b.revertHex}
 }
 
 func (b *loopBackend) CodeAt(_ context.Context, _ common.Address, _ *big.Int) ([]byte, error) {
@@ -247,7 +236,7 @@ type succeedAfterOneRevert struct {
 func (b *succeedAfterOneRevert) CallContract(_ context.Context, _ ethereum.CallMsg, _ *big.Int) ([]byte, error) {
 	n := b.calls.Add(1)
 	if n == 1 {
-		return nil, &mockRevertErr{data: b.revertHex}
+		return nil, &reverttest.DataError{Data: b.revertHex}
 	}
 	return b.success, nil
 }
