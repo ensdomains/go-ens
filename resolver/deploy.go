@@ -8,6 +8,7 @@ package resolver
 
 import (
 	"context"
+	"fmt"
 	"math/big"
 
 	"github.com/ensdomains/go-ens/v5/internal/chain"
@@ -45,7 +46,10 @@ func (c *Client) DeployPermissionedResolver(ctx context.Context, deployer common
 		}
 	}
 	calls := make([][]byte, 0, len(p.InitCalls))
-	for _, call := range p.InitCalls {
+	for i, call := range p.InitCalls {
+		if call.Value != nil && call.Value.Sign() != 0 {
+			return chain.Call{}, common.Address{}, fmt.Errorf("ens: init call %d carries value, which initialize cannot forward", i)
+		}
 		calls = append(calls, call.Data)
 	}
 	init, err := EncodePermissionedResolverInit(grants, calls)

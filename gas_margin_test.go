@@ -66,7 +66,9 @@ func TestSendGasMarginCoversStaleEstimate(t *testing.T) {
 	chain.Send(t, alice, grant)
 
 	backend.stale.Store(stale)
-	tx, err := client.Send(ctx, alice.Signer(), pr.RevokeScopedRoles(scope, delegate))
+	revokeScoped, err := pr.RevokeScopedRoles(scope, delegate)
+	require.NoError(t, err)
+	tx, err := client.Send(ctx, alice.Signer(), revokeScoped)
 	require.NoError(t, err)
 	require.Zero(t, backend.stale.Load(), "the stale estimate was used")
 	receipt := chain.Wait(t, tx)

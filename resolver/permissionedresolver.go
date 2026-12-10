@@ -393,9 +393,13 @@ func (r *PermissionedResolver) RevokeRoles(resource *big.Int, roles registry.Rol
 	return r.call(resolverBinding.PackRevokeRoles(resource, roles.Big(), account))
 }
 
-// RevokeScopedRoles revokes the role of a setter scope.
-func (r *PermissionedResolver) RevokeScopedRoles(scope SetterScope, account common.Address) chain.Call {
-	return r.RevokeRoles(scope.Resource(), registry.NewRoles(scope.Role()), account)
+// RevokeScopedRoles revokes the role of a setter scope. The zero SetterScope
+// is refused: its resource would be the root.
+func (r *PermissionedResolver) RevokeScopedRoles(scope SetterScope, account common.Address) (chain.Call, error) {
+	if scope.kind == 0 {
+		return chain.Call{}, errEmptyScope
+	}
+	return r.RevokeRoles(scope.Resource(), registry.NewRoles(scope.Role()), account), nil
 }
 
 // EncodePermissionedResolverInit packs initialize(grants, calls) for deploying a

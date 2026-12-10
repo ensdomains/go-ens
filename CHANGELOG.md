@@ -50,6 +50,10 @@ Removed:
 
 Fixed:
 
+- `Client.ExplainFailedTx` panicked on a nil transaction; it returns the error `ReplayFailedTx` does.
+- `PermissionedResolver.RevokeScopedRoles` now returns `(Call, error)` and refuses the zero `SetterScope`, which it turned into a revocation on the root resource.
+- An expired wrapped v1 subname whose parent gave up control (`PARENT_CANNOT_CONTROL`) reads as `StateAvailable` with no owner, instead of unmigrated with a zero owner.
+- `Name.CreateSubname` reports `names.ErrNotLabel` or `names.ErrEmptyLabel` for a bad label, `PublicResolverV2.SetABI` refuses a content type that is not a single bit, and `DeployPermissionedResolver` refuses an init call that carries value.
 - `Client.Owner` returned the zero address for unmigrated names. It now answers through `Name` for any name.
 - A registry expiry of `type(uint64).max` read as 1969-12-31. It reads as `registry.NoExpiry`, which is also how `Register` and `Renew` are told a name never expires; the zero time is an error instead of meaning "never".
 - A role index above 63 has no bit. The bit position was computed in `uint8`, so `Role(64)` was `ROLE_REGISTRAR` and the admin of an admin role was its base role.

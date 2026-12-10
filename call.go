@@ -235,7 +235,10 @@ func (c *Client) ReplayFailedTx(ctx context.Context, tx *types.Transaction, rece
 // error.
 func (c *Client) ExplainFailedTx(ctx context.Context, tx *types.Transaction, receipt *types.Receipt) error {
 	err := DecodeRevert(c.ReplayFailedTx(ctx, tx, receipt))
-	if to := tx.To(); err != nil && to != nil && (*to == c.conn.Config.V2.ETHRegistrar || *to == c.conn.Config.V2.ETHRenewerV1) {
+	if err == nil || tx == nil {
+		return err
+	}
+	if to := tx.To(); to != nil && (*to == c.conn.Config.V2.ETHRegistrar || *to == c.conn.Config.V2.ETHRenewerV1) {
 		// These pay in ERC-20, whose failures are Error(string) reverts.
 		return registrar.DecodeRevert(err)
 	}

@@ -324,6 +324,12 @@ func (n *Name) loadOther(ctx context.Context, v1 *legacy.Client) error {
 		if err != nil {
 			return err
 		}
+		if data.Owner == (common.Address{}) {
+			// The wrapper reports no owner for an expired name its parent
+			// can no longer control: nobody holds it.
+			n.state, n.owner, n.manager = StateAvailable, common.Address{}, common.Address{}
+			return nil
+		}
 		n.wrapped, n.fuses, n.expiry = true, data.Fuses, data.Expiry
 		n.owner, n.manager = data.Owner, data.Owner
 	}
@@ -541,12 +547,12 @@ func (n *Name) UnsafeTransfer(ctx context.Context, to common.Address) (Plan, err
 // wrapped name creates a wrapped subname. An unwrapped v1 name sets the
 // subnode's owner and resolver in one transaction.
 func (n *Name) CreateSubname(ctx context.Context, from common.Address, label string, owner, resolver common.Address) (Plan, error) {
-	label, err := names.Normalize(label)
+	label, err := names.NormalizeLabel(label)
 	if err != nil {
 		return Plan{}, err
 	}
-	if label == "" || strings.Contains(label, ".") {
-		return Plan{}, fmt.Errorf("ens: %q is not a single label", label)
+	if label == "" {
+		return Plan{}, names.ErrEmptyLabel
 	}
 	sub := label + "." + n.name
 	var plan Plan
