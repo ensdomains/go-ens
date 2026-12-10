@@ -74,10 +74,6 @@ func newRegistry(c *Client, addr common.Address) *Registry {
 // Address returns the registry contract address.
 func (r *Registry) Address() common.Address { return r.addr }
 
-func (r *Registry) view(ctx context.Context, data []byte) ([]byte, error) {
-	return r.client.view(ctx, r.addr, data)
-}
-
 func (r *Registry) call(data []byte) chain.Call { return r.client.call(r.addr, data) }
 
 // State returns the registry's record of a label.
@@ -91,13 +87,9 @@ func (r *Registry) State(ctx context.Context, label string) (*State, error) {
 
 // StateByID returns the record of any id (labelhash, token id or resource).
 func (r *Registry) StateByID(ctx context.Context, anyID *big.Int) (*State, error) {
-	out, err := r.view(ctx, registryBinding.PackGetState(anyID))
+	s, err := viewAs(ctx, r.client, r.addr, registryBinding.PackGetState(anyID), registryBinding.UnpackGetState)
 	if err != nil {
 		return nil, err
-	}
-	s, err := registryBinding.UnpackGetState(out)
-	if err != nil {
-		return nil, fmt.Errorf("unpack getState: %w", err)
 	}
 	st := &State{Status: Status(s.Status), LatestOwner: s.LatestOwner, TokenID: s.TokenId, Resource: s.Resource}
 	if s.Expiry != 0 {
