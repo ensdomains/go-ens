@@ -13,6 +13,7 @@ import (
 	"math/big"
 	"time"
 
+	"github.com/ensdomains/go-ens/v5/internal/bindings/v2/ethregistrar"
 	"github.com/ensdomains/go-ens/v5/internal/bindings/v2/ethrenewerv1"
 	"github.com/ensdomains/go-ens/v5/internal/chain"
 	"github.com/ensdomains/go-ens/v5/names"
@@ -30,18 +31,12 @@ type RenewData struct {
 	Referrer [32]byte
 }
 
-type renewWire struct {
-	Label    string
-	Duration uint64
-	Referrer [32]byte
-}
-
-func (rd RenewData) wire() (renewWire, error) {
+func (rd RenewData) wire() (ethregistrar.RenewData, error) {
 	label, err := names.NormalizeLabel(rd.Label)
 	if err != nil {
-		return renewWire{}, err
+		return ethregistrar.RenewData{}, err
 	}
-	return renewWire{Label: label, Duration: durationSeconds(rd.Duration), Referrer: rd.Referrer}, nil
+	return ethregistrar.RenewData{Label: label, Duration: durationSeconds(rd.Duration), Referrer: rd.Referrer}, nil
 }
 
 // RenewalResult is decoded from a NameRenewed event.
@@ -73,78 +68,67 @@ var (
 	_ Renewer = (*RenewerV1)(nil)
 )
 
-// RenewerV1 is ETHRenewerV1: it renews names that are still held in the v1
-// registrar (reserved on v2), keeping the v1 expiry and NameWrapper in sync.
-type RenewerV1 struct {
+// ethRenewer implements Renewer for both the ETHRegistrar and ETHRenewerV1.
+// The two contracts declare IETHRenewer with the same ABI, so the
+// ETHRegistrar binding packs and decodes it for either
+// (TestRenewerABIsMatch checks that the selectors and event agree).
+type ethRenewer struct {
 	client *Client
 	addr   common.Address
 }
 
-func newRenewerV1(c *Client, addr common.Address) *RenewerV1 {
-	return &RenewerV1{client: c, addr: addr}
-}
+// Address returns the contract address.
+func (r *ethRenewer) Address() common.Address { return r.addr }
 
-// Address returns the renewer contract address.
-func (r *RenewerV1) Address() common.Address { return r.addr }
+func (r *ethRenewer) call(data []byte) chain.Call { return r.client.call(r.addr, data) }
 
-func (r *RenewerV1) view(ctx context.Context, data []byte) ([]byte, error) {
-	return r.client.view(ctx, r.addr, data)
-}
-
-func (r *RenewerV1) call(data []byte) chain.Call { return r.client.call(r.addr, data) }
-
-// IsRenewable reports whether the label is reserved for a v1 name or in the
+// IsRenewable reports whether this contract can renew the label. The
+// ETHRegistrar renews a name registered on v2 or in its post-registration
+// grace period; ETHRenewerV1 renews a name reserved for a v1 name or in the
 // reserved grace period.
-func (r *RenewerV1) IsRenewable(ctx context.Context, label string) (bool, error) {
+func (r *ethRenewer) IsRenewable(ctx context.Context, label string) (bool, error) {
 	label, err := names.NormalizeLabel(label)
 	if err != nil {
 		return false, err
 	}
-	return viewAs(ctx, r.client, r.addr, renewerV1Binding.PackIsRenewable(label), renewerV1Binding.UnpackIsRenewable)
+	return viewAs(ctx, r.client, r.addr, registrarBinding.PackIsRenewable(label), registrarBinding.UnpackIsRenewable)
 }
 
-// RenewPrice quotes a renewal in the given token.
-func (r *RenewerV1) RenewPrice(ctx context.Context, label string, duration time.Duration, token common.Address) (*big.Int, error) {
+// RenewPrice quotes a renewal in the given token. Renewals carry no premium.
+func (r *ethRenewer) RenewPrice(ctx context.Context, label string, duration time.Duration, token common.Address) (*big.Int, error) {
 	label, err := names.NormalizeLabel(label)
 	if err != nil {
 		return nil, err
 	}
-	return viewAs(ctx, r.client, r.addr, renewerV1Binding.PackGetRenewPrice(label, durationSeconds(duration), r.client.paymentToken(token)), renewerV1Binding.UnpackGetRenewPrice)
+	return viewAs(ctx, r.client, r.addr, registrarBinding.PackGetRenewPrice(label, durationSeconds(duration), r.client.paymentToken(token)), registrarBinding.UnpackGetRenewPrice)
 }
 
-// RemainingGracePeriod returns how long the v1 name stays renewable.
-func (r *RenewerV1) RemainingGracePeriod(ctx context.Context, label string) (time.Duration, error) {
+// RemainingGracePeriod returns how long an expired name stays renewable
+// through this contract.
+func (r *ethRenewer) RemainingGracePeriod(ctx context.Context, label string) (time.Duration, error) {
 	label, err := names.NormalizeLabel(label)
 	if err != nil {
 		return 0, err
 	}
-	out, err := r.view(ctx, renewerV1Binding.PackGetRemainingGracePeriod(label))
-	if err != nil {
-		return 0, err
-	}
-	v, err := renewerV1Binding.UnpackGetRemainingGracePeriod(out)
-	return time.Duration(v) * time.Second, err
+	v, err := viewAs(ctx, r.client, r.addr, registrarBinding.PackGetRemainingGracePeriod(label), registrarBinding.UnpackGetRemainingGracePeriod)
+	return seconds(v), err
 }
 
-// GracePeriod returns the renewer's grace period (the v2 grace plus the
-// migration bonus).
-func (r *RenewerV1) GracePeriod(ctx context.Context) (time.Duration, error) {
-	out, err := r.view(ctx, renewerV1Binding.PackGRACEPERIOD())
-	if err != nil {
-		return 0, err
-	}
-	v, err := renewerV1Binding.UnpackGRACEPERIOD(out)
-	return time.Duration(v) * time.Second, err
+// GracePeriod returns the contract's grace period. For ETHRenewerV1 it is
+// the v2 grace period plus the migration bonus.
+func (r *ethRenewer) GracePeriod(ctx context.Context) (time.Duration, error) {
+	v, err := viewAs(ctx, r.client, r.addr, registrarBinding.PackGRACEPERIOD(), registrarBinding.UnpackGRACEPERIOD)
+	return seconds(v), err
 }
 
 // Renew packs renew((label,duration,referrer), token).
-func (r *RenewerV1) Renew(rd RenewData, token common.Address) (chain.Call, error) {
+func (r *ethRenewer) Renew(rd RenewData, token common.Address) (chain.Call, error) {
 	w, err := rd.wire()
 	if err != nil {
 		return chain.Call{}, err
 	}
 	token = r.client.paymentToken(token)
-	data, err := renewerV1Binding.TryPackRenew(ethrenewerv1.RenewData(w), token)
+	data, err := registrarBinding.TryPackRenew(w, token)
 	if err != nil {
 		return chain.Call{}, err
 	}
@@ -152,21 +136,56 @@ func (r *RenewerV1) Renew(rd RenewData, token common.Address) (chain.Call, error
 }
 
 // RenewBatch packs renewBatch(rds, token).
-func (r *RenewerV1) RenewBatch(rds []RenewData, token common.Address) (chain.Call, error) {
-	wires := make([]ethrenewerv1.RenewData, 0, len(rds))
+func (r *ethRenewer) RenewBatch(rds []RenewData, token common.Address) (chain.Call, error) {
+	wires := make([]ethregistrar.RenewData, 0, len(rds))
 	for _, rd := range rds {
 		w, err := rd.wire()
 		if err != nil {
 			return chain.Call{}, err
 		}
-		wires = append(wires, ethrenewerv1.RenewData(w))
+		wires = append(wires, w)
 	}
 	token = r.client.paymentToken(token)
-	data, err := renewerV1Binding.TryPackRenewBatch(wires, token)
+	data, err := registrarBinding.TryPackRenewBatch(wires, token)
 	if err != nil {
 		return chain.Call{}, err
 	}
 	return r.client.paidCall(r.addr, data, token), nil
+}
+
+// ParseRenewed finds every NameRenewed event of this contract in a receipt.
+func (r *ethRenewer) ParseRenewed(receipt *types.Receipt) ([]RenewalResult, error) {
+	var out []RenewalResult
+	for _, log := range receipt.Logs {
+		if log.Address != r.addr {
+			continue
+		}
+		ev, err := registrarBinding.UnpackNameRenewedEvent(log)
+		if chain.IsOtherEvent(err) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("ens: decode NameRenewed event: %w", err)
+		}
+		out = append(out, RenewalResult{
+			TokenID: ev.TokenId, Label: ev.Label, Duration: seconds(ev.Duration),
+			NewExpiry: unixTime(ev.NewExpiry), PaymentToken: ev.PaymentToken, Referrer: ev.Referrer, Amount: ev.Amount,
+		})
+	}
+	if len(out) == 0 {
+		return nil, errors.New("ens: no NameRenewed event in receipt")
+	}
+	return out, nil
+}
+
+// RenewerV1 is ETHRenewerV1: it renews names that are still held in the v1
+// registrar (reserved on v2), keeping the v1 expiry and NameWrapper in sync.
+type RenewerV1 struct {
+	ethRenewer
+}
+
+func newRenewerV1(c *Client, addr common.Address) *RenewerV1 {
+	return &RenewerV1{ethRenewer{client: c, addr: addr}}
 }
 
 // SyncWrapper packs syncWrapper(labels), which refreshes NameWrapper
@@ -185,31 +204,6 @@ func (r *RenewerV1) SyncWrapper(labels []string) (chain.Call, error) {
 		return chain.Call{}, err
 	}
 	return r.call(data), nil
-}
-
-// ParseRenewed finds every NameRenewed event of the renewer in a receipt.
-func (r *RenewerV1) ParseRenewed(receipt *types.Receipt) ([]RenewalResult, error) {
-	var out []RenewalResult
-	for _, log := range receipt.Logs {
-		if log.Address != r.addr {
-			continue
-		}
-		ev, err := renewerV1Binding.UnpackNameRenewedEvent(log)
-		if chain.IsOtherEvent(err) {
-			continue
-		}
-		if err != nil {
-			return nil, fmt.Errorf("ens: decode NameRenewed event: %w", err)
-		}
-		out = append(out, RenewalResult{
-			TokenID: ev.TokenId, Label: ev.Label, Duration: seconds(ev.Duration),
-			NewExpiry: time.Unix(int64(ev.NewExpiry), 0).UTC(), PaymentToken: ev.PaymentToken, Referrer: ev.Referrer, Amount: ev.Amount,
-		})
-	}
-	if len(out) == 0 {
-		return nil, errors.New("ens: no NameRenewed event in receipt")
-	}
-	return out, nil
 }
 
 // Routing.

@@ -122,32 +122,14 @@ type Constants struct {
 // Registrar is the ETHRegistrar: v2 registration and renewal of .eth names,
 // paid in ERC-20.
 type Registrar struct {
-	client *Client
-	addr   common.Address
+	ethRenewer
 
 	constMu sync.Mutex
 	consts  *Constants // nil until read successfully
 }
 
 func newRegistrar(c *Client, addr common.Address) *Registrar {
-	return &Registrar{client: c, addr: addr}
-}
-
-// Address returns the registrar contract address.
-func (r *Registrar) Address() common.Address { return r.addr }
-
-func (r *Registrar) view(ctx context.Context, data []byte) ([]byte, error) {
-	return r.client.view(ctx, r.addr, data)
-}
-
-func (r *Registrar) call(data []byte) chain.Call { return r.client.call(r.addr, data) }
-
-func (r *Registrar) uint64View(ctx context.Context, data []byte, unpack func([]byte) (uint64, error)) (uint64, error) {
-	out, err := r.view(ctx, data)
-	if err != nil {
-		return 0, err
-	}
-	return unpack(out)
+	return &Registrar{ethRenewer: ethRenewer{client: c, addr: addr}}
 }
 
 // Constants reads the registrar parameters and caches them in this
@@ -162,47 +144,33 @@ func (r *Registrar) Constants(ctx context.Context) (Constants, error) {
 	if cached != nil {
 		return *cached, nil
 	}
-	var constErr error
-	var c Constants
-	secs := func(data []byte, unpack func([]byte) (uint64, error)) time.Duration {
-		if constErr != nil {
-			return 0
-		}
-		v, err := r.uint64View(ctx, data, unpack)
-		if err != nil {
-			constErr = err
-		}
-		return time.Duration(v) * time.Second
+	var err error
+	c := Constants{
+		MinCommitmentAge:    seconds(constant(ctx, r, &err, registrarBinding.PackMINCOMMITMENTAGE(), registrarBinding.UnpackMINCOMMITMENTAGE)),
+		MaxCommitmentAge:    seconds(constant(ctx, r, &err, registrarBinding.PackMAXCOMMITMENTAGE(), registrarBinding.UnpackMAXCOMMITMENTAGE)),
+		MinRegisterDuration: seconds(constant(ctx, r, &err, registrarBinding.PackMINREGISTERDURATION(), registrarBinding.UnpackMINREGISTERDURATION)),
+		MinRenewDuration:    seconds(constant(ctx, r, &err, registrarBinding.PackMINRENEWDURATION(), registrarBinding.UnpackMINRENEWDURATION)),
+		GracePeriod:         seconds(constant(ctx, r, &err, registrarBinding.PackGRACEPERIOD(), registrarBinding.UnpackGRACEPERIOD)),
+		Beneficiary:         constant(ctx, r, &err, registrarBinding.PackBENEFICIARY(), registrarBinding.UnpackBENEFICIARY),
+		ETHRegistry:         constant(ctx, r, &err, registrarBinding.PackETHREGISTRY(), registrarBinding.UnpackETHREGISTRY),
 	}
-	c.MinCommitmentAge = secs(registrarBinding.PackMINCOMMITMENTAGE(), registrarBinding.UnpackMINCOMMITMENTAGE)
-	c.MaxCommitmentAge = secs(registrarBinding.PackMAXCOMMITMENTAGE(), registrarBinding.UnpackMAXCOMMITMENTAGE)
-	c.MinRegisterDuration = secs(registrarBinding.PackMINREGISTERDURATION(), registrarBinding.UnpackMINREGISTERDURATION)
-	c.MinRenewDuration = secs(registrarBinding.PackMINRENEWDURATION(), registrarBinding.UnpackMINRENEWDURATION)
-	c.GracePeriod = secs(registrarBinding.PackGRACEPERIOD(), registrarBinding.UnpackGRACEPERIOD)
-	addr := func(data []byte, unpack func([]byte) (common.Address, error)) common.Address {
-		if constErr != nil {
-			return common.Address{}
-		}
-		out, err := r.view(ctx, data)
-		if err != nil {
-			constErr = err
-			return common.Address{}
-		}
-		a, err := unpack(out)
-		if err != nil {
-			constErr = err
-		}
-		return a
-	}
-	c.Beneficiary = addr(registrarBinding.PackBENEFICIARY(), registrarBinding.UnpackBENEFICIARY)
-	c.ETHRegistry = addr(registrarBinding.PackETHREGISTRY(), registrarBinding.UnpackETHREGISTRY)
-	if constErr != nil {
-		return Constants{}, constErr
+	if err != nil {
+		return Constants{}, err
 	}
 	r.constMu.Lock()
 	r.consts = &c
 	r.constMu.Unlock()
 	return c, nil
+}
+
+// constant reads one registrar constant unless an earlier read failed,
+// keeping the first error in *errp.
+func constant[T any](ctx context.Context, r *Registrar, errp *error, data []byte, unpack func([]byte) (T, error)) T {
+	var v T
+	if *errp == nil {
+		v, *errp = viewAs(ctx, r.client, r.addr, data, unpack)
+	}
+	return v
 }
 
 // OracleAddress returns the oracle the registrar currently prices with.
@@ -245,50 +213,11 @@ func (r *Registrar) RegisterPrice(ctx context.Context, label string, duration ti
 		return Price{}, err
 	}
 	token = r.client.paymentToken(token)
-	out, err := r.view(ctx, registrarBinding.PackGetRegisterPrice(label, durationSeconds(duration), token))
-	if err != nil {
-		return Price{}, err
-	}
-	p, err := registrarBinding.UnpackGetRegisterPrice(out)
+	p, err := viewAs(ctx, r.client, r.addr, registrarBinding.PackGetRegisterPrice(label, durationSeconds(duration), token), registrarBinding.UnpackGetRegisterPrice)
 	if err != nil {
 		return Price{}, err
 	}
 	return Price{Token: token, Base: p.Base, Premium: p.Premium}, nil
-}
-
-// RenewPrice quotes a renewal in the given token. Renewals carry no premium.
-func (r *Registrar) RenewPrice(ctx context.Context, label string, duration time.Duration, token common.Address) (*big.Int, error) {
-	label, err := names.NormalizeLabel(label)
-	if err != nil {
-		return nil, err
-	}
-	return viewAs(ctx, r.client, r.addr, registrarBinding.PackGetRenewPrice(label, durationSeconds(duration), r.client.paymentToken(token)), registrarBinding.UnpackGetRenewPrice)
-}
-
-// IsRenewable reports whether this registrar can renew the label: it is
-// registered on v2 or in the post-registration grace period.
-func (r *Registrar) IsRenewable(ctx context.Context, label string) (bool, error) {
-	label, err := names.NormalizeLabel(label)
-	if err != nil {
-		return false, err
-	}
-	return viewAs(ctx, r.client, r.addr, registrarBinding.PackIsRenewable(label), registrarBinding.UnpackIsRenewable)
-}
-
-// RemainingGracePeriod returns how long an expired name stays renewable.
-func (r *Registrar) RemainingGracePeriod(ctx context.Context, label string) (time.Duration, error) {
-	label, err := names.NormalizeLabel(label)
-	if err != nil {
-		return 0, err
-	}
-	v, err := r.uint64View(ctx, registrarBinding.PackGetRemainingGracePeriod(label), registrarBinding.UnpackGetRemainingGracePeriod)
-	return time.Duration(v) * time.Second, err
-}
-
-// GracePeriod returns the registrar grace period.
-func (r *Registrar) GracePeriod(ctx context.Context) (time.Duration, error) {
-	v, err := r.uint64View(ctx, registrarBinding.PackGRACEPERIOD(), registrarBinding.UnpackGRACEPERIOD)
-	return time.Duration(v) * time.Second, err
 }
 
 // MakeCommitmentOnChain asks the registrar for the commitment hash; it is a
@@ -302,21 +231,17 @@ func (r *Registrar) MakeCommitmentOnChain(ctx context.Context, c Commitment) (co
 	if err != nil {
 		return common.Hash{}, err
 	}
-	out, err := r.view(ctx, data)
-	if err != nil {
-		return common.Hash{}, err
-	}
-	h, err := registrarBinding.UnpackMakeCommitment(out)
+	h, err := viewAs(ctx, r.client, r.addr, data, registrarBinding.UnpackMakeCommitment)
 	return common.Hash(h), err
 }
 
 // CommitmentAt returns when a commitment was made, or the zero time.
 func (r *Registrar) CommitmentAt(ctx context.Context, commitment common.Hash) (time.Time, error) {
-	v, err := r.uint64View(ctx, registrarBinding.PackCommitmentAt(commitment), registrarBinding.UnpackCommitmentAt)
+	v, err := viewAs(ctx, r.client, r.addr, registrarBinding.PackCommitmentAt(commitment), registrarBinding.UnpackCommitmentAt)
 	if err != nil || v == 0 {
 		return time.Time{}, err
 	}
-	return time.Unix(int64(v), 0).UTC(), nil
+	return unixTime(v), nil
 }
 
 // CommitmentWindow returns the interval during which register() accepts
@@ -496,63 +421,4 @@ func (r *Registrar) ParseRegistered(receipt *types.Receipt) (*RegistrationResult
 		}, nil
 	}
 	return nil, errors.New("ens: no NameRegistered event in receipt")
-}
-
-// Renewer implementation.
-
-// Renew packs renew((label,duration,referrer), token).
-func (r *Registrar) Renew(rd RenewData, token common.Address) (chain.Call, error) {
-	wire, err := rd.wire()
-	if err != nil {
-		return chain.Call{}, err
-	}
-	token = r.client.paymentToken(token)
-	data, err := registrarBinding.TryPackRenew(ethregistrar.RenewData(wire), token)
-	if err != nil {
-		return chain.Call{}, err
-	}
-	return r.client.paidCall(r.addr, data, token), nil
-}
-
-// RenewBatch packs renewBatch(rds, token).
-func (r *Registrar) RenewBatch(rds []RenewData, token common.Address) (chain.Call, error) {
-	wires := make([]ethregistrar.RenewData, 0, len(rds))
-	for _, rd := range rds {
-		w, err := rd.wire()
-		if err != nil {
-			return chain.Call{}, err
-		}
-		wires = append(wires, ethregistrar.RenewData(w))
-	}
-	token = r.client.paymentToken(token)
-	data, err := registrarBinding.TryPackRenewBatch(wires, token)
-	if err != nil {
-		return chain.Call{}, err
-	}
-	return r.client.paidCall(r.addr, data, token), nil
-}
-
-// ParseRenewed finds every NameRenewed event of the registrar in a receipt.
-func (r *Registrar) ParseRenewed(receipt *types.Receipt) ([]RenewalResult, error) {
-	var out []RenewalResult
-	for _, log := range receipt.Logs {
-		if log.Address != r.addr {
-			continue
-		}
-		ev, err := registrarBinding.UnpackNameRenewedEvent(log)
-		if chain.IsOtherEvent(err) {
-			continue
-		}
-		if err != nil {
-			return nil, fmt.Errorf("ens: decode NameRenewed event: %w", err)
-		}
-		out = append(out, RenewalResult{
-			TokenID: ev.TokenId, Label: ev.Label, Duration: seconds(ev.Duration),
-			NewExpiry: time.Unix(int64(ev.NewExpiry), 0).UTC(), PaymentToken: ev.PaymentToken, Referrer: ev.Referrer, Amount: ev.Amount,
-		})
-	}
-	if len(out) == 0 {
-		return nil, errors.New("ens: no NameRenewed event in receipt")
-	}
-	return out, nil
 }
