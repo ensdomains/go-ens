@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"math/bits"
 
 	"github.com/ensdomains/go-ens/v5/internal/bindings/v2/publicresolver"
 	"github.com/ensdomains/go-ens/v5/internal/chain"
@@ -207,8 +208,12 @@ func (r *PublicResolverV2) SetContenthash(name string, hash []byte) (chain.Call,
 	return r.call(data), nil
 }
 
-// SetABI packs setABI(node, contentType, data).
+// SetABI packs setABI(node, contentType, data). contentType must be a
+// single bit (ABIContentTypeJSON and friends).
 func (r *PublicResolverV2) SetABI(name string, contentType uint64, abiData []byte) (chain.Call, error) {
+	if contentType == 0 || bits.OnesCount64(contentType) != 1 {
+		return chain.Call{}, &InvalidContentTypeError{ContentType: new(big.Int).SetUint64(contentType)}
+	}
 	n, err := node(name)
 	if err != nil {
 		return chain.Call{}, err

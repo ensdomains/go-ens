@@ -121,6 +121,26 @@ func TestEmptySetterScopeIsRefused(t *testing.T) {
 	pr := offlineClient(t).Resolvers().PermissionedResolver(common.HexToAddress("0x01"))
 	_, err := pr.GrantSetterRoles(resolver.SetterScope{}, common.HexToAddress("0x06"))
 	require.Error(t, err)
+	_, err = pr.RevokeScopedRoles(resolver.SetterScope{}, common.HexToAddress("0x06"))
+	require.Error(t, err)
+}
+
+func TestExplainFailedTxWithoutTransaction(t *testing.T) {
+	require.Error(t, offlineClient(t).ExplainFailedTx(context.Background(), nil, &types.Receipt{}))
+}
+
+func TestPublicResolverV2SetABIContentType(t *testing.T) {
+	pr := offlineClient(t).Resolvers().PublicResolverV2()
+	_, err := pr.SetABI("example.eth", 3, []byte("{}"))
+	require.ErrorIs(t, err, resolver.ErrInvalidContentType)
+	_, err = pr.SetABI("example.eth", resolver.ABIContentTypeJSON, []byte("{}"))
+	require.NoError(t, err)
+}
+
+func TestDeployResolverRefusesInitCallValue(t *testing.T) {
+	_, _, err := offlineClient(t).Resolvers().DeployPermissionedResolver(context.Background(), common.HexToAddress("0x06"),
+		resolver.DeployResolverParams{Salt: big.NewInt(1), InitCalls: []ens.Call{{Data: []byte{1}, Value: big.NewInt(1)}}})
+	require.ErrorContains(t, err, "carries value")
 }
 
 // The BaseRegistrar keeps a lapsed name's expiry, and the NameWrapper its
@@ -189,6 +209,8 @@ func TestSubnameV1FallbackOnlyWhereV1Serves(t *testing.T) {
 	parentRegistry := common.HexToAddress("0x00000000000000000000000000000000000000d3")
 	sel := func(sig string) string { return string(crypto.Keccak256([]byte(sig))[:4]) }
 	word := func(a common.Address) []byte { return common.LeftPadBytes(a.Bytes(), 32) }
+	parentNode, err := names.NameHash("example.eth")
+	require.NoError(t, err)
 	registered := func() []byte {
 		out := common32(big.NewInt(2)) // REGISTERED
 		out = append(out, common32(big.NewInt(time.Now().Add(365*24*time.Hour).Unix()))...)
@@ -247,5 +269,31 @@ func TestSubnameV1FallbackOnlyWhereV1Serves(t *testing.T) {
 			return reserved(msg)
 		})
 		require.Equal(t, stale, got)
+	})
+
+	// The wrapper reports no owner for an expired subname its parent gave
+	// up control of.
+	t.Run("expired emancipated wrapped subname", func(t *testing.T) {
+		reserved := reservedNameBackend(&cfg, func() ([]byte, error) { return word(cfg.V1.NameWrapper), nil }, cfg.V1.NameWrapper)
+		answer := func(msg ethereum.CallMsg) ([]byte, error) {
+			switch {
+			case *msg.To == cfg.V2.UniversalHelper:
+				return make([]byte, 32), nil
+			case *msg.To == cfg.V1.NameWrapper && string(msg.Data[:4]) == sel("getData(uint256)") &&
+				!bytes.Equal(msg.Data[4:], parentNode[:]):
+				return make([]byte, 3*32), nil
+			}
+			return reserved(msg)
+		}
+		require.Zero(t, owner(t, answer))
+		c, err := ens.NewClient(context.Background(), &fakeBackend{answer: answer}, ens.WithChainID(ens.ChainIDMainnet))
+		require.NoError(t, err)
+		st, err := c.MigrationStatus(context.Background(), "example.eth")
+		require.NoError(t, err)
+		require.NotZero(t, st.Owner, "the parent is still held")
+		n, err := c.Name(context.Background(), "sub.example.eth")
+		require.NoError(t, err)
+		require.Equal(t, ens.StateAvailable, n.State())
+		require.False(t, n.Wrapped())
 	})
 }

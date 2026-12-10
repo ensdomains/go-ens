@@ -1,6 +1,6 @@
 # ENS v2 as go-ens sees it
 
-This page explains the on-chain model the `v2` package wraps and what it means for callers. The authoritative design is the [ENSv2 design doc](http://go.ens.xyz/ensv2) and the [contracts-v2](https://github.com/ensdomains/contracts-v2) repository.
+This page explains the on-chain model the `registry`, `registrar` and `resolver` packages wrap and what it means for callers. The authoritative design is the [ENSv2 design doc](http://go.ens.xyz/ensv2) and the [contracts-v2](https://github.com/ensdomains/contracts-v2) repository.
 
 ## Registries
 
@@ -14,7 +14,7 @@ Every registry is an ERC-1155 contract (`PermissionedRegistry`) with one token p
 
 **Ids.** A name's canonical id is its labelhash with the low 32 bits cleared. The ERC-1155 token id and the access-control resource are that canonical id plus a version in the low 32 bits. The version changes on unregistration, on re-registration and when roles change: on the mainnet root and `.eth` registries on every role change, on registries deployed after 2026-11-11 only when a role in `registry.RegenerationRoles` changes. Either way, a token id you cached can stop resolving to an owner at any time. Key everything by label and fetch `Registry.TokenID` right before a transfer. `registry.LabelID`, `CanonicalID`, `WithVersion`, `VersionOf` and `SameName` implement the arithmetic.
 
-**Roles.** There is no registrant/controller split. The token owner holds roles, one nybble each in a 256-bit bitmap, and delegates them with `GrantRoles`. Each role has an admin role (shifted left by 128 bits) that only the owner can hold. `registry.Roles` is the set type; the constants mirror `RegistryRolesLib`. The `.eth` registrar grants new owners `registrar.RegistrationRoles` (set resolver, set subregistry, their admins, and the transfer admin), deliberately not `RoleRenew`: `.eth` names renew only through the registrar.
+**Roles.** There is no registrant/controller split. The token owner holds roles, one nybble each in a 256-bit bitmap, and delegates them with `GrantRoles`. Each role has an admin role (shifted left by 128 bits) that only the owner can hold. `registry.Roles` is the set type; the constants mirror `RegistryRolesLib`. The `.eth` registrar grants new owners `registry.RegistrationRoles` (set resolver, set subregistry, their admins, and the transfer admin), deliberately not `RoleRenew`: `.eth` names renew only through the registrar.
 
 **Transfers.** `safeTransferFrom` refuses unless the registry is emancipated (no root role can reach registered names), the sender holds the transfer admin role and nobody else holds a role that reaches the name (`registry.UnemancipatedRoles`). The mainnet root and `.eth` registries predate that relaxation and cannot be replaced, so there any other role holder on the name, even one that can only renew, blocks safe transfers; `unsafeTransfer` still works. `Registry.Transfer` runs those checks first and returns `*TransferUnsafeError` or `*TransferDisallowedError`; `UnsafeTransfer` skips the first and third.
 

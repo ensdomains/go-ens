@@ -180,7 +180,9 @@ func TestSepoliaWritePath(t *testing.T) {
 	hasRoot, err := pr.HasRootRoles(ctx, registry.NewRoles(scope.Role()), delegate)
 	require.NoError(t, err)
 	require.False(t, hasRoot)
-	from.Send(pr.RevokeScopedRoles(scope, delegate))
+	call, err = pr.RevokeScopedRoles(scope, delegate)
+	require.NoError(t, err)
+	from.Send(call)
 	eventually(t, func() bool {
 		has, err := pr.HasRoles(ctx, scope.Resource(), registry.NewRoles(scope.Role()), delegate)
 		return err == nil && !has
