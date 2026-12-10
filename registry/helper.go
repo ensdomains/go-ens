@@ -31,31 +31,25 @@ func newHelper(c *Client, addr common.Address) *UniversalHelper {
 // Address returns the helper contract address.
 func (h *UniversalHelper) Address() common.Address { return h.addr }
 
-func (h *UniversalHelper) dnsView(ctx context.Context, name string, pack func([]byte) []byte) ([]byte, error) {
+// dnsView is viewAs for a helper function that takes the DNS-encoded name.
+func dnsView[T any](ctx context.Context, h *UniversalHelper, name string, pack func([]byte) []byte, unpack func([]byte) (T, error)) (T, error) {
 	dnsName, err := names.DNSEncode(name)
 	if err != nil {
-		return nil, err
+		var zero T
+		return zero, err
 	}
-	return h.client.view(ctx, h.addr, pack(dnsName))
+	return viewAs(ctx, h.client, h.addr, pack(dnsName), unpack)
 }
 
 // ExactOwner returns the owner of exactly this name, or zero.
 func (h *UniversalHelper) ExactOwner(ctx context.Context, name string) (common.Address, error) {
-	out, err := h.dnsView(ctx, name, helperBinding.PackFindExactOwner)
-	if err != nil {
-		return common.Address{}, err
-	}
-	return helperBinding.UnpackFindExactOwner(out)
+	return dnsView(ctx, h, name, helperBinding.PackFindExactOwner, helperBinding.UnpackFindExactOwner)
 }
 
 // NearestOwner returns the owner of the nearest owned ancestor and the DNS
 // offset at which it was found.
 func (h *UniversalHelper) NearestOwner(ctx context.Context, name string) (common.Address, uint64, error) {
-	out, err := h.dnsView(ctx, name, helperBinding.PackFindNearestOwner)
-	if err != nil {
-		return common.Address{}, 0, err
-	}
-	res, err := helperBinding.UnpackFindNearestOwner(out)
+	res, err := dnsView(ctx, h, name, helperBinding.PackFindNearestOwner, helperBinding.UnpackFindNearestOwner)
 	if err != nil {
 		return common.Address{}, 0, err
 	}
@@ -65,31 +59,19 @@ func (h *UniversalHelper) NearestOwner(ctx context.Context, name string) (common
 // ExactRegistry returns the registry that is this name (holds its
 // children), or zero when the name has no subregistry.
 func (h *UniversalHelper) ExactRegistry(ctx context.Context, name string) (common.Address, error) {
-	out, err := h.dnsView(ctx, name, helperBinding.PackFindExactRegistry)
-	if err != nil {
-		return common.Address{}, err
-	}
-	return helperBinding.UnpackFindExactRegistry(out)
+	return dnsView(ctx, h, name, helperBinding.PackFindExactRegistry, helperBinding.UnpackFindExactRegistry)
 }
 
 // ParentRegistry returns the registry that holds this name's label, or zero
 // when the parent is not in the v2 tree.
 func (h *UniversalHelper) ParentRegistry(ctx context.Context, name string) (common.Address, error) {
-	out, err := h.dnsView(ctx, name, helperBinding.PackFindParentRegistry)
-	if err != nil {
-		return common.Address{}, err
-	}
-	return helperBinding.UnpackFindParentRegistry(out)
+	return dnsView(ctx, h, name, helperBinding.PackFindParentRegistry, helperBinding.UnpackFindParentRegistry)
 }
 
 // NearestRegistry returns the deepest registry on the path to the name and
 // the DNS offset it serves.
 func (h *UniversalHelper) NearestRegistry(ctx context.Context, name string) (common.Address, uint64, error) {
-	out, err := h.dnsView(ctx, name, helperBinding.PackFindNearestRegistry)
-	if err != nil {
-		return common.Address{}, 0, err
-	}
-	res, err := helperBinding.UnpackFindNearestRegistry(out)
+	res, err := dnsView(ctx, h, name, helperBinding.PackFindNearestRegistry, helperBinding.UnpackFindNearestRegistry)
 	if err != nil {
 		return common.Address{}, 0, err
 	}
@@ -99,20 +81,12 @@ func (h *UniversalHelper) NearestRegistry(ctx context.Context, name string) (com
 // Registries returns the registry chain of a name from the name itself
 // (index 0, zero if it has no registry) up to the root.
 func (h *UniversalHelper) Registries(ctx context.Context, name string) ([]common.Address, error) {
-	out, err := h.dnsView(ctx, name, helperBinding.PackFindRegistries)
-	if err != nil {
-		return nil, err
-	}
-	return helperBinding.UnpackFindRegistries(out)
+	return dnsView(ctx, h, name, helperBinding.PackFindRegistries, helperBinding.UnpackFindRegistries)
 }
 
 // CanonicalName returns the name a registry canonically represents.
 func (h *UniversalHelper) CanonicalName(ctx context.Context, registry common.Address) (string, error) {
-	out, err := h.client.view(ctx, h.addr, helperBinding.PackFindCanonicalName(registry))
-	if err != nil {
-		return "", err
-	}
-	dnsName, err := helperBinding.UnpackFindCanonicalName(out)
+	dnsName, err := viewAs(ctx, h.client, h.addr, helperBinding.PackFindCanonicalName(registry), helperBinding.UnpackFindCanonicalName)
 	if err != nil {
 		return "", err
 	}
@@ -121,9 +95,5 @@ func (h *UniversalHelper) CanonicalName(ctx context.Context, registry common.Add
 
 // CanonicalRegistry returns the registry reached by canonical parents only.
 func (h *UniversalHelper) CanonicalRegistry(ctx context.Context, name string) (common.Address, error) {
-	out, err := h.dnsView(ctx, name, helperBinding.PackFindCanonicalRegistry)
-	if err != nil {
-		return common.Address{}, err
-	}
-	return helperBinding.UnpackFindCanonicalRegistry(out)
+	return dnsView(ctx, h, name, helperBinding.PackFindCanonicalRegistry, helperBinding.UnpackFindCanonicalRegistry)
 }
