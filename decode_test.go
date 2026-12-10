@@ -34,14 +34,6 @@ type rpcErr struct{ data any }
 func (e *rpcErr) Error() string  { return "execution reverted" }
 func (e *rpcErr) ErrorData() any { return e.data }
 
-func bigFromString(s string) *big.Int {
-	b, ok := new(big.Int).SetString(s, 10)
-	if !ok {
-		panic(s)
-	}
-	return b
-}
-
 // revertOf packs selector(sig) + abi.encode(args) using the ABI types in sig.
 func revertOf(t *testing.T, sig string, args ...any) error {
 	t.Helper()
