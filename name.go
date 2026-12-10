@@ -273,7 +273,7 @@ func (n *Name) loadV1Held(ctx context.Context, v1 *legacy.Client, ms *MigrationS
 		return nil
 	}
 	n.state = StateUnmigrated
-	n.wrapped, n.fuses = ms.Wrapped, legacy.Fuses(ms.Fuses)
+	n.wrapped, n.fuses = ms.Wrapped, ms.Fuses
 	if !ms.Wrapped {
 		// The registrant owns the token; the registry owner controls the
 		// resolver and subnames, and can be someone else.

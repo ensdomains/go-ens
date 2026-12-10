@@ -220,8 +220,8 @@ func (c *Client) fillV1Owner(ctx context.Context, st *MigrationStatus) error {
 		return err
 	}
 	st.Owner = data.Owner
-	st.Fuses = Fuses(data.Fuses)
-	st.Locked = data.Fuses.Has(legacy.FuseCannotUnwrap)
+	st.Fuses = data.Fuses
+	st.Locked = data.Fuses.Has(FuseCannotUnwrap)
 	return nil
 }
 
