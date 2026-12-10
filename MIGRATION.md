@@ -131,6 +131,7 @@ The release candidates split the API by contract generation (`v1`, `v2`). That s
 | zero `Expiry` meaning "never" | `registry.NoExpiry` |
 | `ResolveAddress`, `ReverseResolve` | `Address`, `PrimaryName` |
 | `ChainConfig.V1.LegacyETHRegistrarController`, `BulkRenewal`, `DNSRegistrar`, `DNSSECImpl` | removed: retired contracts |
+| `Registry.ParseTokenRegenerated` returning `[]TokenRegenerated` | returns `([]TokenRegenerated, error)`: a log of the event that does not decode is an error |
 | `MigrationStatus.Fuses` as `uint32` | `ens.Fuses`; test it with `Has(ens.FuseCannotUnwrap)` and the other `Fuse` constants |
 
 # Migrating from v3 to v4
