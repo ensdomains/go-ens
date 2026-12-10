@@ -96,7 +96,7 @@ type MigrationStatus struct {
 	// keeps it in step with Expiry.
 	V1Expiry time.Time
 	Wrapped  bool
-	Fuses    uint32
+	Fuses    Fuses
 	// Locked is true when the wrapped name has CANNOT_UNWRAP burned, which
 	// routes its migration through the LockedMigrationController.
 	Locked bool
@@ -220,7 +220,7 @@ func (c *Client) fillV1Owner(ctx context.Context, st *MigrationStatus) error {
 		return err
 	}
 	st.Owner = data.Owner
-	st.Fuses = uint32(data.Fuses)
+	st.Fuses = Fuses(data.Fuses)
 	st.Locked = data.Fuses.Has(legacy.FuseCannotUnwrap)
 	return nil
 }
