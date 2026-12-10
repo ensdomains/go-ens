@@ -130,6 +130,7 @@ The release candidates split the API by contract generation (`v1`, `v2`). That s
 | `v2.SetterScope{Kind: …}` | `resolver.TextScope`, `AddressScope`, `DataScope`, `ABIScope`, `InterfaceScope` |
 | zero `Expiry` meaning "never" | `registry.NoExpiry` |
 | `ResolveAddress`, `ReverseResolve` | `Address`, `PrimaryName` |
+| `ChainConfig.V1.LegacyETHRegistrarController`, `BulkRenewal`, `DNSRegistrar`, `DNSSECImpl` | removed: retired contracts |
 
 # Migrating from v3 to v4
 

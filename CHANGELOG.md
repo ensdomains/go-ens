@@ -45,6 +45,7 @@ Removed:
 
 - **Packages `v1` and `util`.** The v1 controllers no longer register or renew on mainnet, and the auction registrar, deeds, `DNSRegistrar` and `DNSSECOracle` are retired. What unmigrated names still need (registry, `BaseRegistrar`, NameWrapper, reverse registrars) is internal and reached through `ens.Name` and `Client.SetPrimaryName`.
 - **`contracts/…`:** the generated bindings are internal (`internal/bindings`). pkg.go.dev lists no importer of the v4 binding packages outside this module.
+- The `ChainConfig.V1` addresses of retired contracts nothing in the module calls: `LegacyETHRegistrarController`, `BulkRenewal`, `DNSRegistrar` and `DNSSECImpl`.
 - The v3 naming helpers `NormaliseDomain`, `NormaliseDomainStrict`, `Tld`, `Domain`, `DomainPart`, `DomainLevel` and `UnqualifiedName`, with the `golang.org/x/net/idna` dependency; `UnknownAddress`; `RevertData`; `Client.NearestOwner`; `Client.Format` and `FormatCoin`.
 - `ExecutePlan`, `CreateSubname`, `DeleteSubname`, `WaitFunc`, `DefaultWait`, `EnsureAllowance`, `SetPrimaryNameWithPermissionedResolver`, `WaitRegistered`, `WaitDeployed`, `ETHName`, `ErrImplementationUnknown`, `ErrValueNotAllowed`, `URDecoder`.
 
