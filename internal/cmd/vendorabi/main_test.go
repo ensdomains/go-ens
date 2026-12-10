@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -50,6 +51,33 @@ func TestExistsOnlyTreatsMissingAsAbsent(t *testing.T) {
 	}
 	if _, err := s.exists("net", "Unreadable"); err == nil {
 		t.Fatal("Unreadable: got nil error")
+	}
+}
+
+// An ad-hoc artifact at another address than the document lists is reported
+// as a mismatch, not hidden by the main namespace lacking the artifact.
+func TestCurrentArtifactKeepsAddressMismatch(t *testing.T) {
+	root := t.TempDir()
+	deployments := filepath.Join(root, "deployments")
+	addresses := filepath.Join(root, "docs", "addresses")
+	for _, dir := range []string{filepath.Join(deployments, "net-adhoc"), addresses} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	doc := "| Contract | Address |\n| --- | --- |\n| Listed | [0x0000000000000000000000000000000000000001](x) |\n"
+	if err := os.WriteFile(filepath.Join(addresses, "net.md"), []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	other := `{"address":"0x0000000000000000000000000000000000000002","abi":[]}`
+	if err := os.WriteFile(filepath.Join(deployments, "net-adhoc", "Listed.json"), []byte(other), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := newSource(deployments, "")
+
+	_, err := s.currentArtifact("net", "Listed")
+	if err == nil || errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), "document says") {
+		t.Fatalf("got %v, want the address mismatch", err)
 	}
 }
 

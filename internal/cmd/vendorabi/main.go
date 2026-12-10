@@ -234,7 +234,11 @@ func (s *source) currentArtifact(network, name string) (*artifact, error) {
 	for _, ns := range namespaces(network) {
 		raw, err := s.readDeployment(ns, name)
 		if errors.Is(err, fs.ErrNotExist) {
-			lastErr = err
+			// Keep an address mismatch from an earlier namespace: it says
+			// more than a later namespace lacking the artifact.
+			if lastErr == nil {
+				lastErr = err
+			}
 			continue
 		}
 		if err != nil {
