@@ -10,6 +10,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"math/big"
 
 	"github.com/ensdomains/go-ens/v5/internal/abiutil"
@@ -172,8 +173,11 @@ func (f *Factory) ParseProxyDeployed(receipt *types.Receipt) (*ProxyDeployed, er
 			continue
 		}
 		ev, err := factoryBinding.UnpackProxyDeployedEvent(log)
-		if err != nil {
+		if chain.IsOtherEvent(err) {
 			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("ens: decode ProxyDeployed event: %w", err)
 		}
 		return &ProxyDeployed{Sender: ev.Sender, Proxy: ev.ProxyAddress, Salt: ev.Salt, Implementation: ev.Implementation}, nil
 	}

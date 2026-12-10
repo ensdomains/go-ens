@@ -10,6 +10,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"math/big"
 	"sync"
 	"time"
@@ -482,8 +483,11 @@ func (r *Registrar) ParseRegistered(receipt *types.Receipt) (*RegistrationResult
 			continue
 		}
 		ev, err := registrarBinding.UnpackNameRegisteredEvent(log)
-		if err != nil {
+		if chain.IsOtherEvent(err) {
 			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("ens: decode NameRegistered event: %w", err)
 		}
 		return &RegistrationResult{
 			TokenID: ev.TokenId, Label: ev.Label, Owner: ev.Owner, Subregistry: ev.Subregistry, Resolver: ev.Resolver,
@@ -536,8 +540,11 @@ func (r *Registrar) ParseRenewed(receipt *types.Receipt) ([]RenewalResult, error
 			continue
 		}
 		ev, err := registrarBinding.UnpackNameRenewedEvent(log)
-		if err != nil {
+		if chain.IsOtherEvent(err) {
 			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("ens: decode NameRenewed event: %w", err)
 		}
 		out = append(out, RenewalResult{
 			TokenID: ev.TokenId, Label: ev.Label, Duration: seconds(ev.Duration),

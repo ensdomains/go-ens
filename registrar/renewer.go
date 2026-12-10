@@ -9,6 +9,7 @@ package registrar
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math/big"
 	"time"
 
@@ -194,8 +195,11 @@ func (r *RenewerV1) ParseRenewed(receipt *types.Receipt) ([]RenewalResult, error
 			continue
 		}
 		ev, err := renewerV1Binding.UnpackNameRenewedEvent(log)
-		if err != nil {
+		if chain.IsOtherEvent(err) {
 			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("ens: decode NameRenewed event: %w", err)
 		}
 		out = append(out, RenewalResult{
 			TokenID: ev.TokenId, Label: ev.Label, Duration: seconds(ev.Duration),

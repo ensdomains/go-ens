@@ -572,8 +572,11 @@ func (r *Registry) ParseRegistered(receipt *types.Receipt) (*LabelRegistered, er
 			continue
 		}
 		ev, err := registryBinding.UnpackLabelRegisteredEvent(log)
-		if err != nil {
+		if chain.IsOtherEvent(err) {
 			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("ens: decode LabelRegistered event: %w", err)
 		}
 		return &LabelRegistered{TokenID: ev.TokenId, LabelHash: ev.LabelHash, Label: ev.Label, Owner: ev.Owner, Expiry: expiryTime(ev.Expiry)}, nil
 	}
@@ -586,18 +589,21 @@ type TokenRegenerated struct {
 }
 
 // ParseTokenRegenerated finds every TokenRegenerated event of this registry
-// in a receipt.
-func (r *Registry) ParseTokenRegenerated(receipt *types.Receipt) []TokenRegenerated {
+// in a receipt. A receipt without one gives an empty list.
+func (r *Registry) ParseTokenRegenerated(receipt *types.Receipt) ([]TokenRegenerated, error) {
 	var out []TokenRegenerated
 	for _, log := range receipt.Logs {
 		if log.Address != r.addr {
 			continue
 		}
 		ev, err := registryBinding.UnpackTokenRegeneratedEvent(log)
-		if err != nil {
+		if chain.IsOtherEvent(err) {
 			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("ens: decode TokenRegenerated event: %w", err)
 		}
 		out = append(out, TokenRegenerated{OldTokenID: ev.OldTokenId, NewTokenID: ev.NewTokenId})
 	}
-	return out
+	return out, nil
 }
