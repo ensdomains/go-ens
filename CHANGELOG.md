@@ -45,6 +45,7 @@ Removed:
 
 - **Packages `v1` and `util`.** The v1 controllers no longer register or renew on mainnet, and the auction registrar, deeds, `DNSRegistrar` and `DNSSECOracle` are retired. What unmigrated names still need (registry, `BaseRegistrar`, NameWrapper, reverse registrars) is internal and reached through `ens.Name` and `Client.SetPrimaryName`.
 - **`contracts/…`:** the generated bindings are internal (`internal/bindings`). pkg.go.dev lists no importer of the v4 binding packages outside this module.
+- The `ChainConfig.V1` addresses of retired contracts nothing in the module calls: `LegacyETHRegistrarController`, `BulkRenewal`, `DNSRegistrar` and `DNSSECImpl`.
 - The v3 naming helpers `NormaliseDomain`, `NormaliseDomainStrict`, `Tld`, `Domain`, `DomainPart`, `DomainLevel` and `UnqualifiedName`, with the `golang.org/x/net/idna` dependency; `UnknownAddress`; `RevertData`; `Client.NearestOwner`; `Client.Format` and `FormatCoin`.
 - `ExecutePlan`, `CreateSubname`, `DeleteSubname`, `WaitFunc`, `DefaultWait`, `EnsureAllowance`, `SetPrimaryNameWithPermissionedResolver`, `WaitRegistered`, `WaitDeployed`, `ETHName`, `ErrImplementationUnknown`, `ErrValueNotAllowed`, `URDecoder`.
 
@@ -73,9 +74,10 @@ Fixed:
 - `Registrar.WaitForCommitment` reads the head clock on a client pinned to a block, where it could not finish. `Client.Owner` reads at one block and honours `WithReadYourWrites`. A zlib ABI record over 1 MiB is an error, not a truncated string. `names.EVMCoinType(0)` and a DNS name with bytes after its terminator are errors. An event duration over 292 years is capped instead of wrapping negative.
 - Removed four sentinels nothing returned: `ens.ErrNotENSv2`, `registrar.ErrRegistrationClosed`, `registry.ErrNoSubregistry`, `resolver.ErrResolverFamily`.
 - `Client.Execute` takes the `Send` options: fees apply to every step and `WithNonce` gives the first step's nonce. `Name.CreateSubname` under an unwrapped v1 name is one `setSubnodeRecord` transaction; it was up to three, with the sender owning the subname in between.
-- `NewKeySigner` takes the chain ID as `uint64`, as `Client.ChainID` returns it. `Name.Fuses` reports the fuses of a wrapped name (`ens.Fuses`, `FuseCannotTransfer`, …). `registry.RootResource` is a function, so no caller can change the value. `registrar.Constants` no longer holds the price oracle, which the registrar's owner can replace: read `Registrar.OracleAddress`.
+- `NewKeySigner` takes the chain ID as `uint64`, as `Client.ChainID` returns it. `Name.Fuses` reports the fuses of a wrapped name (`ens.Fuses`, `FuseCannotTransfer`, …), and `MigrationStatus.Fuses` has the same `ens.Fuses` type instead of `uint32`. `registry.RootResource` is a function, so no caller can change the value. `registrar.Constants` no longer holds the price oracle, which the registrar's owner can replace: read `Registrar.OracleAddress`.
 - `Client.Reverse` returns `ErrNotSet` for an address without a primary name, like `PrimaryName`; it returned a result with an empty name. An onion contenthash stored in upper case, as earlier releases wrote it, decodes to the lower-case address.
 - A subname with no v2 registration is read from the v1 registry only while v1 still serves it: not when its parent has a v2 registry, and not under a `.eth` name that v2 holds. The v1 registry keeps records for ever, so such a name was reported with its obsolete v1 owner and its writes went to the obsolete record.
+- The receipt parsers (`Registrar.ParseRegistered`, `ParseRenewed`, `RenewerV1.ParseRenewed`, `Registry.ParseRegistered`, `ParseTokenRegenerated`, `Factory.ParseProxyDeployed`) skip only logs of other events. A log of the event that does not decode is an error; before, it was skipped and reported as a receipt without the event. `Registry.ParseTokenRegenerated` now returns `([]TokenRegenerated, error)`.
 
 Development:
 

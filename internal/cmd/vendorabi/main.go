@@ -25,9 +25,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"math/big"
 	"net/http"
 	"os"
@@ -231,9 +233,16 @@ func (s *source) currentArtifact(network, name string) (*artifact, error) {
 	var lastErr error
 	for _, ns := range namespaces(network) {
 		raw, err := s.readDeployment(ns, name)
-		if err != nil {
-			lastErr = err
+		if errors.Is(err, fs.ErrNotExist) {
+			// Keep an address mismatch from an earlier namespace: it says
+			// more than a later namespace lacking the artifact.
+			if lastErr == nil {
+				lastErr = err
+			}
 			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s/%s: %w", ns, name, err)
 		}
 		var a artifact
 		if err := json.Unmarshal(raw, &a); err != nil {
@@ -299,6 +308,9 @@ func (s *source) fetch(url string) ([]byte, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, fmt.Errorf("GET %s: %w", url, fs.ErrNotExist)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("GET %s: HTTP %d", url, resp.StatusCode)
 	}
@@ -323,7 +335,14 @@ func (s *source) listNetwork(network string) ([]string, error) {
 		names = append(names, n)
 	}
 	for _, extra := range extraArtifacts {
-		if !seen[extra] && s.exists(network, extra) {
+		if seen[extra] {
+			continue
+		}
+		ok, err := s.exists(network, extra)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
 			names = append(names, extra)
 		}
 	}
@@ -331,10 +350,18 @@ func (s *source) listNetwork(network string) ([]string, error) {
 	return names, nil
 }
 
-// exists reports whether an artifact can be read for the network.
-func (s *source) exists(network, name string) bool {
+// exists reports whether the network has an artifact. Only a missing one
+// is false; a failure to read one is an error.
+func (s *source) exists(network, name string) (bool, error) {
 	_, err := s.artifact(network, name, false)
-	return err == nil
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, fs.ErrNotExist):
+		return false, nil
+	default:
+		return false, err
+	}
 }
 
 func run(src *source, out string, withBytecode bool) error {

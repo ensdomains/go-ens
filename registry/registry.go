@@ -74,19 +74,11 @@ func newRegistry(c *Client, addr common.Address) *Registry {
 // Address returns the registry contract address.
 func (r *Registry) Address() common.Address { return r.addr }
 
-func (r *Registry) view(ctx context.Context, data []byte) ([]byte, error) {
-	return r.client.view(ctx, r.addr, data)
-}
-
 func (r *Registry) call(data []byte) chain.Call { return r.client.call(r.addr, data) }
-
-func labelID(label string) (*big.Int, error) {
-	return LabelID(label)
-}
 
 // State returns the registry's record of a label.
 func (r *Registry) State(ctx context.Context, label string) (*State, error) {
-	id, err := labelID(label)
+	id, err := LabelID(label)
 	if err != nil {
 		return nil, err
 	}
@@ -95,13 +87,9 @@ func (r *Registry) State(ctx context.Context, label string) (*State, error) {
 
 // StateByID returns the record of any id (labelhash, token id or resource).
 func (r *Registry) StateByID(ctx context.Context, anyID *big.Int) (*State, error) {
-	out, err := r.view(ctx, registryBinding.PackGetState(anyID))
+	s, err := viewAs(ctx, r.client, r.addr, registryBinding.PackGetState(anyID), registryBinding.UnpackGetState)
 	if err != nil {
 		return nil, err
-	}
-	s, err := registryBinding.UnpackGetState(out)
-	if err != nil {
-		return nil, fmt.Errorf("unpack getState: %w", err)
 	}
 	st := &State{Status: Status(s.Status), LatestOwner: s.LatestOwner, TokenID: s.TokenId, Resource: s.Resource}
 	if s.Expiry != 0 {
@@ -112,7 +100,7 @@ func (r *Registry) StateByID(ctx context.Context, anyID *big.Int) (*State, error
 
 // Owner returns the owner of a label, or the zero address once it expired.
 func (r *Registry) Owner(ctx context.Context, label string) (common.Address, error) {
-	id, err := labelID(label)
+	id, err := LabelID(label)
 	if err != nil {
 		return common.Address{}, err
 	}
@@ -140,7 +128,7 @@ func (r *Registry) Expiry(ctx context.Context, label string) (time.Time, error) 
 // TokenID returns the current ERC-1155 id of a label. Never cache it across
 // role changes.
 func (r *Registry) TokenID(ctx context.Context, label string) (*big.Int, error) {
-	id, err := labelID(label)
+	id, err := LabelID(label)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +137,7 @@ func (r *Registry) TokenID(ctx context.Context, label string) (*big.Int, error) 
 
 // Resource returns the EAC resource id of a label.
 func (r *Registry) Resource(ctx context.Context, label string) (*big.Int, error) {
-	id, err := labelID(label)
+	id, err := LabelID(label)
 	if err != nil {
 		return nil, err
 	}
@@ -218,28 +206,21 @@ func (r *Registry) IsApprovedForAll(ctx context.Context, owner, operator common.
 // Roles returns the roles an account holds on a label (including those
 // inherited from the root resource and from operator approval).
 func (r *Registry) Roles(ctx context.Context, label string, account common.Address) (Roles, error) {
-	id, err := labelID(label)
+	id, err := LabelID(label)
 	if err != nil {
 		return Roles{}, err
 	}
-	out, err := r.view(ctx, registryBinding.PackRoles(id, account))
-	if err != nil {
-		return Roles{}, err
-	}
-	b, err := registryBinding.UnpackRoles(out)
-	if err != nil {
-		return Roles{}, err
-	}
-	return RawRoles(b), nil
+	return r.rolesOf(ctx, id, account)
 }
 
 // RootRoles returns the registry-wide roles an account holds.
 func (r *Registry) RootRoles(ctx context.Context, account common.Address) (Roles, error) {
-	out, err := r.view(ctx, registryBinding.PackRoles(RootResource(), account))
-	if err != nil {
-		return Roles{}, err
-	}
-	b, err := registryBinding.UnpackRoles(out)
+	return r.rolesOf(ctx, RootResource(), account)
+}
+
+// rolesOf returns the roles an account holds on a resource.
+func (r *Registry) rolesOf(ctx context.Context, resource *big.Int, account common.Address) (Roles, error) {
+	b, err := viewAs(ctx, r.client, r.addr, registryBinding.PackRoles(resource, account), registryBinding.UnpackRoles)
 	if err != nil {
 		return Roles{}, err
 	}
@@ -248,7 +229,7 @@ func (r *Registry) RootRoles(ctx context.Context, account common.Address) (Roles
 
 // HasRoles reports whether an account holds every given role on a label.
 func (r *Registry) HasRoles(ctx context.Context, label string, roles Roles, account common.Address) (bool, error) {
-	id, err := labelID(label)
+	id, err := LabelID(label)
 	if err != nil {
 		return false, err
 	}
@@ -262,15 +243,11 @@ func (r *Registry) HasRootRoles(ctx context.Context, roles Roles, account common
 
 // RoleCounts returns how many accounts hold each role on a label.
 func (r *Registry) RoleCounts(ctx context.Context, label string) (RoleCount, error) {
-	id, err := labelID(label)
+	id, err := LabelID(label)
 	if err != nil {
 		return nil, err
 	}
-	out, err := r.view(ctx, registryBinding.PackRoleCount(id))
-	if err != nil {
-		return nil, err
-	}
-	counts, err := registryBinding.UnpackRoleCount(out)
+	counts, err := viewAs(ctx, r.client, r.addr, registryBinding.PackRoleCount(id), registryBinding.UnpackRoleCount)
 	if err != nil {
 		return nil, err
 	}
@@ -280,7 +257,7 @@ func (r *Registry) RoleCounts(ctx context.Context, label string) (RoleCount, err
 // IsOnlyAssignee reports whether account is the only holder of every given
 // role on the label.
 func (r *Registry) IsOnlyAssignee(ctx context.Context, label string, roles Roles, account common.Address) (bool, error) {
-	id, err := labelID(label)
+	id, err := LabelID(label)
 	if err != nil {
 		return false, err
 	}
@@ -372,7 +349,7 @@ func (r *Registry) Register(p RegisterParams) (chain.Call, error) {
 
 // SetResolver packs setResolver(labelhash, resolver).
 func (r *Registry) SetResolver(label string, resolver common.Address) (chain.Call, error) {
-	id, err := labelID(label)
+	id, err := LabelID(label)
 	if err != nil {
 		return chain.Call{}, err
 	}
@@ -381,7 +358,7 @@ func (r *Registry) SetResolver(label string, resolver common.Address) (chain.Cal
 
 // SetSubregistry packs setSubregistry(labelhash, registry).
 func (r *Registry) SetSubregistry(label string, sub common.Address) (chain.Call, error) {
-	id, err := labelID(label)
+	id, err := LabelID(label)
 	if err != nil {
 		return chain.Call{}, err
 	}
@@ -399,7 +376,7 @@ func (r *Registry) SetParent(parent common.Address, label string) (chain.Call, e
 
 // Renew packs renew(labelhash, newExpiry). Expiry is absolute.
 func (r *Registry) Renew(label string, newExpiry time.Time) (chain.Call, error) {
-	id, err := labelID(label)
+	id, err := LabelID(label)
 	if err != nil {
 		return chain.Call{}, err
 	}
@@ -412,7 +389,7 @@ func (r *Registry) Renew(label string, newExpiry time.Time) (chain.Call, error) 
 
 // Unregister packs unregister(labelhash).
 func (r *Registry) Unregister(label string) (chain.Call, error) {
-	id, err := labelID(label)
+	id, err := LabelID(label)
 	if err != nil {
 		return chain.Call{}, err
 	}
@@ -422,7 +399,7 @@ func (r *Registry) Unregister(label string) (chain.Call, error) {
 // GrantRoles packs grantRoles(labelhash, roles, account). Granting
 // regenerates the token id.
 func (r *Registry) GrantRoles(label string, roles Roles, account common.Address) (chain.Call, error) {
-	id, err := labelID(label)
+	id, err := LabelID(label)
 	if err != nil {
 		return chain.Call{}, err
 	}
@@ -431,7 +408,7 @@ func (r *Registry) GrantRoles(label string, roles Roles, account common.Address)
 
 // RevokeRoles packs revokeRoles(labelhash, roles, account).
 func (r *Registry) RevokeRoles(label string, roles Roles, account common.Address) (chain.Call, error) {
-	id, err := labelID(label)
+	id, err := LabelID(label)
 	if err != nil {
 		return chain.Call{}, err
 	}
@@ -572,8 +549,11 @@ func (r *Registry) ParseRegistered(receipt *types.Receipt) (*LabelRegistered, er
 			continue
 		}
 		ev, err := registryBinding.UnpackLabelRegisteredEvent(log)
-		if err != nil {
+		if chain.IsOtherEvent(err) {
 			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("ens: decode LabelRegistered event: %w", err)
 		}
 		return &LabelRegistered{TokenID: ev.TokenId, LabelHash: ev.LabelHash, Label: ev.Label, Owner: ev.Owner, Expiry: expiryTime(ev.Expiry)}, nil
 	}
@@ -586,18 +566,21 @@ type TokenRegenerated struct {
 }
 
 // ParseTokenRegenerated finds every TokenRegenerated event of this registry
-// in a receipt.
-func (r *Registry) ParseTokenRegenerated(receipt *types.Receipt) []TokenRegenerated {
+// in a receipt. A receipt without one gives an empty list.
+func (r *Registry) ParseTokenRegenerated(receipt *types.Receipt) ([]TokenRegenerated, error) {
 	var out []TokenRegenerated
 	for _, log := range receipt.Logs {
 		if log.Address != r.addr {
 			continue
 		}
 		ev, err := registryBinding.UnpackTokenRegeneratedEvent(log)
-		if err != nil {
+		if chain.IsOtherEvent(err) {
 			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("ens: decode TokenRegenerated event: %w", err)
 		}
 		out = append(out, TokenRegenerated{OldTokenID: ev.OldTokenId, NewTokenID: ev.NewTokenId})
 	}
-	return out
+	return out, nil
 }

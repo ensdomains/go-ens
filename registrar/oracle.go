@@ -35,10 +35,6 @@ func newOracle(c *Client, addr common.Address) *Oracle { return &Oracle{client: 
 // Address returns the oracle contract address.
 func (o *Oracle) Address() common.Address { return o.addr }
 
-func (o *Oracle) view(ctx context.Context, data []byte) ([]byte, error) {
-	return o.client.view(ctx, o.addr, data)
-}
-
 // IsValid reports whether the oracle prices the label at all (it rejects
 // labels of fewer than three codepoints on mainnet).
 func (o *Oracle) IsValid(ctx context.Context, label string) (bool, error) {
@@ -57,11 +53,7 @@ func (o *Oracle) IsPaymentToken(ctx context.Context, token common.Address) (bool
 // PaymentTokenRatio returns the numerator and denominator that convert
 // standard units to the token: amount = ceil(value * numer / denom).
 func (o *Oracle) PaymentTokenRatio(ctx context.Context, token common.Address) (*big.Int, *big.Int, error) {
-	out, err := o.view(ctx, oracleBinding.PackGetPaymentTokenRatio(token))
-	if err != nil {
-		return nil, nil, err
-	}
-	r, err := oracleBinding.UnpackGetPaymentTokenRatio(out)
+	r, err := viewAs(ctx, o.client, o.addr, oracleBinding.PackGetPaymentTokenRatio(token), oracleBinding.UnpackGetPaymentTokenRatio)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -84,17 +76,13 @@ type DiscountPoint struct {
 
 // DiscountPoints returns the discount schedule.
 func (o *Oracle) DiscountPoints(ctx context.Context) ([]DiscountPoint, error) {
-	out, err := o.view(ctx, oracleBinding.PackGetDiscountPoints())
-	if err != nil {
-		return nil, err
-	}
-	pts, err := oracleBinding.UnpackGetDiscountPoints(out)
+	pts, err := viewAs(ctx, o.client, o.addr, oracleBinding.PackGetDiscountPoints(), oracleBinding.UnpackGetDiscountPoints)
 	if err != nil {
 		return nil, err
 	}
 	res := make([]DiscountPoint, len(pts))
 	for i, p := range pts {
-		res[i] = DiscountPoint{Duration: time.Duration(p.Duration) * time.Second, Numer: p.Numer}
+		res[i] = DiscountPoint{Duration: seconds(p.Duration), Numer: p.Numer}
 	}
 	return res, nil
 }
@@ -128,29 +116,19 @@ func (o *Oracle) PremiumPriceAfter(ctx context.Context, since time.Duration) (*b
 // PremiumParameters returns the initial premium (standard units), its
 // halving period and the period after which it reaches zero.
 func (o *Oracle) PremiumParameters(ctx context.Context) (*big.Int, time.Duration, time.Duration, error) {
-	out, err := o.view(ctx, oracleBinding.PackPREMIUMPRICEINITIAL())
+	initial, err := viewAs(ctx, o.client, o.addr, oracleBinding.PackPREMIUMPRICEINITIAL(), oracleBinding.UnpackPREMIUMPRICEINITIAL)
 	if err != nil {
 		return nil, 0, 0, err
 	}
-	initial, err := oracleBinding.UnpackPREMIUMPRICEINITIAL(out)
+	h, err := viewAs(ctx, o.client, o.addr, oracleBinding.PackPREMIUMHALVINGPERIOD(), oracleBinding.UnpackPREMIUMHALVINGPERIOD)
 	if err != nil {
 		return nil, 0, 0, err
 	}
-	if out, err = o.view(ctx, oracleBinding.PackPREMIUMHALVINGPERIOD()); err != nil {
-		return nil, 0, 0, err
-	}
-	h, err := oracleBinding.UnpackPREMIUMHALVINGPERIOD(out)
+	p, err := viewAs(ctx, o.client, o.addr, oracleBinding.PackPREMIUMPERIOD(), oracleBinding.UnpackPREMIUMPERIOD)
 	if err != nil {
 		return nil, 0, 0, err
 	}
-	if out, err = o.view(ctx, oracleBinding.PackPREMIUMPERIOD()); err != nil {
-		return nil, 0, 0, err
-	}
-	p, err := oracleBinding.UnpackPREMIUMPERIOD(out)
-	if err != nil {
-		return nil, 0, 0, err
-	}
-	return initial, time.Duration(h) * time.Second, time.Duration(p) * time.Second, nil
+	return initial, seconds(h), seconds(p), nil
 }
 
 // ConvertUnits converts a standard-unit amount to token units.
@@ -164,11 +142,7 @@ func (o *Oracle) Length(ctx context.Context, label string) (uint64, error) {
 	if err != nil {
 		return 0, err
 	}
-	out, err := o.view(ctx, oracleBinding.PackGetLength(label))
-	if err != nil {
-		return 0, err
-	}
-	n, err := oracleBinding.UnpackGetLength(out)
+	n, err := viewAs(ctx, o.client, o.addr, oracleBinding.PackGetLength(label), oracleBinding.UnpackGetLength)
 	if err != nil {
 		return 0, err
 	}

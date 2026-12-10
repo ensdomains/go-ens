@@ -59,8 +59,8 @@ func (f ResolverFamily) String() string {
 
 // ResolverInfo describes the resolver the Universal Resolver uses for a name.
 type ResolverInfo struct {
-	// Resolver is what findResolver returned. After the v2 cutover it may be
-	// a mirror such as ENSV1Resolver for names still held in the v1 registry.
+	// Resolver is what findResolver returned. It may be a mirror such as
+	// ENSV1Resolver for names still held in the v1 registry.
 	Resolver common.Address
 	// Node is the namehash the resolver was found for.
 	Node [32]byte
@@ -120,7 +120,7 @@ func (c *Client) WritableResolver(ctx context.Context, name string) (*ResolverIn
 		// for DNSSEC names not imported on chain), so follow it.
 		out, err := ccipread.Call(ctx, c.conn.Backend, to, cr.PackGetResolver(dnsName), c.CCIPOptions())
 		if err != nil {
-			return nil, fmt.Errorf("unwrapping composite resolver %s: %w", to.Hex(), translateURRevert(err))
+			return nil, fmt.Errorf("unwrapping composite resolver %s: %w", to.Hex(), DecodeRevert(err))
 		}
 		res, err := cr.UnpackGetResolver(out)
 		if err != nil {

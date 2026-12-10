@@ -48,16 +48,18 @@ forbid() {
 	fi
 }
 contracts="${module}/(registry|registrar|resolver)"
-# Layer 0: names and internal/revert import nothing of the module.
+# Layer 0: names, internal/abiutil and internal/revert. names and abiutil
+# import nothing of the module; revert imports only abiutil.
 forbid names "github.com/ethereum/go-ethereum" "names is chain-independent"
 forbid names "${module}/(ccipread|registry|registrar|resolver|internal)|${module}\$" "names is the bottom layer"
+forbid internal/abiutil "${module}/(names|ccipread|registry|registrar|resolver|internal/(revert|chain|bindings|legacy))|${module}\$" "internal/abiutil is the bottom layer"
 forbid internal/revert "${module}/(names|ccipread|registry|registrar|resolver|internal/(chain|bindings|legacy))" "internal/revert is the bottom layer"
 forbid internal/revert "${module}\$" "internal/revert is the bottom layer"
-# Layer 1: internal/chain and ccipread sit on layer 0 only.
+# Layer 1: internal/chain and ccipread sit on layer 0 only, not on each other.
 forbid internal/chain "${module}\$" "internal/chain sits below the root package"
-forbid internal/chain "${contracts}|${module}/internal/(bindings|legacy)" "internal/chain sits below the contract packages"
+forbid internal/chain "${contracts}|${module}/(ccipread|internal/(bindings|legacy))" "internal/chain sits on layer 0 only"
 forbid ccipread "${module}\$" "ccipread sits below the root package"
-forbid ccipread "${contracts}|${module}/internal/(bindings|legacy)" "ccipread sits below the contract packages"
+forbid ccipread "${contracts}|${module}/internal/(chain|bindings|legacy)" "ccipread sits on layer 0 only"
 # Layer 3: the contract packages never import the root package; registry is
 # the base of the three and imports neither of the others.
 for pkg in registry registrar resolver internal/legacy; do
@@ -66,7 +68,15 @@ done
 forbid registry "${module}/(registrar|resolver|internal/legacy)" "registry is the base contract package"
 forbid registrar "${module}/(resolver|internal/legacy)" "registrar depends only on registry"
 forbid resolver "${module}/(registrar|internal/legacy)" "resolver depends only on registry"
-forbid internal/legacy "${contracts}" "internal/legacy is independent of the v2 packages"
+forbid internal/legacy "${contracts}|${module}/internal/bindings/v2" "internal/legacy is independent of the v2 packages"
+for pkg in registry registrar resolver; do
+	forbid "$pkg" "${module}/internal/bindings/v1" "v1 contracts are bound only in internal/legacy"
+done
+# Test fixtures sit above everything: no library package may pull them, or
+# the testing package, into a build.
+for pkg in . names ccipread registry registrar resolver internal/abiutil internal/revert internal/chain internal/legacy; do
+	forbid "$pkg" "${module}/internal/(simchain|livetest|revert/reverttest|cmd)|^testing\$" "test fixtures are not library code"
+done
 echo "checked"
 
 if [ "${AUDIT_STRICT:-1}" = 1 ] && [ "$fail" -ne 0 ]; then

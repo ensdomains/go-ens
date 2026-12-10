@@ -17,21 +17,14 @@ import (
 // and writes of unmigrated names, and for primary-name writes (which stay
 // on the v1 reverse registrars under v2).
 type V1Contracts struct {
-	Registry               common.Address // ENSRegistry
-	BaseRegistrar          common.Address // .eth ERC-721 registrar
-	ETHRegistrarController common.Address // wrapped v1 controller (the one ETHRenewerV1 syncs with); disabled at migration phase 3
-	// LegacyETHRegistrarController is the original v1 controller, with
-	// makeCommitment(string,address,bytes32) and a four-argument register.
-	// The wrapped controller has a different ABI.
-	LegacyETHRegistrarController common.Address
-	NameWrapper                  common.Address
-	PublicResolver               common.Address
-	ReverseRegistrar             common.Address // addr.reverse
-	DefaultReverseRegistrar      common.Address // default.reverse (ENSIP-19)
-	DefaultReverseResolver       common.Address
-	BulkRenewal                  common.Address
-	DNSRegistrar                 common.Address
-	DNSSECImpl                   common.Address
+	Registry                common.Address // ENSRegistry
+	BaseRegistrar           common.Address // .eth ERC-721 registrar
+	ETHRegistrarController  common.Address // wrapped v1 controller (the one ETHRenewerV1 syncs with); disabled at migration phase 3
+	NameWrapper             common.Address
+	PublicResolver          common.Address
+	ReverseRegistrar        common.Address // addr.reverse
+	DefaultReverseRegistrar common.Address // default.reverse (ENSIP-19)
+	DefaultReverseResolver  common.Address
 }
 
 // V2Contracts holds the ENS v2 deployment.

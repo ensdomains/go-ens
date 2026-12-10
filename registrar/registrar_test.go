@@ -75,8 +75,9 @@ func TestCommitmentHashPadding(t *testing.T) {
 	require.Error(t, err)
 }
 
-// TestCommitmentHashVector pins a known vector, computed with the layout
-// above. TestLiveCommitmentMatchesContract checks Commitment.Hash against the
+// TestCommitmentHashVector pins a known vector, computed independently with
+// `cast keccak $(cast abi-encode ...)` over the layout above.
+// TestLiveCommitmentMatchesContract checks Commitment.Hash against the
 // deployed ETHRegistrar.makeCommitment.
 func TestCommitmentHashVector(t *testing.T) {
 	c := registrar.Commitment{
@@ -87,12 +88,10 @@ func TestCommitmentHashVector(t *testing.T) {
 	copy(c.Secret[:], common.FromHex("0x1111111111111111111111111111111111111111111111111111111111111111"))
 	h, err := c.Hash()
 	require.NoError(t, err)
-	require.Len(t, hex.EncodeToString(h[:]), 64)
-	// Deterministic: the same inputs always hash identically.
+	require.Equal(t, "53f885be34eb5944757cee61df37d011a720d1f97c41b967665d70297817e905", hex.EncodeToString(h[:]))
 	h2, err := registrar.MakeCommitment(c)
 	require.NoError(t, err)
 	require.Equal(t, h, h2)
-	// And distinct inputs differ.
 	c.Duration += time.Second
 	h3, err := c.Hash()
 	require.NoError(t, err)

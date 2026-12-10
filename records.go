@@ -10,13 +10,11 @@ import (
 	"bytes"
 	"compress/zlib"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"math/big"
 	"strconv"
 
-	"github.com/ensdomains/go-ens/v5/internal/abiutil"
 	"github.com/ensdomains/go-ens/v5/internal/revert"
 	"github.com/ensdomains/go-ens/v5/names"
 	"github.com/ethereum/go-ethereum/common"
@@ -43,31 +41,18 @@ func inflateJSON(data []byte) (string, error) {
 // signature such as "addr(bytes32)".
 func Selector(sig string) [4]byte { return revert.Selector(sig) }
 
-// multicallSelector is keccak256("multicall(bytes[])")[:4].
-var multicallSelector = revert.Selector("multicall(bytes[])")
-
-var bytesArrayArgs = abiutil.Args("bytes[]")
-
 // PackMulticall wraps several resolver profile calls into a single
 // multicall(bytes[]) payload suitable for Resolve.
 func PackMulticall(calls [][]byte) ([]byte, error) {
-	body, err := bytesArrayArgs.Pack(calls)
-	if err != nil {
-		return nil, err
-	}
-	return append(multicallSelector[:], body...), nil
+	return profiles.TryPackMulticall(calls)
 }
 
 // UnpackMulticall decodes a multicall(bytes[]) result into its per-call
 // return data. Failed items carry their raw revert data (or are empty).
 func UnpackMulticall(data []byte) ([][]byte, error) {
-	values, err := bytesArrayArgs.Unpack(data)
+	out, err := profiles.UnpackMulticall(data)
 	if err != nil {
 		return nil, fmt.Errorf("unpack multicall: %w", err)
-	}
-	out, ok := values[0].([][]byte)
-	if !ok {
-		return nil, errors.New("ens: multicall result has unexpected type")
 	}
 	return out, nil
 }

@@ -22,21 +22,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakeRPCErr is a stand-in for a go-ethereum RPC error with revert data.
-// It implements the rpc.DataError interface that ContractBackend.CallContract
-// surfaces on a contract revert.
-type fakeRPCErr struct {
-	msg  string
-	data any
-}
-
-func (e *fakeRPCErr) Error() string  { return e.msg }
-func (e *fakeRPCErr) ErrorData() any { return e.data }
-
 // revertErr builds an RPC error whose payload is selector(sig) + abi.encode(args).
 func revertErr(t *testing.T, sig string, args ...any) error {
 	t.Helper()
-	return &fakeRPCErr{msg: "execution reverted", data: "0x" + hex.EncodeToString(revertData(t, sig, args...))}
+	return &reverttest.DataError{Data: "0x" + hex.EncodeToString(revertData(t, sig, args...))}
 }
 
 func revertData(t *testing.T, sig string, args ...any) []byte {
@@ -47,7 +36,7 @@ func revertData(t *testing.T, sig string, args ...any) []byte {
 }
 
 func TestTranslateURRevert_ResolverNotFound(t *testing.T) {
-	got := translateURRevert(revertErr(t, "ResolverNotFound(bytes)", []byte{0x07, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 0x03, 'e', 't', 'h', 0x00}))
+	got := DecodeRevert(revertErr(t, "ResolverNotFound(bytes)", []byte{0x07, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 0x03, 'e', 't', 'h', 0x00}))
 	var typed *ResolverNotFoundError
 	require.True(t, errors.As(got, &typed), "got %T: %v", got, got)
 	require.True(t, errors.Is(got, ErrUnregistered))
@@ -56,14 +45,14 @@ func TestTranslateURRevert_ResolverNotFound(t *testing.T) {
 }
 
 func TestTranslateURRevert_EmptyAddress(t *testing.T) {
-	got := translateURRevert(revertErr(t, "EmptyAddress()"))
+	got := DecodeRevert(revertErr(t, "EmptyAddress()"))
 	var typed *EmptyAddressError
 	require.True(t, errors.As(got, &typed))
 	require.True(t, errors.Is(got, ErrNotSet))
 }
 
 func TestTranslateURRevert_UnsupportedProfile(t *testing.T) {
-	got := translateURRevert(revertErr(t, "UnsupportedResolverProfile(bytes4)", [4]byte{0x3b, 0x3b, 0x57, 0xde}))
+	got := DecodeRevert(revertErr(t, "UnsupportedResolverProfile(bytes4)", [4]byte{0x3b, 0x3b, 0x57, 0xde}))
 	var typed *UnsupportedResolverProfileError
 	require.True(t, errors.As(got, &typed))
 	require.Equal(t, [4]byte{0x3b, 0x3b, 0x57, 0xde}, typed.Selector)
@@ -72,7 +61,7 @@ func TestTranslateURRevert_UnsupportedProfile(t *testing.T) {
 
 func TestTranslateURRevert_ResolverNotContract(t *testing.T) {
 	addr := common.HexToAddress("0x000000000000000000000000000000000000dEaD")
-	got := translateURRevert(revertErr(t, "ResolverNotContract(bytes,address)", []byte{0x03, 'e', 't', 'h', 0x00}, addr))
+	got := DecodeRevert(revertErr(t, "ResolverNotContract(bytes,address)", []byte{0x03, 'e', 't', 'h', 0x00}, addr))
 	var typed *ResolverNotContractError
 	require.True(t, errors.As(got, &typed))
 	require.Equal(t, addr, typed.Resolver)
@@ -80,7 +69,7 @@ func TestTranslateURRevert_ResolverNotContract(t *testing.T) {
 
 func TestTranslateURRevert_ResolverErrorWrapsInner(t *testing.T) {
 	inner := revertData(t, "UnsupportedResolverProfile(bytes4)", [4]byte{0xc8, 0x69, 0x02, 0x33})
-	got := translateURRevert(revertErr(t, "ResolverError(bytes)", inner))
+	got := DecodeRevert(revertErr(t, "ResolverError(bytes)", inner))
 	var typed *ResolverRevertError
 	require.True(t, errors.As(got, &typed))
 	require.Equal(t, inner, typed.Data)
@@ -92,7 +81,7 @@ func TestTranslateURRevert_ResolverErrorWrapsInner(t *testing.T) {
 
 func TestTranslateURRevert_ResolutionErrorWrapsInner(t *testing.T) {
 	inner := revertData(t, "LabelIsEmpty()")
-	got := translateURRevert(revertErr(t, "ResolutionError(address,bytes)", common.HexToAddress("0x0a"), inner))
+	got := DecodeRevert(revertErr(t, "ResolutionError(address,bytes)", common.HexToAddress("0x0a"), inner))
 	var typed *RegistryRevertError
 	require.ErrorAs(t, got, &typed)
 	require.Equal(t, common.HexToAddress("0x0a"), typed.Registry)
@@ -100,7 +89,7 @@ func TestTranslateURRevert_ResolutionErrorWrapsInner(t *testing.T) {
 }
 
 func TestTranslateURRevert_HTTPGateway(t *testing.T) {
-	got := translateURRevert(revertErr(t, "HttpError(uint16,string)", uint16(502), "bad gateway"))
+	got := DecodeRevert(revertErr(t, "HttpError(uint16,string)", uint16(502), "bad gateway"))
 	var typed *HTTPGatewayError
 	require.True(t, errors.As(got, &typed))
 	require.Equal(t, uint16(502), typed.Status)
@@ -108,7 +97,7 @@ func TestTranslateURRevert_HTTPGateway(t *testing.T) {
 }
 
 func TestTranslateURRevert_ReverseAddressMismatch(t *testing.T) {
-	got := translateURRevert(revertErr(t, "ReverseAddressMismatch(string,bytes)", "vitalik.eth", []byte{1, 2, 3}))
+	got := DecodeRevert(revertErr(t, "ReverseAddressMismatch(string,bytes)", "vitalik.eth", []byte{1, 2, 3}))
 	var typed *ReverseAddressMismatchError
 	require.True(t, errors.As(got, &typed))
 	require.Equal(t, "vitalik.eth", typed.Name)
@@ -136,7 +125,7 @@ func TestTranslateURRevert_V2Errors(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.sig, func(t *testing.T) {
-			got := translateURRevert(revertErr(t, tc.sig, tc.args...))
+			got := DecodeRevert(revertErr(t, tc.sig, tc.args...))
 			require.NotNil(t, got)
 			target := tc.want
 			require.ErrorAs(t, got, &target)
@@ -148,32 +137,32 @@ func TestTranslateURRevert_V2Errors(t *testing.T) {
 }
 
 func TestTranslateURRevert_StringAndPanic(t *testing.T) {
-	got := translateURRevert(revertErr(t, "Error(string)", "resolver refused"))
+	got := DecodeRevert(revertErr(t, "Error(string)", "resolver refused"))
 	var s *StringRevertError
 	require.True(t, errors.As(got, &s))
 	require.Equal(t, "resolver refused", s.Reason)
 
-	got = translateURRevert(revertErr(t, "Panic(uint256)", big.NewInt(0x11)))
+	got = DecodeRevert(revertErr(t, "Panic(uint256)", big.NewInt(0x11)))
 	var p *PanicError
 	require.True(t, errors.As(got, &p))
 	require.Equal(t, uint64(0x11), p.Code)
 }
 
 func TestTranslateURRevert_UnknownPassThrough(t *testing.T) {
-	rpcErr := &fakeRPCErr{msg: "execution reverted", data: "0xdeadbeef" + hex.EncodeToString(make([]byte, 32))}
-	got := translateURRevert(rpcErr)
+	rpcErr := &reverttest.DataError{Data: "0xdeadbeef" + hex.EncodeToString(make([]byte, 32))}
+	got := DecodeRevert(rpcErr)
 	require.Same(t, rpcErr, got, "unknown selectors must pass through unchanged")
 }
 
 func TestTranslateURRevert_NonRPCError(t *testing.T) {
 	plain := errors.New("dial tcp: connection refused")
-	require.Same(t, plain, translateURRevert(plain))
-	require.NoError(t, translateURRevert(nil))
+	require.Same(t, plain, DecodeRevert(plain))
+	require.NoError(t, DecodeRevert(nil))
 }
 
 func TestTranslateURRevert_AcceptsByteSliceErrorData(t *testing.T) {
 	data := revertData(t, "EmptyAddress()")
-	got := translateURRevert(&fakeRPCErr{msg: "execution reverted", data: data})
+	got := DecodeRevert(&reverttest.DataError{Data: data})
 	var typed *EmptyAddressError
 	require.True(t, errors.As(got, &typed))
 }
@@ -211,10 +200,10 @@ func TestDecodeRevertKnowsEveryUniversalResolverError(t *testing.T) {
 		"NormalizationChangedName(bytes,bytes,address)", "PrimaryNameNotNormalized(string)",
 		"ResolutionError(address,bytes)", "InvalidOffchainLookup()",
 	} {
-		got := DecodeRevert(&fakeRPCErr{msg: "execution reverted", data: "0x" + hex.EncodeToString(zeroRevert(t, sig))})
+		got := DecodeRevert(&reverttest.DataError{Data: "0x" + hex.EncodeToString(zeroRevert(t, sig))})
 		var unknown *revert.UnknownRevertError
 		require.False(t, errors.As(got, &unknown), "%s decoded as unknown", sig)
-		var rpc *fakeRPCErr
+		var rpc *reverttest.DataError
 		require.False(t, errors.As(got, &rpc), "%s was not decoded", sig)
 	}
 }

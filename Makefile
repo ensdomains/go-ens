@@ -10,7 +10,7 @@
 GOLANGCI_VERSION ?= v2.15.0
 GOLANGCI := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VERSION)
 
-.PHONY: all build test test-live test-sepolia test-devnet lint fmt audit generate check-generated tidy
+.PHONY: all build test test-live test-sepolia lint fmt audit generate check-generated tidy
 
 all: build test lint
 

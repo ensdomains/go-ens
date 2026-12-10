@@ -26,28 +26,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// rpcErr is a stand-in for a go-ethereum RPC error carrying revert data, as
-// rpc.DataError surfaces it: a 0x-prefixed hex string from a live node or
-// raw bytes from a wrapped or mocked backend.
-type rpcErr struct{ data any }
-
-func (e *rpcErr) Error() string  { return "execution reverted" }
-func (e *rpcErr) ErrorData() any { return e.data }
-
-func bigFromString(s string) *big.Int {
-	b, ok := new(big.Int).SetString(s, 10)
-	if !ok {
-		panic(s)
-	}
-	return b
-}
-
 // revertOf packs selector(sig) + abi.encode(args) using the ABI types in sig.
 func revertOf(t *testing.T, sig string, args ...any) error {
 	t.Helper()
 	data, err := reverttest.Encode(sig, args...)
 	require.NoError(t, err)
-	return &rpcErr{data: "0x" + hex.EncodeToString(data)}
+	return &reverttest.DataError{Data: "0x" + hex.EncodeToString(data)}
 }
 
 func TestDecodeRevert_RegistrarErrors(t *testing.T) {
@@ -87,7 +71,7 @@ func TestDecodeRevert_UsesGeneratedSelectors(t *testing.T) {
 	body, err := e.Inputs.Pack("foo")
 	require.NoError(t, err)
 	payload := append(append([]byte{}, e.ID.Bytes()[:4]...), body...)
-	got := ens.DecodeRevert(&rpcErr{data: "0x" + hex.EncodeToString(payload)})
+	got := ens.DecodeRevert(&reverttest.DataError{Data: "0x" + hex.EncodeToString(payload)})
 	require.True(t, errors.Is(got, ens.ErrNameNotRenewable), "%v", got)
 
 	pr := permissionedregistry.NewPermissionedRegistry().GetABI()
@@ -122,7 +106,7 @@ func TestDecodeRevert_UsesGeneratedSelectors(t *testing.T) {
 		body, err := e.Inputs.Pack(args...)
 		require.NoError(t, err)
 		payload := append(append([]byte{}, e.ID.Bytes()[:4]...), body...)
-		got := ens.DecodeRevert(&rpcErr{data: "0x" + hex.EncodeToString(payload)})
+		got := ens.DecodeRevert(&reverttest.DataError{Data: "0x" + hex.EncodeToString(payload)})
 		var unknown *ens.UnknownRevertError
 		require.False(t, errors.As(got, &unknown), "registry error %s is not decoded", name)
 	}
@@ -229,10 +213,10 @@ func TestDecodeRevertKnowsEveryV2Error(t *testing.T) {
 		// Universal Resolver errors reach v2 callers through the same path.
 		"ResolverNotFound(bytes)", "ResolutionError(address,bytes)",
 	} {
-		got := ens.DecodeRevert(&rpcErr{data: "0x" + hex.EncodeToString(zeroRevert(t, sig))})
+		got := ens.DecodeRevert(&reverttest.DataError{Data: "0x" + hex.EncodeToString(zeroRevert(t, sig))})
 		var unknown *ens.UnknownRevertError
 		require.False(t, errors.As(got, &unknown), "%s decoded as unknown", sig)
-		var rpc *rpcErr
+		var rpc *reverttest.DataError
 		require.False(t, errors.As(got, &rpc), "%s was not decoded", sig)
 	}
 }

@@ -211,7 +211,7 @@ func addRegistrarErrors(d *revert.Decoder) {
 		})
 	revert.Add(d, ethregistrar.ETHRegistrarDurationTooShortErrorID(), r.UnpackDurationTooShortError,
 		func(e *ethregistrar.ETHRegistrarDurationTooShort) error {
-			return &DurationTooShortError{Duration: time.Duration(e.Duration) * time.Second, Min: time.Duration(e.MinDuration) * time.Second}
+			return &DurationTooShortError{Duration: seconds(e.Duration), Min: seconds(e.MinDuration)}
 		})
 	revert.Add(d, ethregistrar.ETHRegistrarNameNotRenewableErrorID(), r.UnpackNameNotRenewableError,
 		func(e *ethregistrar.ETHRegistrarNameNotRenewable) error {

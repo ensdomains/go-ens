@@ -35,7 +35,7 @@ func (c *Client) CCIPOptions() *ccipread.Options {
 func (c *Client) call(ctx context.Context, input []byte) ([]byte, error) {
 	out, err := ccipread.Call(ctx, c.conn.Backend, c.conn.Config.V2.UniversalResolver, input, c.CCIPOptions())
 	if err != nil {
-		return nil, translateURRevert(err)
+		return nil, DecodeRevert(err)
 	}
 	return out, nil
 }
@@ -44,7 +44,7 @@ func (c *Client) call(ctx context.Context, input []byte) ([]byte, error) {
 func (c *Client) view(ctx context.Context, input []byte) ([]byte, error) {
 	out, err := c.conn.Backend.CallContract(ctx, ethereum.CallMsg{To: &c.conn.Config.V2.UniversalResolver, Data: input}, c.conn.Block)
 	if err != nil {
-		return nil, translateURRevert(err)
+		return nil, DecodeRevert(err)
 	}
 	return out, nil
 }
@@ -53,8 +53,8 @@ func (c *Client) view(ctx context.Context, input []byte) ([]byte, error) {
 // name first and transparently following any OffchainLookup reverts. The
 // returned bytes are the ABI-encoded return value of the downstream resolver
 // call (for addr(bytes32) they decode as address); resolver is the contract
-// the Universal Resolver called, which after the v2 cutover may be a
-// read-only mirror such as ENSV1Resolver rather than a writable resolver.
+// the Universal Resolver called, which may be a read-only mirror such as
+// ENSV1Resolver rather than a writable resolver.
 func (c *Client) Resolve(ctx context.Context, name string, callData []byte) ([]byte, common.Address, error) {
 	dnsName, err := names.DNSEncode(name)
 	if err != nil {

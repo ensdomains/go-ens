@@ -15,6 +15,7 @@ import (
 	"time"
 
 	ens "github.com/ensdomains/go-ens/v5"
+	"github.com/ensdomains/go-ens/v5/internal/revert/reverttest"
 	"github.com/ensdomains/go-ens/v5/internal/simchain"
 	"github.com/ensdomains/go-ens/v5/names"
 	"github.com/ensdomains/go-ens/v5/registrar"
@@ -407,7 +408,8 @@ func TestSimulatedEndToEnd(t *testing.T) {
 	grant, err := ethReg.GrantRoles("example", registry.NewRoles(registry.RoleSetResolver), chain.Bob.Address)
 	require.NoError(t, err)
 	receipt = chain.Send(t, alice, grant)
-	regen := ethReg.ParseTokenRegenerated(receipt)
+	regen, err := ethReg.ParseTokenRegenerated(receipt)
+	require.NoError(t, err)
 	require.Len(t, regen, 1)
 	require.Equal(t, 0, regen[0].OldTokenID.Cmp(tokenBefore))
 	tokenAfter, err := ethReg.TokenID(ctx, "example")
@@ -469,7 +471,7 @@ var getParentSelector = crypto.Keccak256([]byte("getParent()"))[:4]
 func (p parentReverts) CallContract(ctx context.Context, msg ethereum.CallMsg, block *big.Int) ([]byte, error) {
 	if len(msg.Data) >= 4 && bytes.Equal(msg.Data[:4], getParentSelector) {
 		data := append(crypto.Keccak256([]byte("UnexpiredCommitmentExists(bytes32)"))[:4:4], make([]byte, 32)...)
-		return nil, &rpcErr{data: data}
+		return nil, &reverttest.DataError{Data: data}
 	}
 	return p.Client.CallContract(ctx, msg, block)
 }

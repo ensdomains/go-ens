@@ -340,6 +340,3 @@ var allDecoder = func() *revert.Decoder {
 // The payment-token reading of an Error(string) revert is left to
 // registrar.DecodeRevert, which the registrar's own calls use.
 func DecodeRevert(err error) error { return allDecoder.Translate(err) }
-
-// translateURRevert is DecodeRevert under the name the read paths use.
-func translateURRevert(err error) error { return DecodeRevert(err) }

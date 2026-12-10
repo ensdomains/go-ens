@@ -131,9 +131,9 @@ func TestSetterScopeResource(t *testing.T) {
 	require.Equal(t, "b4436dde", hex.EncodeToString(setter[:4]), "setAddress(bytes,uint256,bytes) selector")
 }
 
-// TestRoleIndexOutOfRange checks that an index past 63 has no bit. The
-// shift was computed in uint8, so Role(64) wrapped onto ROLE_REGISTRAR and
-// the admin of an admin role onto its base role.
+// TestRoleIndexOutOfRange checks that an index past 63 has no bit. A shift
+// computed in uint8 would wrap Role(64) onto ROLE_REGISTRAR and the admin of
+// an admin role onto its base role.
 func TestRoleIndexOutOfRange(t *testing.T) {
 	for _, r := range []registry.Role{64, 65, 71, 127, 128, 255} {
 		require.False(t, r.Valid(), "role %d", r)

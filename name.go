@@ -122,7 +122,7 @@ type Name struct {
 	resolver common.Address
 	family   ResolverFamily
 	wrapped  bool
-	fuses    legacy.Fuses
+	fuses    Fuses
 
 	// registry holds the label when the name is registered on v2.
 	registry *registry.Registry
@@ -273,7 +273,7 @@ func (n *Name) loadV1Held(ctx context.Context, v1 *legacy.Client, ms *MigrationS
 		return nil
 	}
 	n.state = StateUnmigrated
-	n.wrapped, n.fuses = ms.Wrapped, legacy.Fuses(ms.Fuses)
+	n.wrapped, n.fuses = ms.Wrapped, ms.Fuses
 	if !ms.Wrapped {
 		// The registrant owns the token; the registry owner controls the
 		// resolver and subnames, and can be someone else.
@@ -400,10 +400,10 @@ func (n *Name) Wrapped() bool { return n.wrapped }
 // Fuses returns the NameWrapper fuses burned on a wrapped name, and zero
 // for any other. A burned fuse makes the wrapper refuse the operation it
 // names with ErrFuseBurned.
-func (n *Name) Fuses() Fuses { return Fuses(n.fuses) }
+func (n *Name) Fuses() Fuses { return n.fuses }
 
 // Locked reports a wrapped name that can no longer be unwrapped.
-func (n *Name) Locked() bool { return n.wrapped && n.fuses.Has(legacy.FuseCannotUnwrap) }
+func (n *Name) Locked() bool { return n.wrapped && n.fuses.Has(FuseCannotUnwrap) }
 
 func (n *Name) unsupported(op string) error {
 	return &UnsupportedInStateError{Op: op, Name: n.name, State: n.state}
@@ -615,23 +615,21 @@ func (c *Client) SetDefaultPrimaryName(name string) (Call, error) {
 	return legacy.New(&c.conn).SetDefaultPrimaryName(normal), nil
 }
 
-// Fuses is the NameWrapper's fuse bitmap of a wrapped v1 name.
-type Fuses uint32
+// Fuses is the NameWrapper's fuse bitmap of a wrapped v1 name. Has reports
+// whether every fuse of its argument is burned.
+type Fuses = legacy.Fuses
 
 // NameWrapper fuses. The first seven can be burned by the name's owner once
 // FuseCannotUnwrap is; the last three are set by the parent or the wrapper.
 const (
-	FuseCannotUnwrap          = Fuses(legacy.FuseCannotUnwrap)
-	FuseCannotBurnFuses       = Fuses(legacy.FuseCannotBurnFuses)
-	FuseCannotTransfer        = Fuses(legacy.FuseCannotTransfer)
-	FuseCannotSetResolver     = Fuses(legacy.FuseCannotSetResolver)
-	FuseCannotSetTTL          = Fuses(legacy.FuseCannotSetTTL)
-	FuseCannotCreateSubdomain = Fuses(legacy.FuseCannotCreateSubdomain)
-	FuseCannotApprove         = Fuses(legacy.FuseCannotApprove)
-	FuseParentCannotControl   = Fuses(legacy.FuseParentCannotControl)
-	FuseIsDotETH              = Fuses(legacy.FuseIsDotETH)
-	FuseCanExtendExpiry       = Fuses(legacy.FuseCanExtendExpiry)
+	FuseCannotUnwrap          = legacy.FuseCannotUnwrap
+	FuseCannotBurnFuses       = legacy.FuseCannotBurnFuses
+	FuseCannotTransfer        = legacy.FuseCannotTransfer
+	FuseCannotSetResolver     = legacy.FuseCannotSetResolver
+	FuseCannotSetTTL          = legacy.FuseCannotSetTTL
+	FuseCannotCreateSubdomain = legacy.FuseCannotCreateSubdomain
+	FuseCannotApprove         = legacy.FuseCannotApprove
+	FuseParentCannotControl   = legacy.FuseParentCannotControl
+	FuseIsDotETH              = legacy.FuseIsDotETH
+	FuseCanExtendExpiry       = legacy.FuseCanExtendExpiry
 )
-
-// Has reports whether every fuse in f is burned.
-func (b Fuses) Has(f Fuses) bool { return b&f == f }

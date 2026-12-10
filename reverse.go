@@ -18,8 +18,8 @@ import (
 type ReverseResult struct {
 	// Name is the primary name.
 	Name string
-	// Resolver is the resolver that answered the forward check. After the
-	// v2 cutover it may be a read-only mirror; do not write to it.
+	// Resolver is the resolver that answered the forward check. It may be a
+	// read-only mirror; do not write to it.
 	Resolver common.Address
 	// ReverseResolver is the resolver of the reverse node.
 	ReverseResolver common.Address

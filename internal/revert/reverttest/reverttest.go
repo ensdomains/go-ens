@@ -16,6 +16,14 @@ import (
 	"github.com/ethereum/go-ethereum/accounts/abi"
 )
 
+// DataError stands in for the go-ethereum RPC error of a reverted call. It
+// implements rpc.DataError, whose ErrorData is a 0x-prefixed hex string from
+// a live node or raw bytes from a wrapped or mocked backend.
+type DataError struct{ Data any }
+
+func (e *DataError) Error() string  { return "execution reverted" }
+func (e *DataError) ErrorData() any { return e.Data }
+
 // Encode returns selector(sig) || abi.encode(args) for a canonical error
 // signature such as "HttpError(uint16,string)". Tuple parameters are not
 // supported.

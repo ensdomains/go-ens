@@ -253,7 +253,8 @@ func TestMainnetNameLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	call, err = reg.GrantRoles(label, registry.NewRoles(registry.RoleSetResolver), delegate)
 	require.NoError(t, err)
-	regen := reg.ParseTokenRegenerated(from.Send(call))
+	regen, err := reg.ParseTokenRegenerated(from.Send(call))
+	require.NoError(t, err)
 	t.Logf("grant: %d TokenRegenerated events", len(regen))
 	eventually(t, func() bool {
 		id, err := reg.TokenID(ctx, label)

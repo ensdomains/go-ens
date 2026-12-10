@@ -47,15 +47,6 @@ func (c *Client) FactoryAt(addr common.Address) *Factory { return newFactory(c, 
 // Helper returns the UniversalHelper.
 func (c *Client) Helper() *UniversalHelper { return newHelper(c, c.conn.Config.V2.UniversalHelper) }
 
-// view runs an eth_call and decodes a revert into a typed error.
-func (c *Client) view(ctx context.Context, to common.Address, data []byte) ([]byte, error) {
-	out, err := c.conn.Call(ctx, to, data)
-	if err != nil {
-		return nil, DecodeRevert(err)
-	}
-	return out, nil
-}
-
 // viewAs runs a view call and decodes its result with unpack, typically a
 // binding's Unpack method.
 func viewAs[T any](ctx context.Context, c *Client, to common.Address, data []byte, unpack func([]byte) (T, error)) (T, error) {
