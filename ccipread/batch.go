@@ -14,9 +14,9 @@ import (
 	"sync"
 
 	"github.com/ensdomains/go-ens/v5/internal/abiutil"
+	"github.com/ensdomains/go-ens/v5/internal/revert"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/crypto"
 )
 
 // LocalBatchGatewayURL is the gateway URL with which a contract asks the
@@ -35,19 +35,14 @@ const maxBatchDepth = 2
 const maxBatchConcurrency = 8
 
 var (
-	batchQuerySelector = selectorOf("query((address,string[],bytes)[])")
+	batchQuerySelector = revert.Selector("query((address,string[],bytes)[])")
 	batchQueryArgs     abi.Arguments
 	batchResultArgs    abi.Arguments
-	httpErrorSelector  = selectorOf("HttpError(uint16,string)")
-	errorSelector      = selectorOf("Error(string)")
+	httpErrorSelector  = revert.Selector("HttpError(uint16,string)")
+	errorSelector      = revert.Selector("Error(string)")
 	httpErrorArgs      abi.Arguments
 	errorArgs          abi.Arguments
 )
-
-// selectorOf returns keccak256(sig)[:4], the 4-byte function or error selector.
-func selectorOf(sig string) [4]byte {
-	return [4]byte(crypto.Keccak256([]byte(sig)))
-}
 
 func init() {
 	reqT, err := abi.NewType("tuple[]", "", []abi.ArgumentMarshaling{

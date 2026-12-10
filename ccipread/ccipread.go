@@ -69,7 +69,7 @@ func noRedirect(_ *http.Request, _ []*http.Request) error {
 
 // offchainLookupSelector is the ERC-3668 OffchainLookup error selector,
 // 0x556f1830.
-var offchainLookupSelector = selectorOf("OffchainLookup(address,string[],bytes,bytes4,bytes)")
+var offchainLookupSelector = revert.Selector("OffchainLookup(address,string[],bytes,bytes4,bytes)")
 
 // offchainLookupArgs is the ABI for the OffchainLookup error parameters,
 // used to decode the revert payload that follows the 4-byte selector.
