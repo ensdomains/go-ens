@@ -120,7 +120,7 @@ func (c *Client) WritableResolver(ctx context.Context, name string) (*ResolverIn
 		// for DNSSEC names not imported on chain), so follow it.
 		out, err := ccipread.Call(ctx, c.conn.Backend, to, cr.PackGetResolver(dnsName), c.CCIPOptions())
 		if err != nil {
-			return nil, fmt.Errorf("unwrapping composite resolver %s: %w", to.Hex(), translateURRevert(err))
+			return nil, fmt.Errorf("unwrapping composite resolver %s: %w", to.Hex(), DecodeRevert(err))
 		}
 		res, err := cr.UnpackGetResolver(out)
 		if err != nil {
