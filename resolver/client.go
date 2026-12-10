@@ -16,6 +16,8 @@ package resolver
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
 	"github.com/ensdomains/go-ens/v5/internal/chain"
 	"github.com/ensdomains/go-ens/v5/registry"
@@ -71,4 +73,20 @@ func viewAs[T any](ctx context.Context, c *Client, to common.Address, data []byt
 // call builds a Call that decodes reverts into this package's typed errors.
 func (c *Client) call(to common.Address, data []byte) chain.Call {
 	return chain.NewCall(to, data, nil, DecodeRevert)
+}
+
+// multicallData returns the calldata of calls for a resolver's multicall,
+// refusing a call that targets another contract or carries value.
+func multicallData(resolver common.Address, calls []chain.Call) ([][]byte, error) {
+	datas := make([][]byte, 0, len(calls))
+	for _, c := range calls {
+		if c.To != resolver {
+			return nil, fmt.Errorf("ens: multicall item targets %s, not resolver %s", c.To.Hex(), resolver.Hex())
+		}
+		if c.Value != nil && c.Value.Sign() != 0 {
+			return nil, errors.New("ens: multicall item carries value")
+		}
+		datas = append(datas, c.Data)
+	}
+	return datas, nil
 }

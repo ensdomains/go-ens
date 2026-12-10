@@ -11,7 +11,6 @@ import (
 	"compress/zlib"
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"math/big"
 	"math/bits"
@@ -44,10 +43,6 @@ func newPermissionedResolver(c *Client, addr common.Address) *PermissionedResolv
 
 // Address returns the resolver contract address.
 func (r *PermissionedResolver) Address() common.Address { return r.addr }
-
-func (r *PermissionedResolver) view(ctx context.Context, data []byte) ([]byte, error) {
-	return r.client.view(ctx, r.addr, data)
-}
 
 func (r *PermissionedResolver) call(data []byte) chain.Call { return r.client.call(r.addr, data) }
 
@@ -247,15 +242,9 @@ func (r *PermissionedResolver) LinkToNode(name string, target [32]byte) (chain.C
 // Multicall packs multicall(bytes[]) from calls that all target this
 // resolver. The resolver reverts the whole batch on the first failure.
 func (r *PermissionedResolver) Multicall(calls []chain.Call) (chain.Call, error) {
-	datas := make([][]byte, 0, len(calls))
-	for _, c := range calls {
-		if c.To != r.addr {
-			return chain.Call{}, fmt.Errorf("ens: multicall item targets %s, not resolver %s", c.To.Hex(), r.addr.Hex())
-		}
-		if c.Value != nil && c.Value.Sign() != 0 {
-			return chain.Call{}, errors.New("ens: multicall item carries value")
-		}
-		datas = append(datas, c.Data)
+	datas, err := multicallData(r.addr, calls)
+	if err != nil {
+		return chain.Call{}, err
 	}
 	data, err := resolverBinding.TryPackMulticall(datas)
 	if err != nil {
@@ -337,11 +326,7 @@ func (r *PermissionedResolver) SetRecords(name string, recs RecordSet) (chain.Ca
 // Roles returns the roles an account holds on a resource (registry.RootResource() or
 // a SetterScope.Resource()).
 func (r *PermissionedResolver) Roles(ctx context.Context, resource *big.Int, account common.Address) (registry.Roles, error) {
-	out, err := r.view(ctx, resolverBinding.PackRoles(resource, account))
-	if err != nil {
-		return registry.Roles{}, err
-	}
-	b, err := resolverBinding.UnpackRoles(out)
+	b, err := viewAs(ctx, r.client, r.addr, resolverBinding.PackRoles(resource, account), resolverBinding.UnpackRoles)
 	if err != nil {
 		return registry.Roles{}, err
 	}

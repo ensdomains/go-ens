@@ -8,8 +8,6 @@ package resolver
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"math/big"
 	"math/bits"
 
@@ -37,10 +35,6 @@ func newPublicResolverV2(c *Client, addr common.Address) *PublicResolverV2 {
 
 // Address returns the resolver contract address.
 func (r *PublicResolverV2) Address() common.Address { return r.addr }
-
-func (r *PublicResolverV2) view(ctx context.Context, data []byte) ([]byte, error) {
-	return r.client.view(ctx, r.addr, data)
-}
 
 func (r *PublicResolverV2) call(data []byte) chain.Call { return r.client.call(r.addr, data) }
 
@@ -129,11 +123,7 @@ func (r *PublicResolverV2) Pubkey(ctx context.Context, name string) ([32]byte, [
 	if err != nil {
 		return x, y, err
 	}
-	out, err := r.view(ctx, publicResolverBinding.PackPubkey(n))
-	if err != nil {
-		return x, y, err
-	}
-	pk, err := publicResolverBinding.UnpackPubkey(out)
+	pk, err := viewAs(ctx, r.client, r.addr, publicResolverBinding.PackPubkey(n), publicResolverBinding.UnpackPubkey)
 	if err != nil {
 		return x, y, err
 	}
@@ -291,15 +281,9 @@ func (r *PublicResolverV2) Multicall(name string, calls []chain.Call) (chain.Cal
 	if err != nil {
 		return chain.Call{}, err
 	}
-	datas := make([][]byte, 0, len(calls))
-	for _, c := range calls {
-		if c.To != r.addr {
-			return chain.Call{}, fmt.Errorf("ens: multicall item targets %s, not resolver %s", c.To.Hex(), r.addr.Hex())
-		}
-		if c.Value != nil && c.Value.Sign() != 0 {
-			return chain.Call{}, errors.New("ens: multicall item carries value")
-		}
-		datas = append(datas, c.Data)
+	datas, err := multicallData(r.addr, calls)
+	if err != nil {
+		return chain.Call{}, err
 	}
 	data, err := publicResolverBinding.TryPackMulticallWithNodeCheck(n, datas)
 	if err != nil {
