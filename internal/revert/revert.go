@@ -19,6 +19,7 @@ import (
 	"github.com/ensdomains/go-ens/v5/internal/abiutil"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/ethereum/go-ethereum/rpc"
 )
 
 // Data extracts the raw revert payload from an error returned by
@@ -29,8 +30,7 @@ func Data(err error) ([]byte, bool) {
 	if err == nil {
 		return nil, false
 	}
-	type dataError interface{ ErrorData() any } // audit:any go-ethereum rpc.DataError
-	var de dataError
+	var de rpc.DataError
 	if !errors.As(err, &de) {
 		return nil, false
 	}
