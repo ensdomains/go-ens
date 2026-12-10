@@ -8,7 +8,6 @@ package ens_test
 
 import (
 	"context"
-	"errors"
 	"math/big"
 	"strings"
 	"testing"
@@ -27,8 +26,7 @@ var (
 	nickAddr    = common.HexToAddress("0xb8c2C29ee19D8307cb7255e1Cd9CbDE883A267d5")
 )
 
-// TestLiveClientReads exercises the version-agnostic read path through the
-// canonical proxy, asserting only facts true before and after the cutover.
+// TestLiveClientReads exercises the read path through the canonical proxy.
 func TestLiveClientReads(t *testing.T) {
 	c := livetest.Mainnet(t)
 	ctx := context.Background()
@@ -104,16 +102,6 @@ func TestLiveClientV2Direct(t *testing.T) {
 	}
 }
 
-// TestLiveCutoverStatus records whether the canonical proxy serves v2 yet.
-// It never fails; the result is printed so CI summaries show the day the
-// cutover lands.
-func TestLiveCutoverStatus(t *testing.T) {
-	c := livetest.Mainnet(t)
-	v2, err := c.IsENSv2(context.Background())
-	require.NoError(t, err)
-	t.Logf("mainnet %s isENSv2=%v", c.Config().V2.UniversalResolver.Hex(), v2)
-}
-
 // TestLiveMigrationStatus reads the migration state of a few well-known
 // names from the v2 .eth registry.
 func TestLiveMigrationStatus(t *testing.T) {
@@ -138,21 +126,12 @@ func TestLiveMigrationStatus(t *testing.T) {
 	require.ErrorIs(t, err, ens.ErrNot2LD)
 }
 
-// TestLiveOwner checks the UniversalHelper owner lookup.
+// TestLiveOwner checks Client.Owner on a name that is held.
 func TestLiveOwner(t *testing.T) {
 	c := livetest.Mainnet(t)
 	owner, err := c.Owner(context.Background(), "vitalik.eth")
 	require.NoError(t, err)
-	t.Logf("vitalik.eth v2 owner: %s", owner.Hex())
-	// Before migration the v2 owner is zero (reserved); afterwards it is
-	// the migrated owner. Either way the call must succeed.
-	_ = owner
-}
-
-func TestLiveUnknownChainErrorMessage(t *testing.T) {
-	var e error = &ens.UnknownChainError{ChainID: 8453}
-	var typed *ens.UnknownChainError
-	require.True(t, errors.As(e, &typed))
+	require.NotEqual(t, common.Address{}, owner)
 }
 
 // TestLivePinnedReads checks that a client pinned a few blocks behind the

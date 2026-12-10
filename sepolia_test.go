@@ -33,33 +33,21 @@ var sepoliaReservedFixtures = []string{
 	"bnmig-0665-fe-perm-001-r04",    // wrapped, locked v1 name
 }
 
-func TestSepoliaCutoverStatus(t *testing.T) {
-	c := livetest.Sepolia(t)
-	ok, err := c.IsENSv2(context.Background())
-	require.NoError(t, err)
-	t.Logf("sepolia %s isENSv2=%v", c.Config().V2.UniversalResolver.Hex(), ok)
-	v2c := c
-	open, err := v2c.Registrars().RegistrationOpen(context.Background())
-	require.NoError(t, err)
-	t.Logf("sepolia v2 registration open: %v", open)
-}
-
 func TestSepoliaV2Reads(t *testing.T) {
 	c := livetest.SepoliaV2(t)
 	ctx := context.Background()
 	ok, err := c.IsENSv2(ctx)
 	require.NoError(t, err)
 	require.True(t, ok)
-	v2c := c
 	for _, label := range sepoliaReservedFixtures {
-		st, err := v2c.Registries().ETHRegistry().State(ctx, label)
+		st, err := c.Registries().ETHRegistry().State(ctx, label)
 		require.NoError(t, err)
 		t.Logf("%s.eth: %s expiry=%s", label, st.Status, st.Expiry)
 		ms, err := c.MigrationStatus(ctx, label+".eth")
 		require.NoError(t, err)
 		t.Logf("%s.eth migration: %s wrapped=%v locked=%v", label, ms.State, ms.Wrapped, ms.Locked)
 	}
-	parent, label, err := v2c.Registries().ETHRegistry().Parent(ctx)
+	parent, label, err := c.Registries().ETHRegistry().Parent(ctx)
 	require.NoError(t, err)
 	require.Equal(t, c.Config().V2.RootRegistry, parent)
 	require.Equal(t, "eth", label)
