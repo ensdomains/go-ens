@@ -17,9 +17,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// chainIDBackend embeds a nil ContractBackend and overrides ChainID, so the
-// constructor's type-assertion fires but no method outside ChainID can be
-// called (which is fine because the guardrail returns before any other call).
+// chainIDBackend embeds a nil Backend and answers only ChainID, the one call
+// NewClient makes.
 type chainIDBackend struct {
 	ens.Backend
 	chainID *big.Int
@@ -60,9 +59,8 @@ func TestNewClientWithConfig_AcceptsAnyChain(t *testing.T) {
 	require.Equal(t, custom, c.Config().V2.UniversalResolver)
 }
 
-// slowChainIDBackend blocks on ctx until released, then returns its chain ID.
-// Used to assert that NewUniversalResolverContext propagates ctx cancellation
-// into the chain-ID probe instead of relying on context.Background().
+// slowChainIDBackend answers ChainID once released, or fails when ctx is
+// done.
 type slowChainIDBackend struct {
 	ens.Backend
 	chainID *big.Int
@@ -78,10 +76,8 @@ func (b *slowChainIDBackend) ChainID(ctx context.Context) (*big.Int, error) {
 	}
 }
 
-// TestNewClient_PropagatesCancellation asserts that a
-// cancelled ctx surfaces as ctx.Err() from the constructor's chain-ID probe,
-// rather than the probe running to completion on an uncancellable background
-// context.
+// TestNewClient_PropagatesCancellation checks that a cancelled ctx stops the
+// chain-ID probe and is returned as ctx.Err().
 func TestNewClient_PropagatesCancellation(t *testing.T) {
 	backend := &slowChainIDBackend{
 		chainID: big.NewInt(1),
@@ -95,8 +91,7 @@ func TestNewClient_PropagatesCancellation(t *testing.T) {
 		"a cancelled ctx must surface as context.Canceled from the chain-ID probe")
 }
 
-// TestNewClient_HonoursDeadline mirrors the cancellation
-// test but with a context deadline that expires during the probe.
+// TestNewClient_HonoursDeadline is the same check for an expired deadline.
 func TestNewClient_HonoursDeadline(t *testing.T) {
 	backend := &slowChainIDBackend{
 		chainID: big.NewInt(1),
@@ -118,8 +113,8 @@ func TestUniversalResolverIntegrationName(t *testing.T) {
 	// ur.integration-tests.eth answers 0x2222… when the caller is the legacy
 	// v1 UniversalResolver and 0x1111… otherwise (its wildcard check is keyed
 	// on the caller address), so through the canonical proxy either sentinel
-	// is acceptable; what matters is that the name resolves at all, which the
-	// registry-walking v3 path could not do.
+	// is acceptable; what matters is that the name resolves at all, which
+	// registry walking cannot do.
 	const name = "ur.integration-tests.eth"
 	client := mainnetClient(t)
 

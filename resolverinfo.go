@@ -59,8 +59,8 @@ func (f ResolverFamily) String() string {
 
 // ResolverInfo describes the resolver the Universal Resolver uses for a name.
 type ResolverInfo struct {
-	// Resolver is what findResolver returned. After the v2 cutover it may be
-	// a mirror such as ENSV1Resolver for names still held in the v1 registry.
+	// Resolver is what findResolver returned. It may be a mirror such as
+	// ENSV1Resolver for names still held in the v1 registry.
 	Resolver common.Address
 	// Node is the namehash the resolver was found for.
 	Node [32]byte

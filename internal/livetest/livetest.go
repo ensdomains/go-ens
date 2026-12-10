@@ -105,7 +105,7 @@ func RequireENSv2(t *testing.T, c *ens.Client) {
 	ok, err := c.IsENSv2(context.Background())
 	require.NoError(t, err)
 	if !ok {
-		t.Skipf("universal resolver at %s is not ENSv2 yet (cutover pending)", c.Config().V2.UniversalResolver.Hex())
+		t.Skipf("universal resolver at %s is not UniversalResolverV2", c.Config().V2.UniversalResolver.Hex())
 	}
 }
 

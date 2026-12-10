@@ -53,8 +53,8 @@ func (c *Client) view(ctx context.Context, input []byte) ([]byte, error) {
 // name first and transparently following any OffchainLookup reverts. The
 // returned bytes are the ABI-encoded return value of the downstream resolver
 // call (for addr(bytes32) they decode as address); resolver is the contract
-// the Universal Resolver called, which after the v2 cutover may be a
-// read-only mirror such as ENSV1Resolver rather than a writable resolver.
+// the Universal Resolver called, which may be a read-only mirror such as
+// ENSV1Resolver rather than a writable resolver.
 func (c *Client) Resolve(ctx context.Context, name string, callData []byte) ([]byte, common.Address, error) {
 	dnsName, err := names.DNSEncode(name)
 	if err != nil {

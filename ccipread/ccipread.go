@@ -36,11 +36,9 @@ import (
 // Four matches the limit used by ENS-aware libraries (viem, ethers).
 const MaxRedirects = 4
 
-// MaxGatewayBodyBytes caps the gateway response body that will be read into
-// memory. CCIP-Read responses are small JSON envelopes (a 0x-prefixed hex
-// payload), so anything beyond a few hundred kilobytes is either pathological
-// or hostile. Cap conservatively at 16 MiB to keep a misbehaving gateway from
-// exhausting the caller's heap.
+// MaxGatewayBodyBytes caps the gateway response body read into memory, so a
+// hostile gateway cannot exhaust the caller's heap. CCIP-Read responses are
+// small JSON envelopes.
 const MaxGatewayBodyBytes = 16 * 1024 * 1024
 
 // GatewayHTTPError is returned when a CCIP-Read gateway responds with a
@@ -131,7 +129,7 @@ func Call(ctx context.Context, backend Caller, to common.Address, data []byte, o
 		httpClient = http.DefaultClient
 	}
 	if httpClient.CheckRedirect == nil {
-		// Defensive copy so we don't mutate the caller's shared client.
+		// Copy so the caller's client is not mutated.
 		cp := *httpClient
 		cp.CheckRedirect = noRedirect
 		httpClient = &cp
@@ -162,8 +160,7 @@ func Call(ctx context.Context, backend Caller, to common.Address, data []byte, o
 			return nil, err
 		}
 		callData = nextData
-		// target stays the same: the callback lives on `sender`, which we just
-		// validated equals the previous target.
+		// The callback lives on sender, which equals target.
 	}
 	return nil, fmt.Errorf("ccipread: exceeded %d OffchainLookup redirects", maxHops)
 }
@@ -280,11 +277,9 @@ func queryGatewaysDepth(ctx context.Context, client *http.Client, urls []string,
 }
 
 func queryGateway(ctx context.Context, client *http.Client, url, sender, data string) ([]byte, int, error) {
-	// Reject obviously hostile gateway URLs before we even build a request.
-	// Gateway URLs come from a smart contract (untrusted input), so a malicious
-	// resolver could return file://, gopher://, etc. By default Go's net/http
-	// transport rejects unknown schemes, but a caller-supplied custom transport
-	// might support them; this is defense-in-depth.
+	// Gateway URLs come from the contract and are untrusted. net/http rejects
+	// schemes such as file:// by default, but a caller's custom transport
+	// might not.
 	parsedURL, perr := neturl.Parse(url)
 	if perr != nil {
 		return nil, 0, fmt.Errorf("ccipread: gateway %q: invalid URL: %w", url, perr)
@@ -320,10 +315,8 @@ func queryGateway(ctx context.Context, client *http.Client, url, sender, data st
 		return nil, 0, err
 	}
 	if client.Timeout == 0 {
-		// Best-effort timeout when the caller didn't supply one. Without this
-		// a wedged gateway would block resolution indefinitely. Use the smaller
-		// of the caller's remaining deadline (if any) and 30s so a tight
-		// per-request deadline isn't extended.
+		// Without a client timeout a wedged gateway would block resolution
+		// for ever. Never extend a shorter caller deadline.
 		timeout := 30 * time.Second
 		if deadline, ok := ctx.Deadline(); ok {
 			if remaining := time.Until(deadline); remaining < timeout {
