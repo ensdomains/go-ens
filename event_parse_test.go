@@ -52,18 +52,30 @@ func TestParseEventsSurfaceDecodeErrors(t *testing.T) {
 		topic common.Hash
 		parse func(*types.Receipt) error
 	}{
-		{"Registrar.ParseRegistered", ethRegistrar.Address(), eventID(t, &ethregistrar.ETHRegistrarMetaData, "NameRegistered"),
-			func(r *types.Receipt) error { _, err := ethRegistrar.ParseRegistered(r); return err }},
-		{"Registrar.ParseRenewed", ethRegistrar.Address(), eventID(t, &ethregistrar.ETHRegistrarMetaData, "NameRenewed"),
-			func(r *types.Receipt) error { _, err := ethRegistrar.ParseRenewed(r); return err }},
-		{"RenewerV1.ParseRenewed", renewer.Address(), eventID(t, &ethrenewerv1.ETHRenewerV1MetaData, "NameRenewed"),
-			func(r *types.Receipt) error { _, err := renewer.ParseRenewed(r); return err }},
-		{"Registry.ParseRegistered", ethRegistry.Address(), eventID(t, &permissionedregistry.PermissionedRegistryMetaData, "LabelRegistered"),
-			func(r *types.Receipt) error { _, err := ethRegistry.ParseRegistered(r); return err }},
-		{"Registry.ParseTokenRegenerated", ethRegistry.Address(), eventID(t, &permissionedregistry.PermissionedRegistryMetaData, "TokenRegenerated"),
-			func(r *types.Receipt) error { _, err := ethRegistry.ParseTokenRegenerated(r); return err }},
-		{"Factory.ParseProxyDeployed", factory.Address(), eventID(t, &verifiablefactory.VerifiableFactoryMetaData, "ProxyDeployed"),
-			func(r *types.Receipt) error { _, err := factory.ParseProxyDeployed(r); return err }},
+		{
+			"Registrar.ParseRegistered", ethRegistrar.Address(), eventID(t, &ethregistrar.ETHRegistrarMetaData, "NameRegistered"),
+			func(r *types.Receipt) error { _, err := ethRegistrar.ParseRegistered(r); return err },
+		},
+		{
+			"Registrar.ParseRenewed", ethRegistrar.Address(), eventID(t, &ethregistrar.ETHRegistrarMetaData, "NameRenewed"),
+			func(r *types.Receipt) error { _, err := ethRegistrar.ParseRenewed(r); return err },
+		},
+		{
+			"RenewerV1.ParseRenewed", renewer.Address(), eventID(t, &ethrenewerv1.ETHRenewerV1MetaData, "NameRenewed"),
+			func(r *types.Receipt) error { _, err := renewer.ParseRenewed(r); return err },
+		},
+		{
+			"Registry.ParseRegistered", ethRegistry.Address(), eventID(t, &permissionedregistry.PermissionedRegistryMetaData, "LabelRegistered"),
+			func(r *types.Receipt) error { _, err := ethRegistry.ParseRegistered(r); return err },
+		},
+		{
+			"Registry.ParseTokenRegenerated", ethRegistry.Address(), eventID(t, &permissionedregistry.PermissionedRegistryMetaData, "TokenRegenerated"),
+			func(r *types.Receipt) error { _, err := ethRegistry.ParseTokenRegenerated(r); return err },
+		},
+		{
+			"Factory.ParseProxyDeployed", factory.Address(), eventID(t, &verifiablefactory.VerifiableFactoryMetaData, "ProxyDeployed"),
+			func(r *types.Receipt) error { _, err := factory.ParseProxyDeployed(r); return err },
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
