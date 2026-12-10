@@ -270,9 +270,6 @@ func queryGatewaysDepth(ctx context.Context, client *http.Client, urls []string,
 		}
 		lastErr = err
 	}
-	if lastErr == nil {
-		lastErr = errors.New("ccipread: no gateway URL succeeded")
-	}
 	return nil, lastErr
 }
 

@@ -95,7 +95,7 @@ func localBatch(ctx context.Context, client *http.Client, data []byte, depth int
 		return nil, errors.New("ccipread: local batch gateway: call data is not query((address,string[],bytes)[])")
 	}
 	values, err := batchQueryArgs.Unpack(data[4:])
-	if err != nil || len(values) != 1 {
+	if err != nil {
 		return nil, fmt.Errorf("ccipread: local batch gateway: decode query: %w", err)
 	}
 	reqs, ok := abi.ConvertType(values[0], new([]batchRequest)).(*[]batchRequest)
