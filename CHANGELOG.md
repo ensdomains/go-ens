@@ -7,15 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 This is the continuation of [`wealdtech/go-ens`](https://github.com/wealdtech/go-ens). The last v3 release in this repository is [v3.6.0](https://github.com/ensdomains/go-ens/releases/tag/v3.6.0) (`github.com/wealdtech/go-ens/v3`). v4 lives at `github.com/ensdomains/go-ens/v4`, v5 at `github.com/ensdomains/go-ens/v5`. Step-by-step upgrades are in [MIGRATION.md](MIGRATION.md).
 
-## [5.0.0] - Unreleased
+## [5.0.0] - 2026-12-25
 
-ENS v2 support. The library now speaks the hierarchical v2 registries, the ERC-20 priced `ETHRegistrar`, `PermissionedResolver` and `UniversalResolverV2`, while keeping the v1 surface for names that have not migrated. See [docs/ensv2.md](docs/ensv2.md) for the model and [MIGRATION.md](MIGRATION.md) for the upgrade.
+ENS v2 support, and a new API organised around names instead of contracts. You ask for a name, and the library works out whether v1 or v2 holds it.
 
-This is a breaking major version relative to [v4.0.0](https://github.com/ensdomains/go-ens/releases/tag/v4.0.0).
+This is a breaking major version relative to [v4.0.0](https://github.com/ensdomains/go-ens/releases/tag/v4.0.0). [MIGRATION.md](MIGRATION.md) maps every v4 symbol to its replacement, and [docs/ensv2.md](docs/ensv2.md) explains the v2 model. The library code is the same as in v5.0.0-rc.5; the detailed history is in the release candidate sections below.
 
-### Changes since v5.0.0-rc.4
+### Added
 
-**The library is restructured around names instead of contract generations, and this release candidate is not source-compatible with rc.4.** The `v1` and `v2` packages are gone. [MIGRATION.md](MIGRATION.md#from-v500-rc4) maps the rc.4 API to the new one. The sections below this one describe the release candidates and use their package names.
+- `ens.Client`: one client per chain, built with `NewClient`. It has every read: addresses, text records, contenthash, primary names, ABI, and `Records` to fetch many in one round trip. `Client.At(block)` reads everything at one block.
+- `ens.Name`: a snapshot of a name with its state, owner, manager, expiry and resolver. Its writes (`SetResolver`, `SetAddress`, `SetText`, `SetContenthash`, `Transfer`, `CreateSubname`, `Renew`) go to the right contract for unmigrated and v2 names.
+- Packages `registry`, `registrar` and `resolver` for direct work with the v2 contracts: roles and subregistries, registration and renewal paid in USDC or DAI, and `PermissionedResolver` and `PublicResolverV2`.
+- Built-in contract addresses for mainnet and Sepolia, matching contracts-v2 [v2.0.2](https://github.com/ensdomains/contracts-v2/releases/tag/v2.0.2). `WithChainConfig` sets them for a fork or devnet.
+- `Client.MigrationStatus` reports where a `.eth` name stands in the move from v1 to v2.
+- Primary names on other EVM chains (ENSIP-19), with `Client.PrimaryNameFor` and the coin type helpers in `names`.
+- Typed errors for the custom errors of every contract the library calls, and `ens.DecodeRevert` to decode them.
+- `ens.WithReadYourWrites` retries what a lagging RPC node explains. It is off by default.
+
+### Changed
+
+- **Module path:** `github.com/ensdomains/go-ens/v4` → `github.com/ensdomains/go-ens/v5`.
+- **Go 1.26 or later is required.**
+- **Writes do not sign.** They return an unsigned `ens.Call`, or an `ens.Plan` when several transactions are needed. `Client.Send` and `Client.Execute` send them.
+- **Unset records are errors.** Every read of an unset record or primary name returns `ErrNotSet`; only `Records` leaves it out of the result.
+- Normalisation, hashing, DNS encoding, coin types and contenthash are in package `names`, which does not import go-ethereum.
+- Contenthashes print as the ENS app shows them: `ipfs://<CIDv1 base32>` and `ipns://<CIDv1 base36>`. v4 printed `/ipfs/<base36>`.
+- `ccipread` runs batched lookups itself when the Universal Resolver asks for it, so offchain names such as Basenames resolve through ENS v2.
+- go-ethereum is v1.17.10 (was v1.17.5).
+
+### Removed
+
+- The v4 contract types (`Registry`, `BaseRegistrar`, `ETHController`, `Resolver`, `ReverseRegistrar`, …), the auction, deed and DNS registrar helpers, package `util`, and the exported bindings under `contracts/`.
+- The package-level `Resolve`, `ReverseResolve` and `Format`, and the `UniversalResolver` type.
+
+### Security
+
+- Subname plans refuse a registry that runs a `UserRegistryImpl` affected by contracts-v2 advisories GHSA-67r7-3h9v-xpwx and GHSA-m38m-f6mf-qm3f, and return `registry.ErrRegistryAffected`. `Registry.IsAffected` and `Registry.IsSuperseded` check a registry directly.
+
+### Known limitations
+
+- Normalisation follows Unicode 17. Names that use characters added in Unicode 18 may be rejected until go-ens moves to a go-ens-normalize release that supports it.
+
+## [5.0.0-rc.5] - 2026-12-10
+
+**The library is restructured around names instead of contract generations, and rc.5 is not source-compatible with rc.4.** The `v1` and `v2` packages are gone. [MIGRATION.md](MIGRATION.md#from-v500-rc4) maps the rc.4 API to the new one. The sections for rc.4 and earlier use the old package names.
 
 Why: whether a call works depends on the state of the name, and with packages split by contract generation the wrong choice did not fail. Measured on mainnet, `v1.Name.Expires` reported 2026-12-18 for a migrated name that runs to 2033, `v1.ETHController.IsAvailable` returned true for a name registered on v2, and every `v2.Registry` write failed for an unmigrated name, as most names are.
 
@@ -24,7 +59,7 @@ Chain changes:
 - **Sepolia redeployed:** ENS v2 was deployed afresh on Sepolia on 2026-12-07 and the previous deployment was retired. Every v2 address in `SepoliaConfig` changed except the Universal Resolver proxies, and the mock payment tokens moved (USDC `0xf1ec…66d6`, DAI `0x2a1b…155e`). With rc.4, Sepolia reads still work but registration, renewal, subnames and the reverse adapters target retired contracts. The Sepolia `UserRegistryImpl` of 2026-11-11 (`0x0822…a126`) is now on `SupersededUserRegistryImpls`.
 - **New `VerifiableFactory`:** mainnet `0x6b9b…053f` and Sepolia `0x85dd…ec2e`. It checks that a proxy ends up on the implementation it was deployed with and reverts with `InitializationFailed` otherwise, decoded as `registry.ErrInitializationFailed`. `DeployUserRegistry`, `DeployPermissionedResolver` and subname plans deploy through it. Proxy addresses depend on the factory, so a salt predicts a different address than it did under rc.4: a subname plan for a parent whose registry was planned but not yet deployed will deploy a new registry at the new address.
 - `ChainConfig.LegacyVerifiableFactories` lists the earlier factories, `registry.Client.FactoryAt` binds one, and `registry.Client.VerifyProxy` asks the current factory and then the legacy ones, reporting which vouches for a proxy. A legacy factory's answer is only as trustworthy as the account that deployed the proxy.
-- contracts-v2 pinned at release [v2.0.2](https://github.com/ensdomains/contracts-v2/releases/tag/v2.0.2) (`567be9ef`), which records the Sepolia deployment and the mainnet factory.
+- contracts-v2 pinned at `2d1a5f27`, the head of contracts-v2 PR #511 before it merged. It records the Sepolia deployment and includes #508, the mainnet factory.
 
 New design:
 
@@ -86,7 +121,7 @@ Development:
 - The five v1 bindings that remain are generated with abigen `--v2`.
 - Dependencies: `github.com/pion/dtls/v3` v3.1.16 (was v3.1.5), which fixes six advisories including two critical DTLS authentication bypasses (GHSA-hhpj-h56m-9f2p, GHSA-7c2r-jhm9-43vf). It is an indirect dependency reached only through go-ethereum's simulated backend in the test harness; no package of this module that callers import uses it.
 
-### Changes since v5.0.0-rc.3
+## [5.0.0-rc.4] - 2026-11-29
 
 - **Fixed:** offchain (CCIP-Read) names now resolve fully through `UniversalResolverV2`. It batches offchain lookups and asks the client to run the batch itself (`x-batch-gateway:true`); `ccipread` now does so, as viem and ethers do, so `Records` and `ResolveAddress` work for Basenames, `cb.id`, `uni.eth` and other offchain names, which failed in rc.3. `ccipread.LocalBatchGatewayURL` names the URL; nested batches are limited to two levels.
 - **Fixed:** `MigrationStatus` for v1 names whose v1 registration expired but which are still reserved on v2 (the v1 grace period). `BaseRegistrar.ownerOf` reverts for them, and rc.3 reported every such name as unwrapped and unlocked, without an owner. Wrapped names are now detected through the v1 registry and report the NameWrapper owner, fuses and `Locked`; an RPC failure on the v1 owner read is returned instead of read as "unowned".
@@ -94,7 +129,7 @@ Development:
 - Development only, no library changes: golangci-lint v2.12.2 → v2.15.0, run by `make lint` through `go run` so it is always built with the installed Go. v2.12.2 could not lint under Go 1.27 (its `golang.org/x/tools` could not read Go 1.27 export data), which is why rc.3 pinned lint and generation to Go 1.26.11; that pin is gone. `.golangci.yml` disables `exhaustruct_v5` as well as the deprecated `exhaustruct`. CI lints on Go 1.26.x and stable.
 - RPC failures are returned as errors where rc.3 read them as a negative answer. `Client.WritableResolver` no longer treats a failed ERC-165 probe as "unsupported", which could classify a resolver as Unknown and writable. `v1.BaseRegistrar.PriorAuctionContract` no longer reads any error as "no prior registrar". `v1.Resolver.ABI` no longer returns `""` for any failed call. A revert keeps its old meaning in all three. `v1.Resolver.ABI` also refuses a zlib record that decompresses beyond 1 MiB. `MigrationStatus` returns an error for a `.eth` registry status other than AVAILABLE, RESERVED or REGISTERED. v1 controller and auction-registrar errors wrap their cause.
 
-### Changes since v5.0.0-rc.2
+## [5.0.0-rc.3] - 2026-11-28
 
 - **Breaking:** `ContenthashToString` prints the form the ENS app and ensjs show: `ipfs://<CIDv1 base32>`, `ipns://<CIDv1 base36>`, `bzz://`, `onion://`, `onion3://`, `sia://`, `ar://`, `adnl://`, `tonstorage://` (rc.2 printed `/ipfs/<base36>` and `/ipns/…`). `StringToContenthash` stores IPNS names as CIDv1 `libp2p-key`, rejects DNSLink-style IPNS names, accepts base58 peer IDs and adds Arweave, ADNL and TON Storage; the `/ipfs/` and `/ipns/` input forms still parse. Errors wrap `ErrInvalidContenthash`. A legacy inlined DNSLink record decodes to `ipns://<name>` (as in ensjs) but cannot be encoded again.
 - **Breaking:** `v1.Client.Name` requires a second-level `.eth` name and `v1.NewName` a second-level name; deeper names return `v1.ErrNotSecondLevel`, including for the registry-only methods (`SetController`, `CreateSubdomain`, `SetResolverAddress`) that rc.2 allowed; use `v1.Registry` for subnames. rc.2 bound `foo.bar.eth` to the registrar token of `foo.eth`.
@@ -107,6 +142,10 @@ Development:
 - `github.com/wealdtech/go-multicodec` is no longer a dependency, and `github.com/pkg/errors` is no longer imported.
 - **Go 1.26 or later is required** (rc.2 accepted 1.25, which is out of upstream support): the patched `go.opentelemetry.io/otel` v1.47.0 and the current `golang.org/x` modules need it.
 - Dependencies: go-ethereum v1.17.10 (abigen too; the regenerated v1 bindings skip logs whose event signature does not match), `golang.org/x/crypto` v0.59.0, `golang.org/x/net` v0.63.0, go-cid v0.6.2, go-multibase v0.3.0, go-multihash v0.3.0. Indirect dependencies raised past known vulnerabilities: `klauspost/compress` v1.20.5, `pion/dtls/v3` v3.1.5, `pion/stun/v3` v3.1.7, `go.opentelemetry.io/otel/trace` v1.47.0, and `gorilla/websocket` at the untagged commit that fixes GO-2026-6278 (no release carries the fix yet). CI runs `govulncheck`.
+
+## [5.0.0-rc.2] - 2026-11-18
+
+Covers rc.1 and rc.2, compared with v4.0.0. Later candidates amended some entries. Much of the API named here was replaced in rc.5.
 
 ### Added
 
@@ -202,4 +241,8 @@ This is a breaking major version relative to [v3.6.0](https://github.com/ensdoma
 - Travis CI (`.travis.yml`). Tests and lint run on GitHub Actions (`main`).
 
 [5.0.0]: https://github.com/ensdomains/go-ens/compare/v4.0.0...v5.0.0
+[5.0.0-rc.5]: https://github.com/ensdomains/go-ens/compare/v5.0.0-rc.4...v5.0.0-rc.5
+[5.0.0-rc.4]: https://github.com/ensdomains/go-ens/compare/v5.0.0-rc.3...v5.0.0-rc.4
+[5.0.0-rc.3]: https://github.com/ensdomains/go-ens/compare/v5.0.0-rc.2...v5.0.0-rc.3
+[5.0.0-rc.2]: https://github.com/ensdomains/go-ens/compare/v4.0.0...v5.0.0-rc.2
 [4.0.0]: https://github.com/ensdomains/go-ens/compare/v3.6.0...v4.0.0
