@@ -47,7 +47,7 @@ Options: `WithChainConfig` and `WithChainID` skip the probe, `WithUniversalResol
 | `Resolve(ctx, backend, name)` | `Client.Address(ctx, name)`. A literal address is no longer accepted as input; check with `common.IsHexAddress` first. |
 | `ReverseResolve`, `Format` | `Client.PrimaryName`, `Client.PrimaryNameFor` (other coin types). `Format` is removed: fall back to `address.Hex()` on `ErrNotSet` yourself. |
 | `NewUniversalResolver`, `UniversalResolver`, `Parameter`, `WithAddress`, `WithGateways` | the same reads are methods of `Client`; `WithUniversalResolver`, `WithGatewayURLs` |
-| `ErrNoAddress`, an empty string or nil from an unset record | `ErrNotSet`, for every read |
+| `ErrNoAddress`, an empty string or nil from an unset record | `ErrNotSet`, from every `Client` method that fetches one record or primary name |
 | `ErrUnregistered` and the typed Universal Resolver errors | unchanged, plus nine more; all messages start with `ens: ` |
 | `Normalize`, `NameHash`, `LabelHash`, `DNSEncode`, `StringToContenthash`, `ContenthashToString`, `CoinTypeETH` | package `names`. `names.EVMCoinType` returns an error for a chain ID it cannot encode; `LabelHash` rejects a dotted name; `DNSEncode` errors on labels over 255 bytes. |
 | `NormaliseDomain`, `NormaliseDomainStrict`, `Tld`, `Domain`, `DomainPart`, `DomainLevel`, `UnqualifiedName`, `UnknownAddress` | removed; use `names.Normalize` and `strings` |
@@ -67,7 +67,7 @@ Options: `WithChainConfig` and `WithChainID` skip the probe, `WithUniversalResol
 
 ## 4. Behaviour changes to check
 
-- **Unset records are errors.** `Text`, `Contenthash`, `PrimaryName` and the other reads return `ErrNotSet` instead of a zero value. `Records` still leaves unset entries out of its maps.
+- **Unset records are errors.** `Text`, `Contenthash`, `PrimaryName` and the other `Client` methods that fetch one record or primary name return `ErrNotSet` instead of a zero value. `Records` leaves unset entries out of its maps, and `HasAddr` returns false. Direct reads on `resolver.PublicResolverV2` return zero values.
 - **Names are snapshots.** `Client.Name` reads the name once, at one block. Its accessors and its routing do not change until you call `Refresh`.
 - **Writes do not sign.** Nothing is sent until you call `Send` or `Execute`, and a `Call` can go to a multisig instead.
 - The resolver address returned by `Resolve` and `Reverse` is the contract the Universal Resolver called. For names still held in v1 that is a read-only mirror. `Name.Resolver` is the name's own resolver, and the `Name` setters write to it.
@@ -109,7 +109,7 @@ An operation the name's state has no route for returns `ens.ErrUnsupportedInStat
 
 - [ ] Import path is `/v5`; `names` imported where you normalise or hash.
 - [ ] One `ens.Client` per chain, built once.
-- [ ] Every read handles `ens.ErrNotSet`.
+- [ ] Reads of a record or primary name handle `ens.ErrNotSet`.
 - [ ] Writes go through `Client.Name` and `Send` or `Execute`; no `*bind.TransactOpts`.
 - [ ] Code keyed on v2 token ids is keyed on labels instead.
 - [ ] Payment is an ERC-20 approval plus the call, not ETH value.

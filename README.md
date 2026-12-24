@@ -40,7 +40,7 @@ address, err := c.Address(ctx, "vitalik.eth")
 name, err := c.PrimaryName(ctx, address)
 text, err := c.Text(ctx, "vitalik.eth", "url")
 if errors.Is(err, ens.ErrNotSet) {
-    // the record is unset; the same sentinel for every read
+    // the record is unset; the same sentinel for every single-record read
 }
 
 optimism, err := names.EVMCoinType(10)
