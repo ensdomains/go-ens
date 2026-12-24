@@ -29,7 +29,7 @@ This is a breaking major version relative to [v4.0.0](https://github.com/ensdoma
 - **Module path:** `github.com/ensdomains/go-ens/v4` → `github.com/ensdomains/go-ens/v5`.
 - **Go 1.26 or later is required.**
 - **Writes do not sign.** They return an unsigned `ens.Call`, or an `ens.Plan` when several transactions are needed. `Client.Send` and `Client.Execute` send them.
-- **Unset records are errors.** Every read of an unset record or primary name returns `ErrNotSet`; only `Records` leaves it out of the result.
+- **Unset records are errors.** `Client` methods that fetch one record or primary name return `ErrNotSet` when it is unset. `Records` leaves unset entries out, and `HasAddr` returns false. Direct reads on `PublicResolverV2` still return zero values.
 - Normalisation, hashing, DNS encoding, coin types and contenthash are in package `names`, which does not import go-ethereum.
 - Contenthashes print as the ENS app shows them: `ipfs://<CIDv1 base32>` and `ipns://<CIDv1 base36>`. v4 printed `/ipfs/<base36>`.
 - `ccipread` runs batched lookups itself when the Universal Resolver asks for it, so offchain names such as Basenames resolve through ENS v2.
