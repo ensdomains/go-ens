@@ -42,14 +42,12 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 )
 
-// ContractsV2Ref is the pinned ensdomains/contracts-v2 commit (branch
-// post-audit-2, which carries the current address documents and the ad-hoc
-// redeployments made after the mainnet go-live).
-const ContractsV2Ref = "2d1a5f274e412234055768ee10aa4aeb09f380b9" // contracts-v2 PR #511 head (not yet merged to post-audit-2): fresh Sepolia deployment of 2026-12-07 + #508 (mainnet VerifiableFactory)
+// ContractsV2Ref is the pinned ensdomains/contracts-v2 commit: release v2.0.2.
+const ContractsV2Ref = "567be9ef11cb2820364ef9e07b11487d709e5962"
 
 // ENSContractsRef is the ensdomains/ens-contracts submodule commit pinned by
 // contracts-v2 at ContractsV2Ref; the v1 artifacts are taken from there.
-const ENSContractsRef = "f0151aaf8a53b5b8f725a584fc194997c8226fbd"
+const ENSContractsRef = "e2287fceb943ba06f4cace5c53bb01fa5c7521f1"
 
 const (
 	contractsV2Raw  = "https://raw.githubusercontent.com/ensdomains/contracts-v2/%s/contracts/deployments/%s/%s.json"

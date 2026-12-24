@@ -1,6 +1,6 @@
 {
-  "contractsV2Ref": "2d1a5f274e412234055768ee10aa4aeb09f380b9",
-  "ensContractsRef": "f0151aaf8a53b5b8f725a584fc194997c8226fbd",
+  "contractsV2Ref": "567be9ef11cb2820364ef9e07b11487d709e5962",
+  "ensContractsRef": "e2287fceb943ba06f4cace5c53bb01fa5c7521f1",
   "abis": {
     "internal/bindings/v1/defaultreverseregistrar": "6ffe2eeb620f7e3a200570255b8af0c37dad4ebea4c75607bcfbb7ff3c973a62",
     "internal/bindings/v1/namewrapper": "8da066fc23613a71b8f079e78989d378daf9d11d3d7ef8131865da1f6ffe6502",
