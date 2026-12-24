@@ -7,7 +7,7 @@
 
 This guide covers upgrading from [v4.0.0](https://github.com/ensdomains/go-ens/releases/tag/v4.0.0) (`github.com/ensdomains/go-ens/v4`) to `github.com/ensdomains/go-ens/v5`.
 
-v5 is a breaking major version. It adds [ENS v2](docs/ensv2.md) and is organised around names instead of contracts: you ask for a name, and the library works out which contracts hold it. The v4 per-contract types (`Registry`, `BaseRegistrar`, `ETHController`, `Resolver`, `ReverseRegistrar`, …) are gone. If you are coming from a v5 release candidate, see [From v5.0.0-rc.4](#from-v500-rc4) at the end of this section.
+v5 is a breaking major version. It adds [ENS v2](docs/ensv2.md) and is organised around names instead of contracts: you ask for a name, and the library works out which contracts hold it. The v4 per-contract types (`Registry`, `BaseRegistrar`, `ETHController`, `Resolver`, `ReverseRegistrar`, …) are gone. If you are coming from v5.0.0-rc.4 or earlier, see [From v5.0.0-rc.4](#from-v500-rc4) at the end of this section. v5.0.0 has the same API as rc.5.
 
 ## 1. Change the module path
 
@@ -116,9 +116,9 @@ An operation the name's state has no route for returns `ens.ErrUnsupportedInStat
 
 ## From v5.0.0-rc.4
 
-The release candidates split the API by contract generation (`v1`, `v2`). That split is gone:
+The release candidates up to rc.4 split the API by contract generation (`v1`, `v2`). That split is gone:
 
-| rc.4 | now |
+| rc.4 | v5.0.0 |
 | --- | --- |
 | `v2.NewClient(c)` | `c.Registries()`, `c.Registrars()`, `c.Resolvers()` |
 | `v2.Registry`, roles, token ids, `Factory`, `UniversalHelper`, `PlanCreateSubname` | package `registry` |
