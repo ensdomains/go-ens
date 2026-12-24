@@ -5,7 +5,7 @@
 | Tree | Source | Generator |
 | --- | --- | --- |
 | `internal/bindings/v1/*` | the five ENS v1 contracts unmigrated names still use (`registry`, `baseregistrar`, `reverseregistrar`, plus `namewrapper` and `defaultreverseregistrar` from `ensdomains/ens-contracts` at the submodule revision contracts-v2 pins) | abigen `--v2` |
-| `internal/bindings/v2/*` | `ensdomains/contracts-v2` deployment artifacts at the commit in `ContractsV2Ref` (branch `post-audit-2`, or the head of an open deployment PR while one is pending): the current address of each contract is read from `contracts/docs/addresses/<network>.md` and its artifact from `contracts/deployments/<network>-adhoc` or `<network>`, whichever matches; pinned by commit in `internal/bindings/v2/manifest.json` | abigen `--v2` bindings |
+| `internal/bindings/v2/*` | `ensdomains/contracts-v2` deployment artifacts at the commit in `ContractsV2Ref` (a contracts-v2 release, or the head of an open deployment PR while one is pending): the current address of each contract is read from `contracts/docs/addresses/<network>.md` and its artifact from `contracts/deployments/<network>-adhoc` or `<network>`, whichever matches; pinned by commit in `internal/bindings/v2/manifest.json` | abigen `--v2` bindings |
 | `internal/bindings/v2/erc20` | hand-written minimal ERC-20 ABI (plus the mock tokens' `mint` and the OpenZeppelin v5 insufficiency errors) | abigen `--v2` |
 
 ABIs are vendored from the mainnet artifacts. Sepolia may lag a mainnet redeploy, so the vendoring tool only requires the two to agree on functions and events; custom errors may differ (newer builds add some).

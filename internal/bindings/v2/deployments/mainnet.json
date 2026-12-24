@@ -1,6 +1,6 @@
 {
   "chainId": 1,
-  "ref": "2d1a5f274e412234055768ee10aa4aeb09f380b9",
+  "ref": "567be9ef11cb2820364ef9e07b11487d709e5962",
   "contracts": {
     "BatchRegistrar": {
       "address": "0xf0ccfbf6dba1e01ccb833ced6d551a8f000e9721",
